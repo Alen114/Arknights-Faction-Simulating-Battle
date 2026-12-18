@@ -1,1 +1,1 @@
-# Arknights-Faction-Simulating_Battle
+# Arknights-Faction-Simulating-Battle
