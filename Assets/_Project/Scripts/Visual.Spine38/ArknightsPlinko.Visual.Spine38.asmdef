@@ -1,0 +1,22 @@
+{
+  "name": "ArknightsPlinko.Visual.Spine38",
+  "rootNamespace": "ArknightsPlinko.Visual.Spine38",
+  "references": [
+    "ArknightsPlinko.Data",
+    "ArknightsPlinko.Core",
+    "ArknightsPlinko.Battle",
+    "ArknightsPlinko.Visual",
+    "spine-unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "SPINE_38_ENABLED"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -1,0 +1,25 @@
+{
+  "name": "ArknightsPlinko.Editor",
+  "rootNamespace": "ArknightsPlinko.Editor",
+  "references": [
+    "ArknightsPlinko.Data",
+    "ArknightsPlinko.Core",
+    "ArknightsPlinko.Plinko",
+    "ArknightsPlinko.Battle",
+    "ArknightsPlinko.Visual",
+    "ArknightsPlinko.UI",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

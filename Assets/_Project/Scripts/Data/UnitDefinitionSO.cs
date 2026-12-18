@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ArknightsPlinko.Data
+{
+    [CreateAssetMenu(menuName = "Arknights Plinko/Unit Definition", fileName = "Unit_")]
+    public class UnitDefinitionSO : ScriptableObject
+    {
+        [Header("基础信息")]
+        public string unitId = "unit_default";
+        public string displayName = "新单位";
+        [Range(1, 4)] public int tier = 1;
+        public UnitArchetype archetype = UnitArchetype.Melee;
+
+        [Header("下层弹珠出兵参数")]
+        [Min(1)] public int plinkoBallCost = 1;
+        [Min(0f)] public float unlockAtSeconds = 0f;
+
+        [Header("战斗核心数值")]
+        [Min(1f)] public float maxHp = 220f;
+        [Min(0f)] public float initialShield = 0f;
+        [Min(0f)] public float attackDamage = 35f;
+        [Min(0.15f)] public float attackInterval = 2.0f;
+        [Range(0.1f, 0.9f)] public float attackWindupRatio = 0.4f;
+        [Min(0.2f)] public float attackRange = 1.4f;
+        [Min(1)] public int maxTargets = 1;
+        [Min(0f)] public float moveSpeed = 1.6f;
+        [Min(0f)] public float knockbackForce = 0.25f;
+        [Range(0f, 1f)] public float knockbackResist = 0f;
+        [Min(0f)] public float projectileSpeed = 0f;
+
+        [Header("视觉表现")]
+        [Min(0.1f)] public float visualScale = 1.0f;
+        public Color placeholderColor = Color.white;
+        public SpineAnimationMapSO spineAnimationMap;
+
+        [Header("Phase 2 扩展特性插槽")]
+        public List<UnitTraitSO> traits = new List<UnitTraitSO>();
+    }
+}

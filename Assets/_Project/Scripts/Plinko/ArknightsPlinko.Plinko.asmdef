@@ -1,0 +1,17 @@
+{
+  "name": "ArknightsPlinko.Plinko",
+  "rootNamespace": "ArknightsPlinko.Plinko",
+  "references": [
+    "ArknightsPlinko.Data",
+    "ArknightsPlinko.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

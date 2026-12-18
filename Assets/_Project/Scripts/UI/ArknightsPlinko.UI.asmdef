@@ -1,0 +1,22 @@
+{
+  "name": "ArknightsPlinko.UI",
+  "rootNamespace": "ArknightsPlinko.UI",
+  "references": [
+    "ArknightsPlinko.Data",
+    "ArknightsPlinko.Core",
+    "ArknightsPlinko.Plinko",
+    "ArknightsPlinko.Battle",
+    "ArknightsPlinko.Visual",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

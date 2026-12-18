@@ -1,0 +1,27 @@
+{
+  "name": "ArknightsPlinko.Tests.PlayMode",
+  "rootNamespace": "ArknightsPlinko.Tests.PlayMode",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "ArknightsPlinko.Data",
+    "ArknightsPlinko.Core",
+    "ArknightsPlinko.Battle",
+    "ArknightsPlinko.Plinko",
+    "ArknightsPlinko.Visual",
+    "ArknightsPlinko.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
