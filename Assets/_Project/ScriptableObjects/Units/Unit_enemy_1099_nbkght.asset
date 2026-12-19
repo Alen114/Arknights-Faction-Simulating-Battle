@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1099_nbkght
+  m_EditorClassIdentifier: 
+  unitId: enemy_1099_nbkght
+  displayName: "\u65E0\u540D\u72EC\u7ACB\u9A91\u58EB"
+  tier: 1
+  archetype: 0
+  plinkoBallCost: 1
+  unlockAtSeconds: 0
+  maxHp: 250
+  initialShield: 0
+  attackDamage: 36
+  attackInterval: 2
+  attackWindupRatio: 0.4
+  attackRange: 1.5
+  maxTargets: 2
+  moveSpeed: 1.75
+  knockbackForce: 0.22
+  knockbackResist: 0.12
+  projectileSpeed: 0
+  visualScale: 0.5
+  placeholderColor: {r: 0.95, g: 0.72, b: 0.22, a: 1}
+  spineAnimationMap: {fileID: 11400000, guid: db32279deb1da7e4c8c3af8f45a14b08, type: 2}
+  traits: []

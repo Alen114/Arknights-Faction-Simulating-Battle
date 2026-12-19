@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1179_aruarw
+  m_EditorClassIdentifier: 
+  unitId: enemy_1179_aruarw
+  displayName: "\u65E0\u80C4\u76DF\u5F29\u624B"
+  tier: 2
+  archetype: 1
+  plinkoBallCost: 2
+  unlockAtSeconds: 0
+  maxHp: 175
+  initialShield: 0
+  attackDamage: 48
+  attackInterval: 2.4
+  attackWindupRatio: 0.4
+  attackRange: 7.6
+  maxTargets: 1
+  moveSpeed: 1.25
+  knockbackForce: 0.15
+  knockbackResist: 0
+  projectileSpeed: 15
+  visualScale: 0.5
+  placeholderColor: {r: 1.026, g: 0.77760005, b: 0.23760001, a: 1.08}
+  spineAnimationMap: {fileID: 11400000, guid: dc3ea533f23aec244bf3a061152ffcdc, type: 2}
+  traits: []

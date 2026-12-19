@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_guerrilla_shield
+  m_EditorClassIdentifier: 
+  unitId: guerrilla_shield
+  displayName: "\u6E38\u51FB\u961F\u76FE\u536B"
+  tier: 3
+  archetype: 2
+  plinkoBallCost: 7
+  unlockAtSeconds: 120
+  maxHp: 2500
+  initialShield: 500
+  attackDamage: 120
+  attackInterval: 3
+  attackWindupRatio: 0.4
+  attackRange: 1.8
+  maxTargets: 5
+  moveSpeed: 1.6
+  knockbackForce: 0.45
+  knockbackResist: 0.7
+  projectileSpeed: 0
+  visualScale: 1.25
+  placeholderColor: {r: 0.45, g: 0.59, b: 0.24, a: 1}
+  spineAnimationMap: {fileID: 0}
+  traits: []

@@ -194,6 +194,16 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual("Assets/_Project/Art/SpineEnemies/enemy_1001/enemy_1001.atlas.txt", unchanged);
         }
 
+        [Test]
+        public void SpineAssetNormalizer_ComputesSkelBytesTargetPathCorrectly()
+        {
+            string renamed = SpineAssetNormalizer.GetNormalizedSkelPath("Assets/_Project/Art/SpineEnemies/enemy_1001/enemy_1001.skel");
+            string unchanged = SpineAssetNormalizer.GetNormalizedSkelPath("Assets/_Project/Art/SpineEnemies/enemy_1001/enemy_1001.skel.bytes");
+
+            Assert.AreEqual("Assets/_Project/Art/SpineEnemies/enemy_1001/enemy_1001.skel.bytes", renamed);
+            Assert.AreEqual("Assets/_Project/Art/SpineEnemies/enemy_1001/enemy_1001.skel.bytes", unchanged);
+        }
+
         private MatchSetupSO CreateMinimalMatchSetup()
         {
             MatchSetupSO setup = Track(ScriptableObject.CreateInstance<MatchSetupSO>());

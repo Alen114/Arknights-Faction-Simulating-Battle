@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af65d07335d081d42bffbc98076705a8, type: 3}
+  m_Name: Faction_Reunion_Spine
+  m_EditorClassIdentifier: 
+  factionId: reunion_main
+  factionName: "\u6574\u5408\u8FD0\u52A8\u672C\u961F"
+  themeColor: {r: 0.84, g: 0.25, b: 0.22, a: 1}
+  flagshipSprite: {fileID: 0}
+  baseMaxHp: 2500
+  roster:
+  - {fileID: 11400000, guid: 55ca3524a5c714c4ca6cf884064ee3f9, type: 2}
+  - {fileID: 11400000, guid: 921baddf195135a4ca95db5622d7213d, type: 2}
+  - {fileID: 11400000, guid: d0eed2ce25662834393a92ee5778b297, type: 2}
+  - {fileID: 11400000, guid: 18edad233fa796c4cb1d02bfab6c1059, type: 2}
+  factionSkill: {fileID: 11400000, guid: 58a0e8aceee850f4991de991f904c59e, type: 2}

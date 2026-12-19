@@ -202,9 +202,16 @@ namespace ArknightsPlinko.Visual
             Sprite whiteSprite = GetWhiteSprite();
             Transform root = visual.RootObject.transform;
 
+            bool usesSpine = u.Definition != null
+                && u.Definition.spineAnimationMap != null
+                && u.Definition.spineAnimationMap.skeletonDataAsset != null;
+            float hpBarY = usesSpine
+                ? Mathf.Max(1.75f, 3.2f * u.Definition.visualScale)
+                : 1.45f * u.Definition.visualScale;
+
             GameObject hpBar = new GameObject("HpBar");
             hpBar.transform.SetParent(root, false);
-            hpBar.transform.localPosition = new Vector3(0f, 1.45f * u.Definition.visualScale, 0f);
+            hpBar.transform.localPosition = new Vector3(0f, hpBarY, 0f);
             hpBar.layer = BattleVfxLayer;
             SpriteRenderer hpFill = hpBar.AddComponent<SpriteRenderer>();
             hpFill.sprite = whiteSprite;
@@ -213,7 +220,7 @@ namespace ArknightsPlinko.Visual
 
             GameObject shieldBar = new GameObject("ShieldBar");
             shieldBar.transform.SetParent(root, false);
-            shieldBar.transform.localPosition = new Vector3(0f, 1.56f * u.Definition.visualScale, 0f);
+            shieldBar.transform.localPosition = new Vector3(0f, hpBarY + 0.11f, 0f);
             shieldBar.layer = BattleVfxLayer;
             SpriteRenderer shieldFill = shieldBar.AddComponent<SpriteRenderer>();
             shieldFill.sprite = whiteSprite;

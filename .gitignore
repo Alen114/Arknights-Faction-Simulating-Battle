@@ -43,3 +43,8 @@ Desktop.ini
 # Non-commercial copyright safeguard: keep extracted Arknights Spine rips local
 Assets/_Project/Art/SpineEnemies/*
 !Assets/_Project/Art/SpineEnemies/.gitkeep
+
+# Exclude large Spine sample scenes/assets from version control
+Assets/Spine Examples/
+Assets/Spine Examples.meta
+

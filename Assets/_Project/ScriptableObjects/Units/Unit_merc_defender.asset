@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_merc_defender
+  m_EditorClassIdentifier: 
+  unitId: merc_defender
+  displayName: "\u6218\u672F\u9632\u5FA1\u8005"
+  tier: 3
+  archetype: 2
+  plinkoBallCost: 8
+  unlockAtSeconds: 120
+  maxHp: 2600
+  initialShield: 600
+  attackDamage: 110
+  attackInterval: 3
+  attackWindupRatio: 0.4
+  attackRange: 1.8
+  maxTargets: 4
+  moveSpeed: 1.4
+  knockbackForce: 0.4
+  knockbackResist: 0.75
+  projectileSpeed: 0
+  visualScale: 1.25
+  placeholderColor: {r: 0.78, g: 0.5, b: 0.16, a: 1}
+  spineAnimationMap: {fileID: 0}
+  traits: []

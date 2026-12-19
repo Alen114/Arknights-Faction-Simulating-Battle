@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1035_haxe
+  m_EditorClassIdentifier: 
+  unitId: enemy_1035_haxe
+  displayName: "\u6B66\u88C5\u4EBA\u5458"
+  tier: 3
+  archetype: 0
+  plinkoBallCost: 7
+  unlockAtSeconds: 60
+  maxHp: 2640
+  initialShield: 0
+  attackDamage: 168
+  attackInterval: 3.5
+  attackWindupRatio: 0.4
+  attackRange: 1.6
+  maxTargets: 3
+  moveSpeed: 1.2349999
+  knockbackForce: 0.4
+  knockbackResist: 0.1
+  projectileSpeed: 0
+  visualScale: 0.56
+  placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  spineAnimationMap: {fileID: 11400000, guid: 11d56757b66fd2749a92d1055c3a92f8, type: 2}
+  traits: []

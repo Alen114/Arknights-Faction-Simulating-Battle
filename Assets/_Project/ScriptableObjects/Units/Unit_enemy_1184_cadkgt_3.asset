@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1184_cadkgt_3
+  m_EditorClassIdentifier: 
+  unitId: enemy_1184_cadkgt_3
+  displayName: "\u70DB\u9A91\u58EB\u8587\u8587\u5B89\u5A1C"
+  tier: 3
+  archetype: 1
+  plinkoBallCost: 7
+  unlockAtSeconds: 60
+  maxHp: 1870
+  initialShield: 0
+  attackDamage: 72
+  attackInterval: 3.2
+  attackWindupRatio: 0.4
+  attackRange: 5.5
+  maxTargets: 3
+  moveSpeed: 1.3299999
+  knockbackForce: 0.4
+  knockbackResist: 0.1
+  projectileSpeed: 14
+  visualScale: 0.56
+  placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  spineAnimationMap: {fileID: 11400000, guid: 811ea85590de82f4ebf16728940c5d18, type: 2}
+  traits: []

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_guerrilla_sniper
+  m_EditorClassIdentifier: 
+  unitId: guerrilla_sniper
+  displayName: "\u6E38\u51FB\u961F\u72D9\u51FB\u624B"
+  tier: 2
+  archetype: 1
+  plinkoBallCost: 1
+  unlockAtSeconds: 0
+  maxHp: 125
+  initialShield: 0
+  attackDamage: 40
+  attackInterval: 2.8
+  attackWindupRatio: 0.4
+  attackRange: 7.7
+  maxTargets: 1
+  moveSpeed: 1.1
+  knockbackForce: 0.1
+  knockbackResist: 0
+  projectileSpeed: 14
+  visualScale: 0.95
+  placeholderColor: {r: 0.66, g: 0.82, b: 0.38, a: 1}
+  spineAnimationMap: {fileID: 0}
+  traits: []

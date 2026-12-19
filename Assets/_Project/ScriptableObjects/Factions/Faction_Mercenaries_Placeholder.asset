@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af65d07335d081d42bffbc98076705a8, type: 3}
+  m_Name: Faction_Mercenaries_Placeholder
+  m_EditorClassIdentifier: 
+  factionId: mercenaries
+  factionName: "\u6218\u672F\u4F63\u5175"
+  themeColor: {r: 0.95, g: 0.62, b: 0.2, a: 1}
+  flagshipSprite: {fileID: 0}
+  baseMaxHp: 2500
+  roster:
+  - {fileID: 11400000, guid: 3dc242df2e8677545a124b5b08270a2a, type: 2}
+  - {fileID: 11400000, guid: 262c6f2d5f3e0cc4a87dbab03daf51f9, type: 2}
+  - {fileID: 11400000, guid: 663d2a054a95fa449932b3851aed76b3, type: 2}
+  - {fileID: 11400000, guid: 469622fc709325c4cad9e3037bfbb7d7, type: 2}
+  factionSkill: {fileID: 11400000, guid: 9da4270de9e03aa49aae028673e44e74, type: 2}

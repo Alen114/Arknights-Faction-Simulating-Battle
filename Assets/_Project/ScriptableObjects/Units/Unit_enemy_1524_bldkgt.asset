@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1524_bldkgt
+  m_EditorClassIdentifier: 
+  unitId: enemy_1524_bldkgt
+  displayName: "\u8840\u9A91\u58EB"
+  tier: 4
+  archetype: 3
+  plinkoBallCost: 15
+  unlockAtSeconds: 110
+  maxHp: 4100
+  initialShield: 350
+  attackDamage: 285
+  attackInterval: 2.5
+  attackWindupRatio: 0.4
+  attackRange: 2.2
+  maxTargets: 5
+  moveSpeed: 1.8
+  knockbackForce: 0.85
+  knockbackResist: 0.9
+  projectileSpeed: 0
+  visualScale: 0.66
+  placeholderColor: {r: 0.95, g: 0.22, b: 0.32, a: 1}
+  spineAnimationMap: {fileID: 11400000, guid: 9b0e2074debb36e4cbb42efdb6b07cab, type: 2}
+  traits: []

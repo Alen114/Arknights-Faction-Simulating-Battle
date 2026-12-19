@@ -1,0 +1,24 @@
+{
+  "name": "ArknightsPlinko.Editor.Spine38",
+  "rootNamespace": "ArknightsPlinko.Editor.Spine38",
+  "references": [
+    "ArknightsPlinko.Data",
+    "ArknightsPlinko.Core",
+    "ArknightsPlinko.UI",
+    "ArknightsPlinko.Editor",
+    "spine-unity"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "SPINE_38_ENABLED"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
