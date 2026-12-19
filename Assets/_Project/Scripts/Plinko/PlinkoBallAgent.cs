@@ -10,34 +10,71 @@ namespace ArknightsPlinko.Plinko
     {
         private Rigidbody2D _rb;
         private TrailRenderer _trail;
+        private SpriteRenderer _renderer;
         private PlinkoBoardConfigSO _config;
         private DeterministicRng _rng;
         private Action<PlinkoBallAgent, bool> _onExpired;
 
         private float _aliveTimer;
         private float _stuckTimer;
+        private float _triggerIgnoreTimer;
         private Vector3 _originPosition;
         private bool _active;
 
         public bool IsUpperBoard { get; private set; }
         public bool IsActive => _active;
+        public bool IsSplitClone { get; private set; }
+        public bool IsTemporaryBonus { get; private set; }
+        public bool CanTriggerSlot => _active && _triggerIgnoreTimer <= 0f;
 
         private void Awake()
         {
             _rb = GetComponent<Rigidbody2D>();
             _trail = GetComponent<TrailRenderer>();
+            _renderer = GetComponent<SpriteRenderer>();
         }
 
-        public void Configure(bool isUpperBoard, Vector3 boardOrigin, PlinkoBoardConfigSO config, DeterministicRng rng, Action<PlinkoBallAgent, bool> onExpired)
+        public void Configure(
+            bool isUpperBoard,
+            Vector3 boardOrigin,
+            PlinkoBoardConfigSO config,
+            DeterministicRng rng,
+            Action<PlinkoBallAgent, bool> onExpired,
+            bool isSplitClone = false,
+            bool isTemporaryBonus = false,
+            float triggerIgnoreDuration = 0f)
         {
             IsUpperBoard = isUpperBoard;
+            IsSplitClone = isSplitClone;
+            IsTemporaryBonus = isTemporaryBonus;
             _originPosition = boardOrigin;
             _config = config;
             _rng = rng;
             _onExpired = onExpired;
             _aliveTimer = 0f;
             _stuckTimer = 0f;
+            _triggerIgnoreTimer = Mathf.Max(0f, triggerIgnoreDuration);
             _active = true;
+        }
+
+        public void ApplyVisualTint(Color baseColor, bool goldenSplitHighlight)
+        {
+            if (_renderer == null) _renderer = GetComponent<SpriteRenderer>();
+            if (_trail == null) _trail = GetComponent<TrailRenderer>();
+
+            Color core = goldenSplitHighlight
+                ? new Color(1.00f, 0.88f, 0.32f, 1f)
+                : Color.Lerp(baseColor, Color.white, 0.12f);
+            Color trailCol = goldenSplitHighlight
+                ? new Color(1.00f, 0.78f, 0.22f, 0.72f)
+                : new Color(baseColor.r, baseColor.g, baseColor.b, 0.58f);
+
+            if (_renderer != null) _renderer.color = core;
+            if (_trail != null)
+            {
+                _trail.startColor = trailCol;
+                _trail.endColor = new Color(trailCol.r, trailCol.g, trailCol.b, 0f);
+            }
         }
 
         public void Launch(Vector2 worldPos, Vector2 velocity)
@@ -51,6 +88,9 @@ namespace ArknightsPlinko.Plinko
         public void Deactivate()
         {
             _active = false;
+            IsSplitClone = false;
+            IsTemporaryBonus = false;
+            _triggerIgnoreTimer = 0f;
             if (_rb != null)
             {
                 _rb.velocity = Vector2.zero;
@@ -66,6 +106,10 @@ namespace ArknightsPlinko.Plinko
 
             float dt = Time.fixedDeltaTime;
             _aliveTimer += dt;
+            if (_triggerIgnoreTimer > 0f)
+            {
+                _triggerIgnoreTimer = Mathf.Max(0f, _triggerIgnoreTimer - dt);
+            }
 
             Vector3 delta = transform.position - _originPosition;
             if (_aliveTimer >= _config.ballMaxLifetimeSeconds || Mathf.Abs(delta.x) > 8f || Mathf.Abs(delta.y) > 8f)

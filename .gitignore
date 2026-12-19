@@ -40,9 +40,11 @@ crashlytics-build.properties
 Thumbs.db
 Desktop.ini
 
-# Non-commercial copyright safeguard: keep extracted Arknights Spine rips local
+# Non-commercial copyright safeguard: keep extracted Arknights assets local
 Assets/_Project/Art/SpineEnemies/*
 !Assets/_Project/Art/SpineEnemies/.gitkeep
+Assets/_Project/Art/ArknightsNative/*
+!Assets/_Project/Art/ArknightsNative/.gitkeep
 
 # Exclude large Spine sample scenes/assets from version control
 Assets/Spine Examples/

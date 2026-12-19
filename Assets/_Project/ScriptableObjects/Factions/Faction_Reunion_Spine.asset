@@ -15,7 +15,7 @@ MonoBehaviour:
   factionId: reunion_main
   factionName: "\u6574\u5408\u8FD0\u52A8\u672C\u961F"
   themeColor: {r: 0.84, g: 0.25, b: 0.22, a: 1}
-  flagshipSprite: {fileID: 0}
+  flagshipSprite: {fileID: 21300000, guid: 77f4222bd3b90234caaaef655a065dbe, type: 3}
   baseMaxHp: 2500
   roster:
   - {fileID: 11400000, guid: 55ca3524a5c714c4ca6cf884064ee3f9, type: 2}

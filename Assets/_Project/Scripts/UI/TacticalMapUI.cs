@@ -13,20 +13,30 @@ namespace ArknightsPlinko.UI
 
         [SerializeField] private RectTransform mapContainer;
         [SerializeField] private RectTransform viewportFrame;
+        [SerializeField] private RawImage liveFeedImage;
+        [SerializeField] private Camera tacticalCamera;
 
         private RectTransform _dotsContainer;
         private readonly List<Image> _dotPool = new List<Image>();
+        private RenderTexture _liveRenderTexture;
         private Color _leftColor = Color.green;
         private Color _rightColor = Color.yellow;
 
         public RectTransform MapContainer => mapContainer;
         public RectTransform ViewportFrame => viewportFrame;
 
-        public void ConfigureReferences(RectTransform container, RectTransform frame)
+        public void ConfigureReferences(RectTransform container, RectTransform frame, RawImage liveFeed = null, Camera overviewCamera = null)
         {
             mapContainer = container;
             viewportFrame = frame;
+            liveFeedImage = liveFeed;
+            tacticalCamera = overviewCamera;
             EnsureViewportOnTop();
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseLiveRenderTexture();
         }
 
         public void Initialize(Color leftColor, Color rightColor)
@@ -58,8 +68,47 @@ namespace ArknightsPlinko.UI
             _rightColor = rightColor;
 
             EnsureDotsContainer();
+            SetupLiveFeedIfConfigured();
             Clear();
             EnsureViewportOnTop();
+        }
+
+        private void SetupLiveFeedIfConfigured()
+        {
+            if (liveFeedImage == null || tacticalCamera == null) return;
+            if (_liveRenderTexture == null)
+            {
+                _liveRenderTexture = new RenderTexture(640, 144, 16);
+                _liveRenderTexture.name = "TacticalMapLiveRT";
+            }
+            tacticalCamera.targetTexture = _liveRenderTexture;
+            tacticalCamera.enabled = true;
+            liveFeedImage.texture = _liveRenderTexture;
+            liveFeedImage.color = Color.white;
+            liveFeedImage.enabled = true;
+            if (_dotsContainer != null)
+            {
+                _dotsContainer.gameObject.SetActive(false);
+            }
+        }
+
+        private void ReleaseLiveRenderTexture()
+        {
+            if (tacticalCamera != null && tacticalCamera.targetTexture == _liveRenderTexture)
+            {
+                tacticalCamera.targetTexture = null;
+            }
+            if (liveFeedImage != null && liveFeedImage.texture == _liveRenderTexture)
+            {
+                liveFeedImage.texture = null;
+            }
+            if (_liveRenderTexture != null)
+            {
+                _liveRenderTexture.Release();
+                if (Application.isPlaying) Destroy(_liveRenderTexture);
+                else DestroyImmediate(_liveRenderTexture);
+                _liveRenderTexture = null;
+            }
         }
 
         public void Clear()
@@ -79,28 +128,41 @@ namespace ArknightsPlinko.UI
 
             EnsureDotsContainer();
 
-            IReadOnlyList<BattleUnitState> units = sim.Units;
-            int activeDots = 0;
-            float width = mapContainer.rect.width;
-            float safeLaneLength = Mathf.Max(0.01f, sim.LaneLength);
-
-            for (int i = 0; i < units.Count; i++)
+            bool usingLiveFeed = liveFeedImage != null && tacticalCamera != null && _liveRenderTexture != null;
+            if (usingLiveFeed)
             {
-                BattleUnitState u = units[i];
-                if (u == null || !u.IsAlive) continue;
-
-                Image dot = GetOrCreateDot(activeDots++);
-                dot.gameObject.SetActive(true);
-                dot.color = u.Side == FactionSide.Left ? _leftColor : _rightColor;
-                float nx = Mathf.Clamp01(u.X / safeLaneLength);
-                dot.rectTransform.anchoredPosition = new Vector2((nx - 0.5f) * width, u.VisualYOffset * 12f);
+                float safeLen = Mathf.Max(1f, sim.LaneLength);
+                float aspect = 640f / 144f;
+                tacticalCamera.orthographic = true;
+                tacticalCamera.orthographicSize = Mathf.Max(3.6f, (safeLen * 0.52f) / aspect);
+                Vector3 camPos = tacticalCamera.transform.position;
+                tacticalCamera.transform.position = new Vector3(laneOriginX + safeLen * 0.5f, camPos.y, -10f);
             }
-
-            for (int i = activeDots; i < _dotPool.Count; i++)
+            else
             {
-                if (_dotPool[i] != null)
+                IReadOnlyList<BattleUnitState> units = sim.Units;
+                int activeDots = 0;
+                float width = mapContainer.rect.width;
+                float safeLaneLength = Mathf.Max(0.01f, sim.LaneLength);
+
+                for (int i = 0; i < units.Count; i++)
                 {
-                    _dotPool[i].gameObject.SetActive(false);
+                    BattleUnitState u = units[i];
+                    if (u == null || !u.IsAlive) continue;
+
+                    Image dot = GetOrCreateDot(activeDots++);
+                    dot.gameObject.SetActive(true);
+                    dot.color = u.Side == FactionSide.Left ? _leftColor : _rightColor;
+                    float nx = Mathf.Clamp01(u.X / safeLaneLength);
+                    dot.rectTransform.anchoredPosition = new Vector2((nx - 0.5f) * width, u.VisualYOffset * 12f);
+                }
+
+                for (int i = activeDots; i < _dotPool.Count; i++)
+                {
+                    if (_dotPool[i] != null)
+                    {
+                        _dotPool[i].gameObject.SetActive(false);
+                    }
                 }
             }
 

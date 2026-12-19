@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   skillName: "\u534F\u540C\u652F\u63F4"
   ballsRequired: 10
-  stackPercentPerBall: 2.5
+  stackPercentPerBall: 1.6
   baseDurationSeconds: 5
-  baseAttackBonusPercent: 18
-  stackToAttackRatio: 0.55
-  stackToDurationRatio: 0.9
+  baseAttackBonusPercent: 20
+  stackToAttackRatio: 0.45
+  stackToDurationRatio: 0.7
   moveSpeedBonusPercent: 15

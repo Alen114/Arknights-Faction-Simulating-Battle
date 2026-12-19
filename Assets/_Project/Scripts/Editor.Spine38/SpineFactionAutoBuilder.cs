@@ -6,13 +6,10 @@ using System.Text.RegularExpressions;
 using Spine;
 using Spine.Unity;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using ArknightsPlinko.Core;
 using ArknightsPlinko.Data;
 using ArknightsPlinko.Editor;
-using ArknightsPlinko.UI;
 
 namespace ArknightsPlinko.Editor.Spine38
 {
@@ -26,7 +23,6 @@ namespace ArknightsPlinko.Editor.Spine38
         private const string SkillsDir = SoRoot + "/Skills";
         private const string MatchesDir = SoRoot + "/Matches";
         private const string PlinkoDir = SoRoot + "/Plinko";
-        private const string ScenePath = "Assets/_Project/Scenes/ArenaMain.unity";
 
         private sealed class EnemyMetaDto
         {
@@ -70,6 +66,7 @@ namespace ArknightsPlinko.Editor.Spine38
             }
 
             PlinkoBoardConfigSO plinkoConfig = CreateOrLoadAsset<PlinkoBoardConfigSO>(PlinkoDir + "/PlinkoConfig_Default.asset");
+            MvpSampleAssetsGenerator.ApplyRecommendedPlinkoDefaults(plinkoConfig);
 
             Color reunionCrimson = new Color(0.84f, 0.25f, 0.22f, 1f);
             Color kazimierzGold = new Color(0.95f, 0.72f, 0.22f, 1f);
@@ -84,7 +81,7 @@ namespace ArknightsPlinko.Editor.Spine38
                 MatchSetupSO defaultSetup = CreateOrLoadAsset<MatchSetupSO>(MatchesDir + "/MatchSetup_Default.asset");
                 defaultSetup.leftFaction = reunionFaction;
                 defaultSetup.rightFaction = kazimierzFaction;
-                if (defaultSetup.plinkoConfig == null) defaultSetup.plinkoConfig = plinkoConfig;
+                defaultSetup.plinkoConfig = plinkoConfig;
                 if (defaultSetup.laneLength <= 0f) defaultSetup.laneLength = 40f;
                 if (defaultSetup.maxUnitsPerSide <= 0) defaultSetup.maxUnitsPerSide = 120;
                 EditorUtility.SetDirty(defaultSetup);
@@ -96,7 +93,7 @@ namespace ArknightsPlinko.Editor.Spine38
                     return;
                 }
 
-                UpdateArenaMainScene(defaultSetup, reunionFaction, kazimierzFaction);
+                RebuildArenaMainSceneWithFactions(defaultSetup, reunionFaction, kazimierzFaction);
             }
 
             Debug.Log("[SpineFactionAutoBuilder] 自动装配完成！共扫描生成 " + records.Count + " 个 Spine 3.8 敌怪映射与兵种资产。"
@@ -157,7 +154,8 @@ namespace ArknightsPlinko.Editor.Spine38
                 EditorUtility.SetDirty(mapAsset);
 
                 EnemyMetaDto meta = ReadEnemyMeta(dirPath);
-                UnitDefinitionSO unitAsset = CreateOrUpdateUnitFromMeta(folderName, meta, mapAsset);
+                Sprite iconSprite = EnsureSpriteAsset(dirPath + "/icon.png");
+                UnitDefinitionSO unitAsset = CreateOrUpdateUnitFromMeta(folderName, meta, mapAsset, iconSprite);
 
                 records[folderName] = new EnemyBuildRecord
                 {
@@ -186,20 +184,20 @@ namespace ArknightsPlinko.Editor.Spine38
                 return null;
             }
 
-            ApplyBalancedStats(t1.UnitAsset, "士兵", 1, UnitArchetype.Melee, 1, 0f, 230f, 0f, 34f, 1.9f, 1.5f, 2, 1.7f, 0.2f, 0.1f, 0f, 0.50f, themeColor);
-            ApplyBalancedStats(t2.UnitAsset, "弩手", 2, UnitArchetype.Ranged, 1, 0f, 145f, 0f, 40f, 2.5f, 7.4f, 1, 1.2f, 0.12f, 0f, 14f, 0.50f, themeColor * 1.1f);
-            ApplyBalancedStats(t3.UnitAsset, "重装防御者", 3, UnitArchetype.ShieldTank, 7, 60f, 2200f, 550f, 115f, 2.8f, 1.8f, 4, 1.35f, 0.45f, 0.72f, 0f, 0.56f, themeColor * 0.85f);
-            ApplyBalancedStats(t4.UnitAsset, "塔露拉", 4, UnitArchetype.Boss, 15, 110f, 3900f, 250f, 275f, 2.4f, 2.5f, 5, 1.85f, 0.85f, 0.88f, 0f, 0.65f, new Color(0.95f, 0.30f, 0.20f, 1f));
+            ApplyBalancedStats(t1.UnitAsset, "士兵", 1, UnitArchetype.Melee, 1, 0f, 235f, 0f, 29f, 2.0f, 1.5f, 2, 1.70f, 0.2f, 0.1f, 0f, 0.50f, themeColor);
+            ApplyBalancedStats(t2.UnitAsset, "弩手", 2, UnitArchetype.Ranged, 2, 0f, 155f, 0f, 37f, 2.5f, 7.5f, 1, 1.25f, 0.12f, 0f, 14f, 0.50f, themeColor * 1.1f);
+            ApplyBalancedStats(t3.UnitAsset, "重装防御者", 3, UnitArchetype.ShieldTank, 6, 65f, 1380f, 260f, 80f, 2.7f, 1.8f, 3, 1.38f, 0.42f, 0.72f, 0f, 0.56f, themeColor * 0.85f);
+            ApplyBalancedStats(t4.UnitAsset, "塔露拉", 4, UnitArchetype.Boss, 9, 115f, 2480f, 170f, 238f, 2.35f, 2.5f, 4, 1.78f, 0.85f, 0.88f, 0f, 0.65f, new Color(0.95f, 0.30f, 0.20f, 1f));
 
             StatBuffFactionSkillSO skill = CreateOrLoadAsset<StatBuffFactionSkillSO>(SkillsDir + "/Skill_ReunionAssault.asset");
             skill.skillName = "整合突击";
             skill.ballsRequired = 10;
-            skill.stackPercentPerBall = 2.2f;
+            skill.stackPercentPerBall = 1.65f;
             skill.baseDurationSeconds = 5f;
             skill.baseAttackBonusPercent = 22f;
-            skill.stackToAttackRatio = 0.5f;
-            skill.stackToDurationRatio = 0.95f;
-            skill.moveSpeedBonusPercent = 18f;
+            skill.stackToAttackRatio = 0.46f;
+            skill.stackToDurationRatio = 0.72f;
+            skill.moveSpeedBonusPercent = 17f;
             EditorUtility.SetDirty(skill);
 
             FactionDefinitionSO faction = CreateOrLoadAsset<FactionDefinitionSO>(FactionsDir + "/Faction_Reunion_Spine.asset");
@@ -208,6 +206,7 @@ namespace ArknightsPlinko.Editor.Spine38
             faction.themeColor = themeColor;
             faction.baseMaxHp = 2500f;
             faction.factionSkill = skill;
+            faction.flagshipSprite = t4.UnitAsset.iconSprite;
             faction.roster = new[] { t1.UnitAsset, t2.UnitAsset, t3.UnitAsset, t4.UnitAsset };
             EditorUtility.SetDirty(faction);
             return faction;
@@ -223,20 +222,20 @@ namespace ArknightsPlinko.Editor.Spine38
                 return null;
             }
 
-            ApplyBalancedStats(t1.UnitAsset, "无名独立骑士", 1, UnitArchetype.Melee, 1, 0f, 250f, 0f, 36f, 2.0f, 1.5f, 2, 1.75f, 0.22f, 0.12f, 0f, 0.50f, themeColor);
-            ApplyBalancedStats(t2.UnitAsset, "无胄盟弩手", 2, UnitArchetype.Ranged, 2, 0f, 175f, 0f, 48f, 2.4f, 7.6f, 1, 1.25f, 0.15f, 0f, 15f, 0.50f, themeColor * 1.08f);
-            ApplyBalancedStats(t3.UnitAsset, "持盾独立骑士", 3, UnitArchetype.ShieldTank, 7, 60f, 2300f, 600f, 110f, 2.8f, 1.8f, 4, 1.30f, 0.42f, 0.75f, 0f, 0.56f, themeColor * 0.85f);
-            ApplyBalancedStats(t4.UnitAsset, "血骑士", 4, UnitArchetype.Boss, 15, 110f, 4100f, 350f, 285f, 2.5f, 2.2f, 5, 1.80f, 0.85f, 0.90f, 0f, 0.66f, new Color(0.95f, 0.22f, 0.32f, 1f));
+            ApplyBalancedStats(t1.UnitAsset, "无名独立骑士", 1, UnitArchetype.Melee, 1, 0f, 240f, 0f, 29f, 2.05f, 1.5f, 2, 1.70f, 0.22f, 0.12f, 0f, 0.50f, themeColor);
+            ApplyBalancedStats(t2.UnitAsset, "无胄盟弩手", 2, UnitArchetype.Ranged, 2, 0f, 160f, 0f, 38f, 2.55f, 7.6f, 1, 1.25f, 0.15f, 0f, 15f, 0.50f, themeColor * 1.08f);
+            ApplyBalancedStats(t3.UnitAsset, "持盾独立骑士", 3, UnitArchetype.ShieldTank, 6, 65f, 1400f, 270f, 79f, 2.75f, 1.8f, 3, 1.36f, 0.42f, 0.74f, 0f, 0.56f, themeColor * 0.85f);
+            ApplyBalancedStats(t4.UnitAsset, "血骑士", 4, UnitArchetype.Boss, 9, 115f, 2520f, 190f, 240f, 2.38f, 2.4f, 4, 1.78f, 0.85f, 0.90f, 0f, 0.66f, new Color(0.95f, 0.22f, 0.32f, 1f));
 
             StatBuffFactionSkillSO skill = CreateOrLoadAsset<StatBuffFactionSkillSO>(SkillsDir + "/Skill_KnightGlory.asset");
             skill.skillName = "骑士荣光";
             skill.ballsRequired = 10;
-            skill.stackPercentPerBall = 2.2f;
+            skill.stackPercentPerBall = 1.65f;
             skill.baseDurationSeconds = 5f;
-            skill.baseAttackBonusPercent = 20f;
-            skill.stackToAttackRatio = 0.55f;
-            skill.stackToDurationRatio = 0.95f;
-            skill.moveSpeedBonusPercent = 20f;
+            skill.baseAttackBonusPercent = 22f;
+            skill.stackToAttackRatio = 0.46f;
+            skill.stackToDurationRatio = 0.72f;
+            skill.moveSpeedBonusPercent = 17f;
             EditorUtility.SetDirty(skill);
 
             FactionDefinitionSO faction = CreateOrLoadAsset<FactionDefinitionSO>(FactionsDir + "/Faction_Kazimierz_Spine.asset");
@@ -245,72 +244,36 @@ namespace ArknightsPlinko.Editor.Spine38
             faction.themeColor = themeColor;
             faction.baseMaxHp = 2500f;
             faction.factionSkill = skill;
-            faction.flagshipSprite = EnsureLogoSprite(SpineEnemiesRoot + "/_CampLogos/logo_kazimierz.png");
+            faction.flagshipSprite = t4.UnitAsset.iconSprite != null
+                ? t4.UnitAsset.iconSprite
+                : EnsureSpriteAsset(SpineEnemiesRoot + "/_CampLogos/logo_kazimierz.png");
             faction.roster = new[] { t1.UnitAsset, t2.UnitAsset, t3.UnitAsset, t4.UnitAsset };
             EditorUtility.SetDirty(faction);
             return faction;
         }
 
-        private static void UpdateArenaMainScene(MatchSetupSO defaultSetup, FactionDefinitionSO leftSpineFaction, FactionDefinitionSO rightSpineFaction)
+        private static void RebuildArenaMainSceneWithFactions(MatchSetupSO defaultSetup, FactionDefinitionSO leftSpineFaction, FactionDefinitionSO rightSpineFaction)
         {
-            if (!File.Exists(ScenePath))
+            List<FactionDefinitionSO> allFactions = new List<FactionDefinitionSO>
             {
-                Debug.LogWarning("[SpineFactionAutoBuilder] 未找到场景 " + ScenePath + "，请先运行菜单 2 生成 ArenaMain.unity。");
-                return;
-            }
+                leftSpineFaction,
+                rightSpineFaction
+            };
 
-            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            MatchController controller = UnityEngine.Object.FindObjectOfType<MatchController>();
-            if (controller != null)
+            string[] factionGuids = AssetDatabase.FindAssets("t:FactionDefinitionSO", new[] { FactionsDir });
+            for (int i = 0; i < factionGuids.Length; i++)
             {
-                SerializedObject ctrlSo = new SerializedObject(controller);
-                SerializedProperty setupProp = ctrlSo.FindProperty("defaultMatchSetup");
-                if (setupProp != null) setupProp.objectReferenceValue = defaultSetup;
-                ctrlSo.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(controller);
-            }
-
-            DebugControlBarUI debugBar = UnityEngine.Object.FindObjectOfType<DebugControlBarUI>();
-            if (debugBar != null)
-            {
-                List<FactionDefinitionSO> allFactions = new List<FactionDefinitionSO>
+                FactionDefinitionSO f = AssetDatabase.LoadAssetAtPath<FactionDefinitionSO>(AssetDatabase.GUIDToAssetPath(factionGuids[i]));
+                if (f != null && !allFactions.Contains(f))
                 {
-                    leftSpineFaction,
-                    rightSpineFaction
-                };
-
-                string[] factionGuids = AssetDatabase.FindAssets("t:FactionDefinitionSO", new[] { FactionsDir });
-                for (int i = 0; i < factionGuids.Length; i++)
-                {
-                    FactionDefinitionSO f = AssetDatabase.LoadAssetAtPath<FactionDefinitionSO>(AssetDatabase.GUIDToAssetPath(factionGuids[i]));
-                    if (f != null && !allFactions.Contains(f))
-                    {
-                        allFactions.Add(f);
-                    }
-                }
-
-                SerializedObject barSo = new SerializedObject(debugBar);
-                SerializedProperty listProp = barSo.FindProperty("availableFactions");
-                if (listProp != null && listProp.isArray)
-                {
-                    listProp.arraySize = allFactions.Count;
-                    for (int i = 0; i < allFactions.Count; i++)
-                    {
-                        listProp.GetArrayElementAtIndex(i).objectReferenceValue = allFactions[i];
-                    }
-                    barSo.ApplyModifiedPropertiesWithoutUndo();
-                    EditorUtility.SetDirty(debugBar);
+                    allFactions.Add(f);
                 }
             }
 
-            EditorSceneManager.MarkSceneDirty(scene);
-            if (!EditorSceneManager.SaveScene(scene, ScenePath))
-            {
-                Debug.LogError("[SpineFactionAutoBuilder] 保存场景失败：" + ScenePath);
-            }
+            MvpSampleAssetsGenerator.RebuildArenaScene(defaultSetup, allFactions);
         }
 
-        private static UnitDefinitionSO CreateOrUpdateUnitFromMeta(string enemyId, EnemyMetaDto meta, SpineAnimationMapSO mapAsset)
+        private static UnitDefinitionSO CreateOrUpdateUnitFromMeta(string enemyId, EnemyMetaDto meta, SpineAnimationMapSO mapAsset, Sprite iconSprite)
         {
             UnitDefinitionSO unit = CreateOrLoadAsset<UnitDefinitionSO>(UnitsDir + "/Unit_" + enemyId + ".asset");
             string name = meta != null && !string.IsNullOrEmpty(meta.name) ? meta.name : enemyId;
@@ -337,27 +300,28 @@ namespace ArknightsPlinko.Editor.Spine38
                         : UnitArchetype.Melee;
 
             int tier = isBoss ? 4 : isElite ? 3 : isRanged ? 2 : 1;
-            int cost = tier == 4 ? 15 : tier == 3 ? 7 : tier == 2 ? 2 : 1;
-            float unlock = tier == 4 ? 110f : tier == 3 ? 60f : 0f;
+            int cost = tier == 4 ? 9 : tier == 3 ? 6 : tier == 2 ? 2 : 1;
+            float unlock = tier == 4 ? 115f : tier == 3 ? 65f : 0f;
 
-            // Normalize raw Arknights numbers into the 2500-HP base simulator scale while preserving relative traits
-            float simHp = Mathf.Clamp(rawHp * (isBoss ? 0.10f : isElite ? 0.22f : 0.12f), 140f, 4500f);
-            float simShield = isShield ? Mathf.Round(simHp * 0.25f) : (isBoss ? 250f : 0f);
-            float simAtk = Mathf.Clamp(rawAtk * (isBoss ? 0.18f : isElite ? 0.16f : 0.14f), 28f, 320f);
+            // Normalize raw Arknights numbers into the 5-7 min 2500-HP base simulator scale while preserving relative traits
+            float simHp = Mathf.Clamp(rawHp * (isBoss ? 0.068f : isElite ? 0.14f : 0.11f), 140f, 2900f);
+            float simShield = isShield ? Mathf.Round(simHp * 0.18f) : (isBoss ? 180f : 0f);
+            float simAtk = Mathf.Clamp(rawAtk * (isBoss ? 0.15f : isElite ? 0.11f : 0.11f), 25f, 250f);
             float simInterval = Mathf.Clamp(rawInterval, 1.0f, 4.0f);
             float simRange = isRanged ? Mathf.Clamp(rawRange * 2.5f, 5.5f, 9.0f) : (isBoss && rawRange > 0f ? Mathf.Clamp(rawRange, 2.0f, 3.5f) : 1.6f);
-            float simSpeed = Mathf.Clamp(rawMove * 1.9f, 1.0f, 2.6f);
+            float simSpeed = Mathf.Clamp(rawMove * 1.9f, 1.0f, 2.5f);
             float simScale = isBoss ? 0.65f : isElite ? 0.56f : 0.50f;
 
             ApplyBalancedStats(
                 unit, name, tier, arch, cost, unlock,
                 Mathf.Round(simHp), simShield, Mathf.Round(simAtk), simInterval, simRange,
-                isBoss ? 5 : isElite ? 3 : 1,
+                isBoss ? 4 : isElite ? 3 : 1,
                 simSpeed, isBoss ? 0.8f : isElite ? 0.4f : 0.18f, isBoss ? 0.88f : isShield ? 0.72f : 0.1f,
                 isRanged ? 14f : 0f, simScale, Color.white);
 
             unit.unitId = enemyId;
             unit.spineAnimationMap = mapAsset;
+            unit.iconSprite = iconSprite;
             EditorUtility.SetDirty(unit);
             return unit;
         }
@@ -449,7 +413,7 @@ namespace ArknightsPlinko.Editor.Spine38
             return m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
         }
 
-        private static Sprite EnsureLogoSprite(string assetPath)
+        private static Sprite EnsureSpriteAsset(string assetPath)
         {
             if (!File.Exists(assetPath)) return null;
             TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;

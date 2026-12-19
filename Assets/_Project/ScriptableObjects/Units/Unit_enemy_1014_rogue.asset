@@ -18,9 +18,9 @@ MonoBehaviour:
   archetype: 0
   plinkoBallCost: 1
   unlockAtSeconds: 0
-  maxHp: 240
+  maxHp: 220
   initialShield: 0
-  attackDamage: 49
+  attackDamage: 38
   attackInterval: 1.2
   attackWindupRatio: 0.4
   attackRange: 1.6
@@ -31,5 +31,6 @@ MonoBehaviour:
   projectileSpeed: 0
   visualScale: 0.5
   placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  iconSprite: {fileID: 21300000, guid: 398990e89822b3f41a05da68742e92de, type: 3}
   spineAnimationMap: {fileID: 11400000, guid: cf79969ccab65c543bdc5ef232c2d3e7, type: 2}
   traits: []

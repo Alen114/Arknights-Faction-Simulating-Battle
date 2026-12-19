@@ -32,6 +32,7 @@ namespace ArknightsPlinko.Data
         [Header("视觉表现")]
         [Min(0.1f)] public float visualScale = 1.0f;
         public Color placeholderColor = Color.white;
+        public Sprite iconSprite;
         public SpineAnimationMapSO spineAnimationMap;
 
         [Header("Phase 2 扩展特性插槽")]

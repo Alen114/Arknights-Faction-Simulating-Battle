@@ -15,6 +15,17 @@ namespace ArknightsPlinko.Battle
             public float? CustomWindupSeconds;
         }
 
+        private struct ActivePurgeWave
+        {
+            public FactionSide DefendingSide;
+            public float OriginX;
+            public float CurrentRadius;
+            public float Speed;
+            public float MaxRadius;
+        }
+
+        public const float PurgeWaveSpeed = 26f;
+        private const float PurgeWaveMargin = 6f;
         private const float DeadUnitCleanupDelay = 0.75f;
         private const float ProjectileFallbackRadius = 0.5f;
 
@@ -23,6 +34,7 @@ namespace ArknightsPlinko.Battle
         private readonly DeterministicRng _rng;
         private readonly List<BattleUnitState> _units = new List<BattleUnitState>();
         private readonly List<ProjectileState> _projectiles = new List<ProjectileState>();
+        private readonly List<ActivePurgeWave> _purgeWaves = new List<ActivePurgeWave>();
         private readonly Queue<PendingSpawn> _leftSpawnQueue = new Queue<PendingSpawn>();
         private readonly Queue<PendingSpawn> _rightSpawnQueue = new Queue<PendingSpawn>();
         private readonly List<BattleUnitState> _targetScratch = new List<BattleUnitState>();
@@ -80,6 +92,8 @@ namespace ArknightsPlinko.Battle
             DrainSpawnQueue(FactionSide.Left, _leftSpawnQueue);
             DrainSpawnQueue(FactionSide.Right, _rightSpawnQueue);
 
+            TickPurgeWaves(dt);
+
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState unit = _units[i];
@@ -93,8 +107,88 @@ namespace ArknightsPlinko.Battle
                 if (IsEnded) return;
             }
 
+            TickGramophoneTower(LeftBase, dt);
+            TickGramophoneTower(RightBase, dt);
+
             TickProjectiles(dt);
             CleanupExpiredDeadUnits();
+        }
+
+        private void TickGramophoneTower(BaseTowerState tower, float dt)
+        {
+            if (tower == null || !tower.TickAttackReady(dt)) return;
+
+            // 明日方舟 L-44 留声机标志性索敌：优先锁定射程内【最大生命值最高】的敌方单位
+            BattleUnitState bestEnemy = null;
+            float bestMaxHp = -1f;
+            float bestDist = float.MaxValue;
+
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnitState u = _units[i];
+                if (u.Side == tower.Side || !u.IsAlive) continue;
+                float dist = Mathf.Abs(u.X - tower.X);
+                if (dist > tower.AttackRange) continue;
+
+                bool isBetter = bestEnemy == null
+                    || u.MaxHp > bestMaxHp + 0.01f
+                    || (Mathf.Approximately(u.MaxHp, bestMaxHp) && dist < bestDist);
+                if (isBetter)
+                {
+                    bestEnemy = u;
+                    bestMaxHp = u.MaxHp;
+                    bestDist = dist;
+                }
+            }
+
+            // 同时寻找范围内受伤最重（生命比例最低）的友方单位提供留声机治疗
+            BattleUnitState injuredAlly = null;
+            float lowestHpRatio = 0.999f;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnitState u = _units[i];
+                if (u.Side != tower.Side || !u.IsAlive || u.MaxHp <= 0f) continue;
+                if (Mathf.Abs(u.X - tower.X) > tower.AttackRange) continue;
+                float ratio = u.CurrentHp / u.MaxHp;
+                if (ratio < lowestHpRatio)
+                {
+                    lowestHpRatio = ratio;
+                    injuredAlly = u;
+                }
+            }
+
+            if (bestEnemy == null && injuredAlly == null) return;
+
+            tower.ResetAttackCooldown();
+            bool healed = false;
+            if (injuredAlly != null && tower.HealAmount > 0f)
+            {
+                float gained = injuredAlly.ApplyHeal(tower.HealAmount);
+                if (gained > 0f)
+                {
+                    healed = true;
+                    _bus.Publish(new UnitHealedEvent(injuredAlly.UnitId, injuredAlly.Side, gained, injuredAlly.X, injuredAlly.VisualYOffset));
+                }
+            }
+
+            float targetX = bestEnemy != null ? bestEnemy.X : (injuredAlly != null ? injuredAlly.X : tower.X);
+            if (bestEnemy != null)
+            {
+                _projectiles.Add(new ProjectileState(
+                    _nextProjectileId++,
+                    tower.Side,
+                    tower.X,
+                    bestEnemy.X,
+                    0.95f,
+                    tower.ProjectileSpeed,
+                    tower.AttackDamage,
+                    0f,
+                    bestEnemy.UnitId,
+                    false,
+                    true));
+            }
+
+            _bus.Publish(new TowerAttackedEvent(tower.Side, tower.X, targetX, healed));
         }
 
         private void HandleSkillBallScored(SkillBallScoredEvent evt)
@@ -256,8 +350,12 @@ namespace ArknightsPlinko.Battle
         {
             for (int i = _projectiles.Count - 1; i >= 0; i--)
             {
+                if (i >= _projectiles.Count) continue;
                 ProjectileState proj = _projectiles[i];
                 if (!proj.Advance(dt)) continue;
+
+                // Remove BEFORE resolving impact because a 500 HP base emergency purge may remove other projectiles from _projectiles
+                _projectiles.RemoveAt(i);
 
                 if (proj.TargetsBase)
                 {
@@ -273,8 +371,8 @@ namespace ArknightsPlinko.Battle
                     }
                 }
 
-                _projectiles.RemoveAt(i);
                 if (IsEnded) return;
+                if (i > _projectiles.Count) i = _projectiles.Count;
             }
         }
 
@@ -294,14 +392,77 @@ namespace ArknightsPlinko.Battle
         private void ApplyHitToBase(BaseTowerState enemyBase, float damage)
         {
             if (!enemyBase.IsAlive) return;
+            float hpBefore = enemyBase.CurrentHp;
             DamageResult res = enemyBase.ApplyDamage(damage);
-            _bus.Publish(new BaseDamagedEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.MaxHp, res.HpDamage));
+            bool triggeredPurge = enemyBase.TryConsumeEmergencyPurge(hpBefore);
+            float effectiveDamage = Mathf.Max(0f, hpBefore - enemyBase.CurrentHp);
+
+            _bus.Publish(new BaseDamagedEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.MaxHp, effectiveDamage));
+
+            if (triggeredPurge)
+            {
+                float maxRadius = _setup.laneLength + PurgeWaveMargin;
+                ActivePurgeWave wave = new ActivePurgeWave
+                {
+                    DefendingSide = enemyBase.Side,
+                    OriginX = enemyBase.X,
+                    CurrentRadius = 0.35f,
+                    Speed = PurgeWaveSpeed,
+                    MaxRadius = maxRadius
+                };
+                SweepPurgeWave(wave);
+                _purgeWaves.Add(wave);
+                _bus.Publish(new BaseEmergencyPurgeEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.X, PurgeWaveSpeed, maxRadius));
+                return;
+            }
 
             if (res.Killed)
             {
                 IsEnded = true;
                 Winner = enemyBase.Side == FactionSide.Left ? FactionSide.Right : FactionSide.Left;
                 _bus.Publish(new MatchEndedEvent(Winner.Value));
+            }
+        }
+
+        private void TickPurgeWaves(float dt)
+        {
+            for (int i = _purgeWaves.Count - 1; i >= 0; i--)
+            {
+                ActivePurgeWave wave = _purgeWaves[i];
+                wave.CurrentRadius += wave.Speed * dt;
+                SweepPurgeWave(wave);
+
+                if (wave.CurrentRadius >= wave.MaxRadius)
+                {
+                    _purgeWaves.RemoveAt(i);
+                }
+                else
+                {
+                    _purgeWaves[i] = wave;
+                }
+            }
+        }
+
+        private void SweepPurgeWave(ActivePurgeWave wave)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnitState u = _units[i];
+                if (!u.IsAlive || u.Side == wave.DefendingSide) continue;
+                if (Mathf.Abs(u.X - wave.OriginX) > wave.CurrentRadius) continue;
+
+                DamageResult killRes = u.ApplyDamage(u.CurrentHp + u.CurrentShield + 1f);
+                _bus.Publish(new UnitDamagedEvent(u.UnitId, u.Side, killRes.HpDamage + killRes.ShieldAbsorbed, killRes.ShieldAbsorbed, u.X, u.VisualYOffset));
+                _bus.Publish(new UnitDiedEvent(u.UnitId, u.Side));
+            }
+
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                ProjectileState proj = _projectiles[i];
+                if (proj.Side != wave.DefendingSide && Mathf.Abs(proj.X - wave.OriginX) <= wave.CurrentRadius)
+                {
+                    _projectiles.RemoveAt(i);
+                }
             }
         }
 

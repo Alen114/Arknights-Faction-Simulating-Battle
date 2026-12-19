@@ -15,10 +15,22 @@ namespace ArknightsPlinko.Battle
         public float KnockbackForce { get; }
         public int TargetUnitId { get; }
         public bool TargetsBase { get; }
+        public bool IsTowerArtsShot { get; }
         public bool IsAlive { get; private set; } = true;
         public int Direction => Side == FactionSide.Left ? 1 : -1;
 
-        public ProjectileState(int id, FactionSide side, float startX, float targetX, float visualYOffset, float speed, float damage, float knockbackForce, int targetUnitId, bool targetsBase)
+        public ProjectileState(
+            int id,
+            FactionSide side,
+            float startX,
+            float targetX,
+            float visualYOffset,
+            float speed,
+            float damage,
+            float knockbackForce,
+            int targetUnitId,
+            bool targetsBase,
+            bool isTowerArtsShot = false)
         {
             ProjectileId = id;
             Side = side;
@@ -30,6 +42,7 @@ namespace ArknightsPlinko.Battle
             KnockbackForce = knockbackForce;
             TargetUnitId = targetUnitId;
             TargetsBase = targetsBase;
+            IsTowerArtsShot = isTowerArtsShot;
         }
 
         public bool Advance(float dt)

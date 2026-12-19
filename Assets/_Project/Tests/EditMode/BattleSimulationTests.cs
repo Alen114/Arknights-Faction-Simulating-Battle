@@ -169,6 +169,135 @@ namespace ArknightsPlinko.Tests.EditMode
             sim.Dispose();
         }
 
+        [Test]
+        public void BaseTower_GramophoneArtsAttack_PrioritizesHighestMaxHpEnemyInRangeAndHealsAlly()
+        {
+            MatchSetupSO setup = CreateMatchSetup(16f, 2500f);
+            MatchEventBus bus = new MatchEventBus();
+            int towerShots = 0;
+            int healEvents = 0;
+            bus.Subscribe<TowerAttackedEvent>(e => { if (e.Side == FactionSide.Right) towerShots++; });
+            bus.Subscribe<UnitHealedEvent>(e => { if (e.Side == FactionSide.Right) healEvents++; });
+
+            BattleSimulation sim = new BattleSimulation(setup, bus, new DeterministicRng(17));
+
+            // Spawn a fast low-HP grunt and a fast high-HP tank advancing toward RightBase (x=16)
+            UnitDefinitionSO grunt = CreateUnit("grunt_low", UnitArchetype.Melee, 200f, 0f, 20f, 5f, 1.2f, 1, 8f, 0f, 0f, 0f);
+            UnitDefinitionSO tank = CreateUnit("tank_high", UnitArchetype.Boss, 2000f, 0f, 10f, 5f, 1.2f, 1, 8f, 0f, 0f, 0f);
+            UnitDefinitionSO rightAlly = CreateUnit("right_ally", UnitArchetype.Melee, 500f, 0f, 0f, 5f, 1.0f, 1, 0f, 0f, 0f, 0f);
+
+            sim.EnqueueSpawn(FactionSide.Left, grunt);
+            sim.EnqueueSpawn(FactionSide.Left, tank);
+            sim.EnqueueSpawn(FactionSide.Right, rightAlly);
+
+            // Pre-damage the right ally so the Gramophone has an injured ally to heal once both enter range
+            sim.Tick(0.02f);
+            sim.Units[2].ApplyDamage(150f);
+
+            // Advance until both left units enter RightBase range (8.5f) and RightBase fires its Arts shot
+            for (int i = 0; i < 160; i++)
+            {
+                sim.Tick(0.02f);
+            }
+
+            Assert.GreaterOrEqual(towerShots, 1, "Right L-44 Gramophone tower must fire Arts shot when enemy enters range.");
+            Assert.GreaterOrEqual(healEvents, 1, "Right L-44 Gramophone tower must heal injured nearby ally.");
+            Assert.Less(sim.Units[1].CurrentHp, 2000f, "Gramophone must prioritize and damage the highest MaxHp enemy (tank).");
+            Assert.AreEqual(200f, sim.Units[0].CurrentHp, 0.001f, "Low-MaxHp grunt must not be prioritized over high-MaxHp tank.");
+            sim.Dispose();
+        }
+
+        [Test]
+        public void BaseTower_EmergencyPurgeAt500Hp_TriggersOnceWipesOnlyEnemiesAndPreservesAllies()
+        {
+            MatchSetupSO setup = CreateMatchSetup(10f, 2500f);
+            MatchEventBus bus = new MatchEventBus();
+            int purgeCount = 0;
+            BaseEmergencyPurgeEvent lastPurge = default(BaseEmergencyPurgeEvent);
+            bus.Subscribe<BaseEmergencyPurgeEvent>(e =>
+            {
+                if (e.DefendingSide == FactionSide.Right)
+                {
+                    purgeCount++;
+                    lastPurge = e;
+                }
+            });
+
+            BattleSimulation sim = new BattleSimulation(setup, bus, new DeterministicRng(29));
+            UnitDefinitionSO siege = CreateUnit("siege_ranged", UnitArchetype.Ranged, 5000f, 0f, 2100f, 1.2f, 12f, 1, 0f, 0f, 0f, 15f);
+            UnitDefinitionSO grunt = CreateUnit("left_grunt", UnitArchetype.Melee, 300f, 0f, 10f, 5f, 1f, 1, 5f, 0f, 0f, 0f);
+            UnitDefinitionSO rightAlly = CreateUnit("right_defender", UnitArchetype.Melee, 800f, 0f, 0f, 5f, 1f, 1, 0f, 0f, 0f, 0f);
+
+            // Spawn Left attackers: siege stays at x=0.25 while grunt advances toward RightBase (x=10)
+            sim.EnqueueSpawn(FactionSide.Left, siege);
+            sim.EnqueueSpawn(FactionSide.Left, grunt);
+
+            // Step past windup (0.48s) so siege launches its projectile targeting RightBase
+            for (int i = 0; i < 30; i++) sim.Tick(0.02f);
+            Assert.GreaterOrEqual(sim.Projectiles.Count, 1, "Siege must have launched a base-targeted projectile.");
+
+            // Spawn defending Right ally before projectile lands
+            sim.EnqueueSpawn(FactionSide.Right, rightAlly);
+
+            for (int i = 0; i < 100 && purgeCount == 0; i++)
+            {
+                sim.Tick(0.02f);
+            }
+
+            Assert.AreEqual(1, purgeCount, "Right base crossing 500 HP must trigger emergency purge once.");
+            Assert.AreEqual(10f, lastPurge.OriginX, 0.001f, "Purge wave must radiate from defending base X.");
+            Assert.Greater(lastPurge.WaveSpeed, 0f, "Purge wave must carry positive expansion speed.");
+            Assert.Greater(lastPurge.MaxRadius, setup.laneLength, "Purge wave must span across the entire lane.");
+            Assert.AreEqual(500f, sim.RightBase.CurrentHp, 0.001f, "First breach past 500 HP must clamp base HP to 500.");
+            Assert.IsFalse(sim.IsEnded, "Match must continue after emergency purge.");
+
+            // Immediately upon trigger, far-away siege (x=0.25, distance 9.75u) has NOT been reached by the shockwave yet
+            BattleUnitState siegeState = sim.Units[0];
+            BattleUnitState gruntState = sim.Units[1];
+            Assert.IsTrue(siegeState.IsAlive, "Far-away enemy must stay alive until the expanding shockwave ring physically reaches it.");
+
+            // Advance 0.22s (wave radius ~ 6.1u): closer grunt has been touched and killed while far siege is still untouched
+            for (int i = 0; i < 11; i++) sim.Tick(0.02f);
+            Assert.IsFalse(gruntState.IsAlive, "Closer enemy must trigger death as soon as the expanding shockwave ring reaches it.");
+            Assert.IsTrue(siegeState.IsAlive, "Farther enemy must still wait until the shockwave reaches its X coordinate.");
+
+            // Advance another 0.30s (wave radius ~ 13.9u > 10u): wave reaches far siege and sweeps full lane
+            for (int i = 0; i < 15; i++) sim.Tick(0.02f);
+            Assert.IsFalse(siegeState.IsAlive, "Farther enemy must die once the expanding shockwave ring sweeps across it.");
+
+            // Verify all Left hostile units are dead while Right ally survived intact
+            int aliveLeft = 0;
+            int aliveRight = 0;
+            for (int i = 0; i < sim.Units.Count; i++)
+            {
+                if (!sim.Units[i].IsAlive) continue;
+                if (sim.Units[i].Side == FactionSide.Left) aliveLeft++;
+                else aliveRight++;
+            }
+            Assert.AreEqual(0, aliveLeft, "All enemy units must be wiped once the emergency shockwave finishes sweeping.");
+            Assert.AreEqual(1, aliveRight, "Allied units of the defending base must survive emergency purge.");
+
+            // Let shockwave finish completely, clear rightAlly, then send a second attacker: purge must NOT trigger a second time
+            for (int i = 0; i < 15; i++) sim.Tick(0.02f);
+            for (int i = 0; i < sim.Units.Count; i++)
+            {
+                if (sim.Units[i].Side == FactionSide.Right && sim.Units[i].IsAlive)
+                {
+                    sim.Units[i].ApplyDamage(9999f);
+                }
+            }
+            sim.EnqueueSpawn(FactionSide.Left, siege);
+            for (int i = 0; i < 180 && !sim.IsEnded; i++)
+            {
+                sim.Tick(0.02f);
+            }
+
+            Assert.AreEqual(1, purgeCount, "Emergency purge must never trigger a second time for the same base.");
+            Assert.IsTrue(sim.IsEnded, "Second lethal push after purge must finish the match cleanly.");
+            Assert.AreEqual(FactionSide.Left, sim.Winner);
+            sim.Dispose();
+        }
+
         private MatchSetupSO CreateMatchSetup(float laneLength, float baseHp)
         {
             MatchSetupSO setup = Track(ScriptableObject.CreateInstance<MatchSetupSO>());

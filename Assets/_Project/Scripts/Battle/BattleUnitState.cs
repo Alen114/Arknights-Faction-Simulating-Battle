@@ -122,5 +122,13 @@ namespace ArknightsPlinko.Battle
             float effective = signedPushDelta * (1f - Mathf.Clamp01(Definition.knockbackResist));
             X = Mathf.Clamp(X + effective, 0f, laneLength);
         }
+
+        public float ApplyHeal(float healAmount)
+        {
+            if (!IsAlive || healAmount <= 0f || CurrentHp >= MaxHp) return 0f;
+            float before = CurrentHp;
+            CurrentHp = Mathf.Min(MaxHp, CurrentHp + healAmount);
+            return CurrentHp - before;
+        }
     }
 }

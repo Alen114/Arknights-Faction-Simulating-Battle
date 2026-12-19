@@ -131,4 +131,81 @@ namespace ArknightsPlinko.Core
         public readonly FactionSide Winner;
         public MatchEndedEvent(FactionSide winner) { Winner = winner; }
     }
+
+    public readonly struct PlinkoSupplyChangedEvent
+    {
+        public readonly FactionSide Side;
+        public readonly int UpperQueued;
+        public readonly int LowerQueued;
+        public readonly int ActiveBalls;
+        public readonly int TotalOwnedBalls;
+        public readonly int MaxTotalBalls;
+
+        public PlinkoSupplyChangedEvent(FactionSide side, int upperQueued, int lowerQueued, int activeBalls, int totalOwnedBalls, int maxTotalBalls)
+        {
+            Side = side;
+            UpperQueued = upperQueued;
+            LowerQueued = lowerQueued;
+            ActiveBalls = activeBalls;
+            TotalOwnedBalls = totalOwnedBalls;
+            MaxTotalBalls = maxTotalBalls;
+        }
+    }
+
+    public readonly struct TowerAttackedEvent
+    {
+        public readonly FactionSide Side;
+        public readonly float TowerX;
+        public readonly float TargetX;
+        public readonly bool HealedAlly;
+
+        public TowerAttackedEvent(FactionSide side, float towerX, float targetX, bool healedAlly)
+        {
+            Side = side;
+            TowerX = towerX;
+            TargetX = targetX;
+            HealedAlly = healedAlly;
+        }
+    }
+
+    public readonly struct UnitHealedEvent
+    {
+        public readonly int UnitId;
+        public readonly FactionSide Side;
+        public readonly float HealAmount;
+        public readonly float X;
+        public readonly float VisualYOffset;
+
+        public UnitHealedEvent(int unitId, FactionSide side, float healAmount, float x, float visualYOffset)
+        {
+            UnitId = unitId;
+            Side = side;
+            HealAmount = healAmount;
+            X = x;
+            VisualYOffset = visualYOffset;
+        }
+    }
+
+    public readonly struct BaseEmergencyPurgeEvent
+    {
+        public readonly FactionSide DefendingSide;
+        public readonly float RemainingHp;
+        public readonly float OriginX;
+        public readonly float WaveSpeed;
+        public readonly float MaxRadius;
+
+        public BaseEmergencyPurgeEvent(
+            FactionSide defendingSide,
+            float remainingHp,
+            float originX,
+            float waveSpeed,
+            float maxRadius)
+        {
+            DefendingSide = defendingSide;
+            RemainingHp = remainingHp;
+            OriginX = originX;
+            WaveSpeed = waveSpeed;
+            MaxRadius = maxRadius;
+        }
+    }
 }

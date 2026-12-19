@@ -16,20 +16,21 @@ MonoBehaviour:
   displayName: "\u51CB\u96F6\u9A91\u58EB"
   tier: 4
   archetype: 3
-  plinkoBallCost: 15
-  unlockAtSeconds: 110
-  maxHp: 4000
-  initialShield: 250
-  attackDamage: 90
+  plinkoBallCost: 9
+  unlockAtSeconds: 115
+  maxHp: 2720
+  initialShield: 180
+  attackDamage: 75
   attackInterval: 4
   attackWindupRatio: 0.4
   attackRange: 2.5
-  maxTargets: 5
+  maxTargets: 4
   moveSpeed: 1.2349999
   knockbackForce: 0.8
   knockbackResist: 0.88
   projectileSpeed: 0
   visualScale: 0.65
   placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  iconSprite: {fileID: 21300000, guid: 456a3e6179c1a0f4cb46a3d3b7a14131, type: 3}
   spineAnimationMap: {fileID: 11400000, guid: 80aa96e4e4a568246b959886e04ed097, type: 2}
   traits: []

@@ -15,7 +15,7 @@ MonoBehaviour:
   factionId: kazimierz_knights
   factionName: "\u5361\u897F\u7C73\u5C14\u9A91\u58EB\u56E2"
   themeColor: {r: 0.95, g: 0.72, b: 0.22, a: 1}
-  flagshipSprite: {fileID: 21300000, guid: d62f136573002e74c8581676b3058d90, type: 3}
+  flagshipSprite: {fileID: 21300000, guid: 8e7c8b449fc15eb4f8c3703f3f7afc29, type: 3}
   baseMaxHp: 2500
   roster:
   - {fileID: 11400000, guid: 5a16ad9618db3c7489f5a1fcc3607067, type: 2}

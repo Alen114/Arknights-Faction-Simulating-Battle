@@ -12,22 +12,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7ea0d626896fd82498c9fc72f3c019ca, type: 3}
   m_Name: PlinkoConfig_Default
   m_EditorClassIdentifier: 
-  upperSupplyInterval: 1.6
-  upperInitialSupply: 6
+  upperSupplyInterval: 30
+  upperInitialSupply: 2
+  minBaselineBalls: 1
+  maxTotalBallsPerSide: 12
   splitMultiplier: 2
-  upperPegRows: 3
-  upperPegCols: 8
-  upperLaunchSpeed: 7.5
-  launcherSwingAngle: 16
-  launcherSwingSpeed: 2.2
-  lowerLaunchInterval: 0.25
-  lowerPegRows: 2
-  lowerPegCols: 7
-  lowerLaunchSpeed: 7.8
-  maxActiveBallsPerSide: 60
-  maxQueuedBallsPerSide: 80
-  ballBounciness: 0.55
+  upperPegRows: 1
+  upperPegCols: 9
+  upperLaunchSpeed: 9
+  upperLaunchSpeedVariance: 1.9
+  upperLaunchBaseAngle: 39
+  launcherSwingAngle: 15
+  launcherSwingSpeed: 1.35
+  lowerLaunchInterval: 0.38
+  lowerPegRows: 1
+  lowerPegCols: 5
+  lowerLaunchSpeed: 10.6
+  lowerLaunchSpeedVariance: 3
+  lowerLaunchBaseAngle: 33
+  maxActiveBallsPerSide: 40
+  maxQueuedBallsPerSide: 60
+  ballGravityScale: 1.05
+  ballBounciness: 0.48
   stuckVelocityThreshold: 0.15
-  stuckDurationSeconds: 0.8
-  ballMaxLifetimeSeconds: 12
-  stuckNudgeImpulse: 1.6
+  stuckDurationSeconds: 0.65
+  ballMaxLifetimeSeconds: 11
+  stuckNudgeImpulse: 1.5

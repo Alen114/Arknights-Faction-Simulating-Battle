@@ -7,6 +7,8 @@ namespace ArknightsPlinko.UI
 {
     public sealed class FrontlineCameraController : MonoBehaviour
     {
+        private const float TowerViewportMargin = 3.2f;
+
         [SerializeField] private float smoothTime = 0.35f;
         [SerializeField] private float keyboardPanSpeed = 14f;
 
@@ -97,7 +99,7 @@ namespace ArknightsPlinko.UI
 
             if (_manualOverride) return;
 
-            float targetLocalX = ComputeClampedFrontlineX(units, _laneLength, halfW);
+            float targetLocalX = ComputeClampedFrontlineX(units, _laneLength, halfW, TowerViewportMargin);
             float currentLocalX = _camera.transform.position.x - _laneOriginX;
             float nextLocalX = Mathf.SmoothDamp(currentLocalX, targetLocalX, ref _smoothVel, smoothTime, Mathf.Infinity, Mathf.Max(0.001f, unscaledDt));
             MoveCameraX(_laneOriginX + nextLocalX, halfW);
@@ -105,17 +107,21 @@ namespace ArknightsPlinko.UI
 
         private void MoveCameraX(float worldX, float halfW)
         {
-            float minX = _laneOriginX + Mathf.Min(halfW, _laneLength * 0.5f);
-            float maxX = _laneOriginX + Mathf.Max(_laneLength - halfW, _laneLength * 0.5f);
+            float leftBound = -TowerViewportMargin;
+            float rightBound = _laneLength + TowerViewportMargin;
+            float totalSpan = rightBound - leftBound;
+            float minX = _laneOriginX + (halfW * 2f >= totalSpan ? _laneLength * 0.5f : leftBound + halfW);
+            float maxX = _laneOriginX + (halfW * 2f >= totalSpan ? _laneLength * 0.5f : rightBound - halfW);
             Vector3 pos = _camera.transform.position;
             pos.x = Mathf.Clamp(worldX, minX, maxX);
             _camera.transform.position = pos;
         }
 
-        public static float ComputeClampedFrontlineX(IReadOnlyList<BattleUnitState> units, float laneLength, float halfViewWidth)
+        public static float ComputeClampedFrontlineX(IReadOnlyList<BattleUnitState> units, float laneLength, float halfViewWidth, float outerMargin = 0f)
         {
             float safeLane = Mathf.Max(0.01f, laneLength);
             float safeHalfW = Mathf.Max(0f, halfViewWidth);
+            float safeMargin = Mathf.Max(0f, outerMargin);
             float maxLeft = 0f;
             float minRight = safeLane;
             bool hasLeft = false;
@@ -141,8 +147,10 @@ namespace ArknightsPlinko.UI
             }
 
             float rawMid = (hasLeft || hasRight) ? (maxLeft + minRight) * 0.5f : safeLane * 0.5f;
-            if (safeHalfW * 2f >= safeLane) return safeLane * 0.5f;
-            return Mathf.Clamp(rawMid, safeHalfW, safeLane - safeHalfW);
+            float minEdge = -safeMargin;
+            float maxEdge = safeLane + safeMargin;
+            if (safeHalfW * 2f >= (maxEdge - minEdge)) return safeLane * 0.5f;
+            return Mathf.Clamp(rawMid, minEdge + safeHalfW, maxEdge - safeHalfW);
         }
     }
 }
