@@ -22,6 +22,11 @@ namespace ArknightsPlinko.Plinko
         public Vector2 LowerLauncherLocalPos;
         public Transform UpperCannonPivot;
         public Transform LowerCannonPivot;
+        public Transform UpperCannonBarrel;
+        public Transform LowerCannonBarrel;
+        public PlinkoConveyorPegTrack UpperPegTrack;
+        public PlinkoConveyorPegTrack LowerPegTrack;
+        public PlinkoSlidingLockWall LowerLockWall;
         public PlinkoSlotGate[] UnitGates = new PlinkoSlotGate[4];
         public Vector2[] UpperSlotLabelLocalPositions = new Vector2[3];
         public Vector2[] LowerSlotLabelLocalPositions = new Vector2[4];
@@ -30,11 +35,43 @@ namespace ArknightsPlinko.Plinko
 
     public static class PlinkoBoardGenerator
     {
+        // Cropped ~1/6 (0.48u) strictly off the top blank ceiling of all 4 chambers (2.86u -> 2.38u);
+        // every bottom slot, standee, cannon & conveyor peg keeps its exact distance from the chamber floor!
         public const float BoardWidth = 7.6f;
-        public const float UpperCenterY = 1.62f;
-        public const float UpperHeight = 2.86f;
-        public const float LowerCenterY = -1.62f;
-        public const float LowerHeight = 2.86f;
+        public const float UpperCenterY = 1.30f;
+        public const float UpperHeight = 2.38f;
+        public const float LowerCenterY = -1.30f;
+        public const float LowerHeight = 2.38f;
+        public const float DefaultFullUnlockSeconds = 180f;
+
+        // Upper slot proportions: SKILL unchanged (1/3 = 5/15), SPLIT shrunk by 2/5 (3/15 = 1/5), UNIT gains that 2/5 (7/15)
+        public const float UpperSkillWidthFraction = 5f / 15f;
+        public const float UpperSplitWidthFraction = 3f / 15f;
+        public const float UpperUnitWidthFraction = 7f / 15f;
+
+        public static float GetUpperSlotWidth(int index)
+        {
+            switch (index)
+            {
+                case 0: return BoardWidth * UpperSkillWidthFraction;
+                case 1: return BoardWidth * UpperSplitWidthFraction;
+                default: return BoardWidth * UpperUnitWidthFraction;
+            }
+        }
+
+        public static float GetUpperSlotCenterLocalX(int index)
+        {
+            float halfW = BoardWidth * 0.5f;
+            float skillW = BoardWidth * UpperSkillWidthFraction;
+            float splitW = BoardWidth * UpperSplitWidthFraction;
+            float unitW = BoardWidth * UpperUnitWidthFraction;
+            switch (index)
+            {
+                case 0: return -halfW + skillW * 0.5f;
+                case 1: return -halfW + skillW + splitW * 0.5f;
+                default: return halfW - unitW * 0.5f;
+            }
+        }
 
         private static Sprite _sharedSquareSprite;
         private static Sprite _sharedCircleSprite;
@@ -47,29 +84,46 @@ namespace ArknightsPlinko.Plinko
             FactionDefinitionSO faction,
             PhysicsMaterial2D bounceMat,
             Action<PlinkoSlotTrigger, PlinkoBallAgent> onSlotHit,
-            PlinkoBoardVisualTheme theme = default(PlinkoBoardVisualTheme))
+            PlinkoBoardVisualTheme theme = default(PlinkoBoardVisualTheme),
+            Action<Vector3> onPegHit = null)
         {
             Sprite squareSprite = GetSharedSquareSprite();
             Sprite circleSprite = GetSharedCircleSprite();
             PlinkoBoardBuildResult result = new PlinkoBoardBuildResult();
             Color accentColor = faction != null ? faction.themeColor : new Color(0.9f, 0.7f, 0.2f, 1f);
 
-            // 1. Upper chamber (DELIVERY BOARD): clean frosted plate, 45° hazard ramp, orderly 9-peg smooth symmetric arch, minimalist slots
+            float upperFloorY = UpperCenterY - UpperHeight * 0.5f;
+            float lowerFloorY = LowerCenterY - LowerHeight * 0.5f;
+
+            // 1. Upper chamber (DELIVERY BOARD): top-cropped frosted plate, 45° hazard ramp, curved conveyor-belt rotating peg track
             BuildChamber(parent, "UpperChamber", UpperCenterY, UpperHeight, boardLayer, theme.UpperBoardPanel, squareSprite, bounceMat);
             BuildHazardRamp(parent, "UpperHazardRamp", UpperCenterY, UpperHeight, true, mirrorX, boardLayer, theme.HazardRamp, squareSprite, bounceMat);
-            BuildSmoothArchPegRow(parent, "UpperPeg", config != null ? config.upperPegCols : 9, mirrorX, boardLayer, theme.PegMetal, squareSprite, bounceMat);
+            result.UpperPegTrack = BuildConveyorArcTrack(
+                parent, "UpperConveyorTrack", "UpperPeg",
+                config != null ? Mathf.Clamp(config.upperPegCols, 8, 12) : 10,
+                -2.85f * mirrorX, 3.45f * mirrorX,
+                upperFloorY + 1.25f, 0.40f,
+                0.105f, -86f * mirrorX,
+                mirrorX, boardLayer, theme.PegMetal, squareSprite, bounceMat, onPegHit);
             BuildUpperSlots(parent, mirrorX, boardLayer, squareSprite, bounceMat, onSlotHit, result.UpperSlotLabelLocalPositions);
-            result.UpperLauncherLocalPos = new Vector2(-3.42f * mirrorX, UpperCenterY - 0.36f);
-            result.UpperCannonPivot = BuildCannonVisual(parent, "UpperCannon", result.UpperLauncherLocalPos, boardLayer, theme.CannonHub, theme.CannonBarrel, squareSprite, circleSprite, accentColor);
-            result.SupplyBadgeLocalPos = new Vector2(-2.90f * mirrorX, UpperCenterY + UpperHeight * 0.5f - 0.28f);
+            result.UpperLauncherLocalPos = new Vector2(-3.42f * mirrorX, upperFloorY + 1.07f);
+            result.UpperCannonPivot = BuildCannonVisual(parent, "UpperCannon", result.UpperLauncherLocalPos, boardLayer, theme.CannonHub, theme.CannonBarrel, squareSprite, circleSprite, accentColor, out result.UpperCannonBarrel);
+            result.SupplyBadgeLocalPos = new Vector2(-2.90f * mirrorX, UpperCenterY + UpperHeight * 0.5f - 0.24f);
 
-            // 2. Lower chamber (CARGO UNITS): clean frosted plate, 45° inner ramp, orderly 5-peg horizontal straight line, live Spine standees
+            // 2. Lower chamber (CARGO UNITS): top-cropped plate, 45° inner ramp, curved conveyor pegs, live Spine standees + vertical sliding lock wall
             BuildChamber(parent, "LowerChamber", LowerCenterY, LowerHeight, boardLayer, theme.LowerBoardPanel, squareSprite, bounceMat);
             BuildHazardRamp(parent, "LowerHazardRamp", LowerCenterY, LowerHeight, false, mirrorX, boardLayer, theme.HazardRamp, squareSprite, bounceMat);
-            BuildHorizontalPegRow(parent, "LowerPeg", config != null ? config.lowerPegCols : 5, mirrorX, boardLayer, theme.PegMetal, squareSprite, bounceMat);
+            result.LowerPegTrack = BuildConveyorArcTrack(
+                parent, "LowerConveyorTrack", "LowerPeg",
+                config != null ? Mathf.Clamp(config.lowerPegCols, 7, 11) : 9,
+                2.85f * mirrorX, -3.35f * mirrorX,
+                lowerFloorY + 1.21f, 0.36f,
+                0.115f, 94f * mirrorX,
+                mirrorX, boardLayer, theme.PegMetal, squareSprite, bounceMat, onPegHit);
             BuildLowerUnitSlots(parent, mirrorX, boardLayer, faction, squareSprite, bounceMat, onSlotHit, result.UnitGates, result.LowerSlotLabelLocalPositions);
-            result.LowerLauncherLocalPos = new Vector2(3.42f * mirrorX, LowerCenterY - 0.30f);
-            result.LowerCannonPivot = BuildCannonVisual(parent, "LowerCannon", result.LowerLauncherLocalPos, boardLayer, theme.CannonHub, theme.CannonBarrel, squareSprite, circleSprite, accentColor);
+            result.LowerLockWall = BuildSlidingLockWall(parent, mirrorX, boardLayer, faction, squareSprite, bounceMat, accentColor);
+            result.LowerLauncherLocalPos = new Vector2(3.42f * mirrorX, lowerFloorY + 1.13f);
+            result.LowerCannonPivot = BuildCannonVisual(parent, "LowerCannon", result.LowerLauncherLocalPos, boardLayer, theme.CannonHub, theme.CannonBarrel, squareSprite, circleSprite, accentColor, out result.LowerCannonBarrel);
 
             return result;
         }
@@ -164,7 +218,8 @@ namespace ArknightsPlinko.Plinko
 
         private static Transform BuildCannonVisual(
             Transform parent, string name, Vector2 localPos, int layer,
-            Sprite hubSprite, Sprite barrelSprite, Sprite squareSprite, Sprite circleSprite, Color accentColor)
+            Sprite hubSprite, Sprite barrelSprite, Sprite squareSprite, Sprite circleSprite, Color accentColor,
+            out Transform outBarrelTransform)
         {
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
@@ -179,6 +234,7 @@ namespace ArknightsPlinko.Plinko
             barrel.transform.SetParent(pivot.transform, false);
             barrel.transform.localPosition = new Vector3(0.28f, 0f, 0f);
             barrel.layer = layer;
+            outBarrelTransform = barrel.transform;
             SpriteRenderer bSr = barrel.AddComponent<SpriteRenderer>();
             if (barrelSprite != null)
             {
@@ -227,69 +283,23 @@ namespace ArknightsPlinko.Plinko
             return pivot.transform;
         }
 
-        private static void BuildSmoothArchPegRow(
-            Transform parent, string prefix, int pegCount, float mirrorX, int layer,
-            Sprite pegSprite, Sprite fallbackSquare, PhysicsMaterial2D mat)
+        private static PlinkoConveyorPegTrack BuildConveyorArcTrack(
+            Transform parent, string trackName, string pegPrefix, int pegCount,
+            float xStart, float xEnd, float yBase, float archHeight,
+            float loopSpeed, float spinDegPerSec, float mirrorX, int layer,
+            Sprite pegSprite, Sprite fallbackSquare, PhysicsMaterial2D mat,
+            Action<Vector3> onPegHit)
         {
-            // Orderly, 100% symmetric graceful parabolic arch matching reference video (zero random sin zig-zag!)
-            int count = Mathf.Clamp(pegCount, 5, 11);
-            for (int i = 0; i < count; i++)
-            {
-                float t = count > 1 ? ((float)i / (count - 1)) * 2f - 1f : 0f; // -1 .. +1
-                float x = (0.35f + t * 2.75f) * mirrorX;
-                float y = UpperCenterY + 0.18f - 0.28f * (t * t);
-                CreateSinglePeg(parent, prefix + "_" + i, new Vector2(x, y), mirrorX, layer, pegSprite, fallbackSquare, mat);
-            }
-        }
+            GameObject trackObj = new GameObject(trackName);
+            trackObj.transform.SetParent(parent, false);
+            trackObj.layer = layer;
 
-        private static void BuildHorizontalPegRow(
-            Transform parent, string prefix, int pegCount, float mirrorX, int layer,
-            Sprite pegSprite, Sprite fallbackSquare, PhysicsMaterial2D mat)
-        {
-            // Orderly horizontal line positioned right at Tier 1 standee head height so lower cannon balls arc freely into T3/T4 slots
-            int count = Mathf.Clamp(pegCount, 4, 8);
-            for (int i = 0; i < count; i++)
-            {
-                float t = count > 1 ? ((float)i / (count - 1)) * 2f - 1f : 0f;
-                float x = (-0.15f + t * 2.30f) * mirrorX;
-                float y = LowerCenterY - 0.16f;
-                CreateSinglePeg(parent, prefix + "_" + i, new Vector2(x, y), mirrorX, layer, pegSprite, fallbackSquare, mat);
-            }
-        }
-
-        private static void CreateSinglePeg(
-            Transform parent, string name, Vector2 localPos, float mirrorX, int layer,
-            Sprite pegSprite, Sprite fallbackSquare, PhysicsMaterial2D mat)
-        {
-            GameObject peg = new GameObject(name);
-            peg.transform.SetParent(parent, false);
-            peg.transform.localPosition = new Vector3(localPos.x, localPos.y, 0f);
-            peg.layer = layer;
-
-            SpriteRenderer sr = peg.AddComponent<SpriteRenderer>();
-            sr.sortingOrder = 8;
-            float visualScale;
-            if (pegSprite != null)
-            {
-                sr.sprite = pegSprite;
-                sr.color = Color.white;
-                Bounds b = pegSprite.bounds;
-                visualScale = 0.30f / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.y));
-                peg.transform.localScale = new Vector3(visualScale * (mirrorX >= 0f ? 1f : -1f), visualScale, 1f);
-            }
-            else
-            {
-                sr.sprite = fallbackSquare;
-                sr.color = new Color(0.16f, 0.21f, 0.27f, 1f);
-                visualScale = 0.20f;
-                peg.transform.localRotation = Quaternion.Euler(0f, 0f, 12f * mirrorX);
-                peg.transform.localScale = Vector3.one * visualScale;
-            }
-
-            // Smooth CircleCollider2D prevents corner snags so balls NEVER get stuck on pegs!
-            CircleCollider2D col = peg.AddComponent<CircleCollider2D>();
-            col.radius = 0.115f / Mathf.Max(0.01f, visualScale);
-            col.sharedMaterial = mat;
+            PlinkoConveyorPegTrack track = trackObj.AddComponent<PlinkoConveyorPegTrack>();
+            track.ConfigureAndBuild(
+                pegPrefix, pegCount, xStart, xEnd, yBase, archHeight,
+                loopSpeed, spinDegPerSec, mirrorX, layer,
+                pegSprite, fallbackSquare, mat, onPegHit);
+            return track;
         }
 
         private static void BuildUpperSlots(
@@ -297,7 +307,7 @@ namespace ArknightsPlinko.Plinko
             Action<PlinkoSlotTrigger, PlinkoBallAgent> onSlotHit,
             Vector2[] outLabelLocalPositions)
         {
-            float slotW = BoardWidth / 3f;
+            float halfW = BoardWidth * 0.5f;
             float slotY = UpperCenterY - UpperHeight * 0.5f + 0.26f;
             PlinkoSlotType[] types = { PlinkoSlotType.Skill, PlinkoSlotType.Split, PlinkoSlotType.Unit };
             Color[] accents =
@@ -309,7 +319,8 @@ namespace ArknightsPlinko.Plinko
 
             for (int i = 0; i < 3; i++)
             {
-                float localX = (-slotW + i * slotW) * mirrorX;
+                float slotW = GetUpperSlotWidth(i);
+                float localX = GetUpperSlotCenterLocalX(i) * mirrorX;
                 if (outLabelLocalPositions != null && i < outLabelLocalPositions.Length)
                 {
                     outLabelLocalPositions[i] = new Vector2(localX, slotY);
@@ -345,9 +356,13 @@ namespace ArknightsPlinko.Plinko
                 trig.ConfigureUpper(types[i], onSlotHit, glowSr, accents[i]);
             }
 
-            // Ultra-thin crisp hairline dividers between SKILL | SPLIT | UNIT
-            CreateHairlineDivider(parent, "UpperDivider_0", new Vector2(-slotW * 0.5f * mirrorX, slotY + 0.02f), 0.36f, layer, sprite, mat);
-            CreateHairlineDivider(parent, "UpperDivider_1", new Vector2(slotW * 0.5f * mirrorX, slotY + 0.02f), 0.36f, layer, sprite, mat);
+            // Ultra-thin crisp hairline dividers between SKILL (5/15) | SPLIT (3/15) | UNIT (7/15)
+            float skillW = GetUpperSlotWidth(0);
+            float splitW = GetUpperSlotWidth(1);
+            float divider0X = (-halfW + skillW) * mirrorX;
+            float divider1X = (-halfW + skillW + splitW) * mirrorX;
+            CreateHairlineDivider(parent, "UpperDivider_0", new Vector2(divider0X, slotY + 0.02f), 0.36f, layer, sprite, mat);
+            CreateHairlineDivider(parent, "UpperDivider_1", new Vector2(divider1X, slotY + 0.02f), 0.36f, layer, sprite, mat);
         }
 
         private static void BuildLowerUnitSlots(
@@ -426,47 +441,15 @@ namespace ArknightsPlinko.Plinko
                     iconSr = CreateUnitSlotPortraitFallback(parent, unitDef, localX, slotY + 0.24f, i, layer, sprite);
                 }
 
-                // Subtle translucent dark veil covering locked slot standees
-                GameObject veilObj = new GameObject("LockVeil_T" + (i + 1));
-                veilObj.transform.SetParent(parent, false);
-                veilObj.transform.localPosition = new Vector3(localX, LowerCenterY - LowerHeight * 0.5f + 0.68f, 0f);
-                veilObj.transform.localScale = new Vector3(slotW - 0.12f, 1.24f, 1f);
-                veilObj.layer = layer;
-                SpriteRenderer veilSr = veilObj.AddComponent<SpriteRenderer>();
-                veilSr.sprite = sprite;
-                veilSr.color = new Color(0.08f, 0.10f, 0.13f, 0.52f);
-                veilSr.sortingOrder = 9;
-
-                // Continuous monotonically descending lock ramp across adjacent locked slots (leaves 1.5x ball diameter clearance under lowered pegs)
-                GameObject gateObj = new GameObject("LockGate_T" + (i + 1));
+                // Slot lock status tracker (physics blocking & frosted curtain are handled uniformly by PlinkoSlidingLockWall!)
+                GameObject gateObj = new GameObject("UnitGateState_T" + (i + 1));
                 gateObj.transform.SetParent(parent, false);
-                gateObj.transform.localPosition = new Vector3(localX, slotY + 0.34f, 0f);
-                gateObj.transform.localScale = Vector3.one;
+                gateObj.transform.localPosition = new Vector3(localX, slotY, 0f);
                 gateObj.layer = layer;
-
-                Vector2 outerPt = new Vector2(-slotW * 0.50f * mirrorX, (i + 1) * 0.045f);
-                Vector2 innerPt = new Vector2(slotW * 0.50f * mirrorX, i * 0.045f);
-                EdgeCollider2D rampCol = gateObj.AddComponent<EdgeCollider2D>();
-                rampCol.points = new[] { outerPt, innerPt };
-                rampCol.sharedMaterial = mat;
-
-                Vector2 midPt = (outerPt + innerPt) * 0.5f;
-                Vector2 delta = innerPt - outerPt;
-                GameObject overlayObj = new GameObject("LockOverlay");
-                overlayObj.transform.SetParent(gateObj.transform, false);
-                overlayObj.transform.localPosition = new Vector3(midPt.x, midPt.y, 0f);
-                overlayObj.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
-                overlayObj.transform.localScale = new Vector3(delta.magnitude, 0.07f, 1f);
-                overlayObj.layer = layer;
-
-                SpriteRenderer gateSr = overlayObj.AddComponent<SpriteRenderer>();
-                gateSr.sprite = sprite;
-                gateSr.color = new Color(0.14f, 0.17f, 0.21f, 0.92f);
-                gateSr.sortingOrder = 10;
 
                 PlinkoSlotGate gate = gateObj.AddComponent<PlinkoSlotGate>();
                 float unlockSec = unitDef != null ? unitDef.unlockAtSeconds : 0f;
-                gate.Initialize(i, unlockSec, rampCol, gateSr, iconSr, veilSr);
+                gate.Initialize(i, unlockSec, null, null, iconSr, null);
                 outGates[i] = gate;
             }
 
@@ -474,6 +457,37 @@ namespace ArknightsPlinko.Plinko
             CreateHairlineDivider(parent, "LowerDivider_0", new Vector2(-slotW * mirrorX, LowerCenterY - LowerHeight * 0.5f + 0.28f), 0.44f, layer, sprite, mat);
             CreateHairlineDivider(parent, "LowerDivider_1", new Vector2(0f, LowerCenterY - LowerHeight * 0.5f + 0.28f), 0.44f, layer, sprite, mat);
             CreateHairlineDivider(parent, "LowerDivider_2", new Vector2(slotW * mirrorX, LowerCenterY - LowerHeight * 0.5f + 0.28f), 0.44f, layer, sprite, mat);
+        }
+
+        private static PlinkoSlidingLockWall BuildSlidingLockWall(
+            Transform parent, float mirrorX, int layer, FactionDefinitionSO faction,
+            Sprite squareSprite, PhysicsMaterial2D mat, Color accentColor)
+        {
+            float fullUnlockSec = ResolveFullUnlockDuration(faction);
+            GameObject wallRoot = new GameObject("LowerSlidingLockWall");
+            wallRoot.transform.SetParent(parent, false);
+            wallRoot.layer = layer;
+
+            PlinkoSlidingLockWall wall = wallRoot.AddComponent<PlinkoSlidingLockWall>();
+            wall.Initialize(mirrorX, BoardWidth, LowerCenterY, LowerHeight, fullUnlockSec, layer, squareSprite, mat, accentColor);
+            return wall;
+        }
+
+        public static float ResolveFullUnlockDuration(FactionDefinitionSO faction)
+        {
+            if (faction != null && faction.roster != null)
+            {
+                float maxSec = 0f;
+                for (int i = 0; i < faction.roster.Length; i++)
+                {
+                    if (faction.roster[i] != null && faction.roster[i].unlockAtSeconds > maxSec)
+                    {
+                        maxSec = faction.roster[i].unlockAtSeconds;
+                    }
+                }
+                if (maxSec > 0f) return maxSec;
+            }
+            return DefaultFullUnlockSeconds;
         }
 
         private static SpriteRenderer CreateUnitSlotPortraitFallback(

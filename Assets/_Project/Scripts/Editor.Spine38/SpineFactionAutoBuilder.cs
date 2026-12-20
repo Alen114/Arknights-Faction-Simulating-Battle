@@ -76,7 +76,8 @@ namespace ArknightsPlinko.Editor.Spine38
 
             AssetDatabase.SaveAssets();
 
-            if (reunionFaction != null && kazimierzFaction != null)
+            bool hasBothDefaultFactions = reunionFaction != null && kazimierzFaction != null;
+            if (hasBothDefaultFactions)
             {
                 MatchSetupSO defaultSetup = CreateOrLoadAsset<MatchSetupSO>(MatchesDir + "/MatchSetup_Default.asset");
                 defaultSetup.leftFaction = reunionFaction;
@@ -97,7 +98,7 @@ namespace ArknightsPlinko.Editor.Spine38
             }
 
             Debug.Log("[SpineFactionAutoBuilder] 自动装配完成！共扫描生成 " + records.Count + " 个 Spine 3.8 敌怪映射与兵种资产。"
-                + (reunionFaction != null && kazimierzFaction != null
+                + (hasBothDefaultFactions
                     ? "已将「整合运动本队 VS 卡西米尔骑士团」设为默认对局并同步到 ArenaMain.unity 下拉切换框，直接按 Play 即可开打！"
                     : "（未检测到完整的整合运动/卡西米尔 8 个首发敌怪 ID，仅完成了所有已导入敌怪的映射与兵种生成。）"));
         }
@@ -185,9 +186,11 @@ namespace ArknightsPlinko.Editor.Spine38
             }
 
             ApplyBalancedStats(t1.UnitAsset, "士兵", 1, UnitArchetype.Melee, 1, 0f, 235f, 0f, 29f, 2.0f, 1.5f, 2, 1.70f, 0.2f, 0.1f, 0f, 0.50f, themeColor);
-            ApplyBalancedStats(t2.UnitAsset, "弩手", 2, UnitArchetype.Ranged, 2, 0f, 155f, 0f, 37f, 2.5f, 7.5f, 1, 1.25f, 0.12f, 0f, 14f, 0.50f, themeColor * 1.1f);
-            ApplyBalancedStats(t3.UnitAsset, "重装防御者", 3, UnitArchetype.ShieldTank, 6, 65f, 1380f, 260f, 80f, 2.7f, 1.8f, 3, 1.38f, 0.42f, 0.72f, 0f, 0.56f, themeColor * 0.85f);
-            ApplyBalancedStats(t4.UnitAsset, "塔露拉", 4, UnitArchetype.Boss, 9, 115f, 2480f, 170f, 238f, 2.35f, 2.5f, 4, 1.78f, 0.85f, 0.88f, 0f, 0.65f, new Color(0.95f, 0.30f, 0.20f, 1f));
+            ApplyBalancedStats(t2.UnitAsset, "弩手", 2, UnitArchetype.Ranged, 2, 60f, 155f, 0f, 37f, 2.5f, 7.5f, 1, 1.25f, 0.12f, 0f, 12.8f, 0.50f, themeColor * 1.1f);
+            t2.UnitAsset.projectileKind = ProjectileVisualKind.CrossbowBolt;
+            EditorUtility.SetDirty(t2.UnitAsset);
+            ApplyBalancedStats(t3.UnitAsset, "重装防御者", 3, UnitArchetype.ShieldTank, 6, 120f, 1380f, 260f, 80f, 2.7f, 1.8f, 3, 1.38f, 0.42f, 0.72f, 0f, 0.56f, themeColor * 0.85f);
+            ApplyBalancedStats(t4.UnitAsset, "塔露拉", 4, UnitArchetype.Boss, 14, 180f, 2480f, 170f, 238f, 2.35f, 2.5f, 4, 1.78f, 0.85f, 0.88f, 0f, 0.65f, new Color(0.95f, 0.30f, 0.20f, 1f));
 
             StatBuffFactionSkillSO skill = CreateOrLoadAsset<StatBuffFactionSkillSO>(SkillsDir + "/Skill_ReunionAssault.asset");
             skill.skillName = "整合突击";
@@ -223,9 +226,11 @@ namespace ArknightsPlinko.Editor.Spine38
             }
 
             ApplyBalancedStats(t1.UnitAsset, "无名独立骑士", 1, UnitArchetype.Melee, 1, 0f, 240f, 0f, 29f, 2.05f, 1.5f, 2, 1.70f, 0.22f, 0.12f, 0f, 0.50f, themeColor);
-            ApplyBalancedStats(t2.UnitAsset, "无胄盟弩手", 2, UnitArchetype.Ranged, 2, 0f, 160f, 0f, 38f, 2.55f, 7.6f, 1, 1.25f, 0.15f, 0f, 15f, 0.50f, themeColor * 1.08f);
-            ApplyBalancedStats(t3.UnitAsset, "持盾独立骑士", 3, UnitArchetype.ShieldTank, 6, 65f, 1400f, 270f, 79f, 2.75f, 1.8f, 3, 1.36f, 0.42f, 0.74f, 0f, 0.56f, themeColor * 0.85f);
-            ApplyBalancedStats(t4.UnitAsset, "血骑士", 4, UnitArchetype.Boss, 9, 115f, 2520f, 190f, 240f, 2.38f, 2.4f, 4, 1.78f, 0.85f, 0.90f, 0f, 0.66f, new Color(0.95f, 0.22f, 0.32f, 1f));
+            ApplyBalancedStats(t2.UnitAsset, "无胄盟弩手", 2, UnitArchetype.Ranged, 2, 60f, 160f, 0f, 38f, 2.55f, 7.6f, 1, 1.25f, 0.15f, 0f, 13.2f, 0.50f, themeColor * 1.08f);
+            t2.UnitAsset.projectileKind = ProjectileVisualKind.CrossbowBolt;
+            EditorUtility.SetDirty(t2.UnitAsset);
+            ApplyBalancedStats(t3.UnitAsset, "持盾独立骑士", 3, UnitArchetype.ShieldTank, 6, 120f, 1400f, 270f, 79f, 2.75f, 1.8f, 3, 1.36f, 0.42f, 0.74f, 0f, 0.56f, themeColor * 0.85f);
+            ApplyBalancedStats(t4.UnitAsset, "血骑士", 4, UnitArchetype.Boss, 14, 180f, 2520f, 190f, 240f, 2.38f, 2.4f, 4, 1.78f, 0.85f, 0.90f, 0f, 0.66f, new Color(0.95f, 0.22f, 0.32f, 1f));
 
             StatBuffFactionSkillSO skill = CreateOrLoadAsset<StatBuffFactionSkillSO>(SkillsDir + "/Skill_KnightGlory.asset");
             skill.skillName = "骑士荣光";
@@ -300,8 +305,8 @@ namespace ArknightsPlinko.Editor.Spine38
                         : UnitArchetype.Melee;
 
             int tier = isBoss ? 4 : isElite ? 3 : isRanged ? 2 : 1;
-            int cost = tier == 4 ? 9 : tier == 3 ? 6 : tier == 2 ? 2 : 1;
-            float unlock = tier == 4 ? 115f : tier == 3 ? 65f : 0f;
+            int cost = tier == 4 ? 14 : tier == 3 ? 6 : tier == 2 ? 2 : 1;
+            float unlock = tier == 4 ? 180f : tier == 3 ? 120f : tier == 2 ? 60f : 0f;
 
             // Normalize raw Arknights numbers into the 5-7 min 2500-HP base simulator scale while preserving relative traits
             float simHp = Mathf.Clamp(rawHp * (isBoss ? 0.068f : isElite ? 0.14f : 0.11f), 140f, 2900f);
@@ -312,14 +317,22 @@ namespace ArknightsPlinko.Editor.Spine38
             float simSpeed = Mathf.Clamp(rawMove * 1.9f, 1.0f, 2.5f);
             float simScale = isBoss ? 0.65f : isElite ? 0.56f : 0.50f;
 
+            unit.unitId = enemyId;
+            unit.displayName = name;
+            ProjectileVisualKind inferredKind = isRanged ? UnitDefinitionSO.ResolveProjectileKind(unit) : ProjectileVisualKind.Auto;
+            float resolvedProjSpeed = !isRanged
+                ? 0f
+                : (inferredKind == ProjectileVisualKind.ArtilleryShell ? 9.5f : 13.0f);
+
             ApplyBalancedStats(
                 unit, name, tier, arch, cost, unlock,
                 Mathf.Round(simHp), simShield, Mathf.Round(simAtk), simInterval, simRange,
                 isBoss ? 4 : isElite ? 3 : 1,
                 simSpeed, isBoss ? 0.8f : isElite ? 0.4f : 0.18f, isBoss ? 0.88f : isShield ? 0.72f : 0.1f,
-                isRanged ? 14f : 0f, simScale, Color.white);
+                resolvedProjSpeed, simScale, Color.white);
 
-            unit.unitId = enemyId;
+            unit.projectileKind = inferredKind;
+            unit.projectileSplashRadius = inferredKind == ProjectileVisualKind.ArtilleryShell ? 1.45f : 0f;
             unit.spineAnimationMap = mapAsset;
             unit.iconSprite = iconSprite;
             EditorUtility.SetDirty(unit);

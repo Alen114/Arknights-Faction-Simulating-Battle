@@ -27,6 +27,8 @@ namespace ArknightsPlinko.Battle
         public float WindupSeconds { get; }
         public float CooldownSeconds { get; }
         public int AttackCycleId { get; private set; }
+        public int LockedTargetUnitId { get; private set; }
+        public bool LockedTargetIsBase { get; private set; }
         public float DeathElapsed { get; private set; }
         public bool IsAlive => Phase != UnitActionPhase.Dead && CurrentHp > 0f;
         public int ForwardDirection => Side == FactionSide.Left ? 1 : -1;
@@ -52,15 +54,34 @@ namespace ArknightsPlinko.Battle
         {
             if (!IsAlive) return;
             Phase = UnitActionPhase.Move;
+            LockedTargetUnitId = 0;
+            LockedTargetIsBase = false;
             X = Mathf.Clamp(X + ForwardDirection * Definition.moveSpeed * speedMultiplier * dt, 0f, laneLength);
         }
 
-        public void BeginWindup()
+        public void BeginWindup(int lockedTargetUnitId = 0, bool lockedTargetIsBase = false)
         {
             if (!IsAlive) return;
             Phase = UnitActionPhase.Windup;
             PhaseTimer = 0f;
+            LockedTargetUnitId = lockedTargetUnitId;
+            LockedTargetIsBase = lockedTargetIsBase;
             AttackCycleId++;
+        }
+
+        public void ClearTargetLock()
+        {
+            LockedTargetUnitId = 0;
+            LockedTargetIsBase = false;
+        }
+
+        public void ResetToMoveAfterWhiff()
+        {
+            if (!IsAlive) return;
+            Phase = UnitActionPhase.Move;
+            PhaseTimer = 0f;
+            LockedTargetUnitId = 0;
+            LockedTargetIsBase = false;
         }
 
         public bool AdvanceWindup(float dt)

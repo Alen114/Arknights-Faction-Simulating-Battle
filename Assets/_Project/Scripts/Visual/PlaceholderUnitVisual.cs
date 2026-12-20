@@ -12,11 +12,17 @@ namespace ArknightsPlinko.Visual
         private SpriteRenderer _bodyRenderer;
         private SpriteRenderer _buffRingRenderer;
         private Vector3 _baseScale = Vector3.one;
+        private Color _baseColor = Color.white;
         private int _facing = 1;
         private float _attackPulseTimer;
+        private float _hitReactTimer;
+        private float _hitReactDuration = 0.09f;
+        private int _hitReactDir = 1;
+        private float _hitReactOffset = 0.08f;
         private bool _isDead;
 
         public GameObject RootObject => gameObject;
+        public float DieClipDuration => 0.12f;
 
         public void Initialize(UnitDefinitionSO def, FactionSide side)
         {
@@ -24,8 +30,9 @@ namespace ArknightsPlinko.Visual
             Sprite square = GetWhiteSprite();
 
             UnitArchetype archetype = def != null ? def.archetype : UnitArchetype.Melee;
-            float visualScale = def != null ? Mathf.Max(0.1f, def.visualScale) : 1f;
+            float visualScale = (def != null ? Mathf.Max(0.1f, def.visualScale) : 1f) * UnitVisualFactory.BattleUnitScaleMultiplier;
             Color bodyColor = def != null ? def.placeholderColor : Color.white;
+            _baseColor = bodyColor;
 
             GameObject body = new GameObject("Body");
             body.transform.SetParent(transform, false);
@@ -57,7 +64,10 @@ namespace ArknightsPlinko.Visual
         public void SetFacing(int direction)
         {
             _facing = direction >= 0 ? 1 : -1;
-            transform.localScale = new Vector3(_facing, 1f, 1f);
+            if (_bodyRenderer != null)
+            {
+                _bodyRenderer.transform.localScale = new Vector3(_baseScale.x * _facing, _baseScale.y, 1f);
+            }
         }
 
         public void PlayMove()
@@ -80,11 +90,15 @@ namespace ArknightsPlinko.Visual
             {
                 _buffRingRenderer.enabled = false;
             }
-            if (_bodyRenderer != null)
-            {
-                Color c = _bodyRenderer.color;
-                _bodyRenderer.color = new Color(c.r * 0.4f, c.g * 0.4f, c.b * 0.4f, 0.5f);
-            }
+        }
+
+        public void SetDeathVisualProgress(float darken, float dissolve, float fadeAlpha)
+        {
+            if (_bodyRenderer == null) return;
+            Color dark = new Color(0.05f, 0.05f, 0.06f, 1f);
+            Color c = Color.Lerp(_baseColor, dark, Mathf.Clamp01(darken));
+            c.a = Mathf.Clamp01((1f - dissolve) * fadeAlpha);
+            _bodyRenderer.color = c;
         }
 
         public void SetBuffHighlight(bool active)
@@ -93,6 +107,15 @@ namespace ArknightsPlinko.Visual
             {
                 _buffRingRenderer.enabled = active && !_isDead;
             }
+        }
+
+        public void TriggerHitReact(int hitDirection, bool isHeavyHit)
+        {
+            if (_isDead) return;
+            _hitReactDuration = isHeavyHit ? 0.13f : 0.09f;
+            _hitReactTimer = _hitReactDuration;
+            _hitReactDir = hitDirection >= 0 ? 1 : -1;
+            _hitReactOffset = isHeavyHit ? 0.14f : 0.08f;
         }
 
         public void SetWorldPosition(float x, float yOffset)
@@ -116,11 +139,25 @@ namespace ArknightsPlinko.Visual
             {
                 _attackPulseTimer -= Time.deltaTime;
                 float pulse = 1f + Mathf.Clamp01(_attackPulseTimer * 4f) * 0.22f;
-                _bodyRenderer.transform.localScale = new Vector3(_baseScale.x * pulse, _baseScale.y, 1f);
+                _bodyRenderer.transform.localScale = new Vector3(_baseScale.x * _facing * pulse, _baseScale.y, 1f);
             }
             else
             {
-                _bodyRenderer.transform.localScale = _baseScale;
+                _bodyRenderer.transform.localScale = new Vector3(_baseScale.x * _facing, _baseScale.y, 1f);
+            }
+
+            if (_hitReactTimer > 0f)
+            {
+                _hitReactTimer = Mathf.Max(0f, _hitReactTimer - Time.deltaTime);
+                float t = _hitReactDuration > 0.001f ? Mathf.Clamp01(_hitReactTimer / _hitReactDuration) : 0f;
+                float recoilX = _hitReactDir * _hitReactOffset * t;
+                _bodyRenderer.transform.localPosition = new Vector3(recoilX, _baseScale.y * 0.5f, 0f);
+                _bodyRenderer.color = Color.Lerp(_baseColor, new Color(1f, 0.92f, 0.84f, 1f), t * 0.85f);
+            }
+            else
+            {
+                _bodyRenderer.transform.localPosition = new Vector3(0f, _baseScale.y * 0.5f, 0f);
+                _bodyRenderer.color = _baseColor;
             }
         }
 

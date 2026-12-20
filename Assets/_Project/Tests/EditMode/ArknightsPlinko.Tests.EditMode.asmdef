@@ -4,6 +4,8 @@
   "references": [
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro",
     "ArknightsPlinko.Data",
     "ArknightsPlinko.Core",
     "ArknightsPlinko.Battle",

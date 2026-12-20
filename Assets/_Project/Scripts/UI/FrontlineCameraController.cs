@@ -7,7 +7,7 @@ namespace ArknightsPlinko.UI
 {
     public sealed class FrontlineCameraController : MonoBehaviour
     {
-        private const float TowerViewportMargin = 3.2f;
+        private const float TowerViewportMargin = 3.6f;
 
         [SerializeField] private float smoothTime = 0.35f;
         [SerializeField] private float keyboardPanSpeed = 14f;

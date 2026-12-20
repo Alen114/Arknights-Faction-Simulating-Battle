@@ -18,18 +18,18 @@ MonoBehaviour:
   maxTotalBallsPerSide: 12
   splitMultiplier: 2
   upperPegRows: 1
-  upperPegCols: 9
-  upperLaunchSpeed: 9
-  upperLaunchSpeedVariance: 1.9
-  upperLaunchBaseAngle: 39
-  launcherSwingAngle: 15
+  upperPegCols: 10
+  upperLaunchSpeed: 8.2
+  upperLaunchSpeedVariance: 1.7
+  upperLaunchBaseAngle: 33
+  launcherSwingAngle: 13
   launcherSwingSpeed: 1.35
   lowerLaunchInterval: 0.38
   lowerPegRows: 1
-  lowerPegCols: 5
-  lowerLaunchSpeed: 10.6
-  lowerLaunchSpeedVariance: 3
-  lowerLaunchBaseAngle: 33
+  lowerPegCols: 9
+  lowerLaunchSpeed: 9.5
+  lowerLaunchSpeedVariance: 2.6
+  lowerLaunchBaseAngle: 28
   maxActiveBallsPerSide: 40
   maxQueuedBallsPerSide: 60
   ballGravityScale: 1.05

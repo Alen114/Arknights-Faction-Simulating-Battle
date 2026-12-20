@@ -18,8 +18,8 @@ namespace ArknightsPlinko.Plinko
         public void Initialize(
             int slotIndex,
             float unlockAtSeconds,
-            Collider2D blockerCollider,
-            SpriteRenderer overlayRenderer,
+            Collider2D blockerCollider = null,
+            SpriteRenderer overlayRenderer = null,
             SpriteRenderer unitIconRenderer = null,
             SpriteRenderer lockVeilRenderer = null)
         {
@@ -42,6 +42,13 @@ namespace ArknightsPlinko.Plinko
             UpdateUnlock(0f);
         }
 
+        public void SyncExternalLockState(bool isLocked, float unlockProgress)
+        {
+            IsLocked = isLocked;
+            UnlockProgress = Mathf.Clamp01(unlockProgress);
+            ApplyVisualState();
+        }
+
         public void UpdateUnlock(float elapsedSeconds)
         {
             if (UnlockAtSeconds <= 0f)
@@ -55,13 +62,18 @@ namespace ArknightsPlinko.Plinko
                 IsLocked = elapsedSeconds < UnlockAtSeconds;
             }
 
+            ApplyVisualState();
+        }
+
+        private void ApplyVisualState()
+        {
             if (_blockerCollider != null) _blockerCollider.enabled = IsLocked;
             if (_overlayRenderer != null) _overlayRenderer.enabled = IsLocked;
             if (_lockVeilRenderer != null) _lockVeilRenderer.enabled = IsLocked;
             if (_unitIconRenderer != null)
             {
                 _unitIconRenderer.color = IsLocked
-                    ? new Color(_unlockedIconColor.r * 0.35f, _unlockedIconColor.g * 0.35f, _unlockedIconColor.b * 0.35f, 0.55f)
+                    ? new Color(_unlockedIconColor.r * 0.45f, _unlockedIconColor.g * 0.45f, _unlockedIconColor.b * 0.45f, 0.72f)
                     : _unlockedIconColor;
             }
         }

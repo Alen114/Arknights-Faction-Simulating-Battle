@@ -13,21 +13,34 @@ namespace ArknightsPlinko.Visual.Spine38
         private const int BattleUnitLayer = 13;
 
         private static readonly HashSet<string> WarnedMissingAnims = new HashSet<string>();
+        private static readonly Dictionary<Material, Material> SharedDeathMaterialCache = new Dictionary<Material, Material>();
+        private static readonly int PropDarken = Shader.PropertyToID("_Darken");
+        private static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
+        private static readonly int PropFadeAlpha = Shader.PropertyToID("_FadeAlpha");
+        private static readonly int PropDissolveTex = Shader.PropertyToID("_DissolveTex");
         private static Sprite _sharedAuraRingSprite;
 
         private Transform _skeletonTransform;
         private SkeletonAnimation _skeletonAnim;
         private MeshRenderer _meshRenderer;
         private SpriteRenderer _buffAuraRenderer;
+        private MaterialPropertyBlock _deathMpb;
         private SpineAnimationMapSO _map;
         private float _scale = 1f;
+        private float _dieClipDuration = 0.55f;
         private bool _hasImpactOffset;
         private float _impactOffsetSeconds;
         private bool _isDead;
+        private bool _usingDissolveShader;
         private bool _buffActive;
+        private float _hitReactTimer;
+        private float _hitReactDuration = 0.09f;
+        private int _hitReactDir = 1;
+        private float _hitReactOffset = 0.08f;
         private Color _buffColor = new Color(1f, 0.35f, 0.25f, 0.85f);
 
         public GameObject RootObject => gameObject;
+        public float DieClipDuration => _dieClipDuration;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void RegisterWithFactory()
@@ -106,7 +119,7 @@ namespace ArknightsPlinko.Visual.Spine38
         {
             gameObject.layer = BattleUnitLayer;
             _map = def != null ? def.spineAnimationMap : null;
-            _scale = def != null ? Mathf.Max(0.1f, def.visualScale) : 1f;
+            _scale = (def != null ? Mathf.Max(0.1f, def.visualScale) : 1f) * UnitVisualFactory.BattleUnitScaleMultiplier;
             _hasImpactOffset = false;
             _impactOffsetSeconds = 0f;
             _isDead = false;
@@ -205,15 +218,123 @@ namespace ArknightsPlinko.Visual.Spine38
         {
             _isDead = true;
             _buffActive = false;
+            _hitReactTimer = 0f;
+            _usingDissolveShader = false;
+            if (_skeletonTransform != null) _skeletonTransform.localPosition = Vector3.zero;
             if (_buffAuraRenderer != null) _buffAuraRenderer.enabled = false;
             if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
             {
                 _skeletonAnim.Skeleton.SetColor(Color.white);
             }
-            if (_map == null || !TrySetAnimation(_map.dieAnimation, false))
+
+            Spine.Animation dieAnim = null;
+            if (_skeletonAnim != null
+                && _skeletonAnim.Skeleton != null
+                && _map != null
+                && !string.IsNullOrEmpty(_map.dieAnimation))
             {
-                if (_meshRenderer != null) _meshRenderer.enabled = false;
+                dieAnim = _skeletonAnim.Skeleton.Data.FindAnimation(_map.dieAnimation);
             }
+
+            if (dieAnim != null && _skeletonAnim.AnimationState != null)
+            {
+                _dieClipDuration = Mathf.Clamp(dieAnim.Duration, 0.42f, 0.92f);
+                _skeletonAnim.AnimationState.SetAnimation(0, dieAnim, false);
+            }
+            else
+            {
+                // Keep corpse frozen on current frame so Darken -> Dissolve -> Shards still plays cleanly
+                _dieClipDuration = 0.08f;
+                if (_skeletonAnim != null && _skeletonAnim.AnimationState != null)
+                {
+                    _skeletonAnim.AnimationState.TimeScale = 0f;
+                }
+            }
+
+            TryApplyDeathDissolveMaterialOverride();
+        }
+
+        public void SetDeathVisualProgress(float darken, float dissolve, float fadeAlpha)
+        {
+            float d = Mathf.Clamp01(darken);
+            float dis = Mathf.Clamp01(dissolve);
+            float a = Mathf.Clamp01(fadeAlpha);
+
+            if (_usingDissolveShader && _meshRenderer != null)
+            {
+                if (_deathMpb == null) _deathMpb = new MaterialPropertyBlock();
+                _meshRenderer.GetPropertyBlock(_deathMpb);
+                _deathMpb.SetFloat(PropDarken, d);
+                _deathMpb.SetFloat(PropDissolve, dis);
+                _deathMpb.SetFloat(PropFadeAlpha, a);
+                _meshRenderer.SetPropertyBlock(_deathMpb);
+                return;
+            }
+
+            if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
+            {
+                float rgb = Mathf.Lerp(1f, 0.05f, d);
+                _skeletonAnim.Skeleton.SetColor(new Color(rgb, rgb, rgb, (1f - dis) * a));
+            }
+        }
+
+        private void TryApplyDeathDissolveMaterialOverride()
+        {
+            if (_skeletonAnim == null || _meshRenderer == null) return;
+            Shader deathShader = UnitVisualFactory.DeathDissolveShader ?? Shader.Find("Arknights/SpineDeathDissolve");
+            if (deathShader == null) return;
+
+            Material[] currentMats = _meshRenderer.sharedMaterials;
+            if (currentMats == null || currentMats.Length == 0) return;
+
+            Texture2D noiseTex = UnitVisualFactory.DeathDissolveNoiseTex;
+            bool appliedAny = false;
+            for (int i = 0; i < currentMats.Length; i++)
+            {
+                Material orig = currentMats[i];
+                if (orig == null) continue;
+                Material overrideMat = GetOrCreateDeathMaterial(orig, deathShader, noiseTex);
+                if (overrideMat != null)
+                {
+                    _skeletonAnim.CustomMaterialOverride[orig] = overrideMat;
+                    appliedAny = true;
+                }
+            }
+
+            if (appliedAny)
+            {
+                _usingDissolveShader = true;
+                SetDeathVisualProgress(0f, 0f, 1f);
+            }
+        }
+
+        private static Material GetOrCreateDeathMaterial(Material orig, Shader deathShader, Texture2D noiseTex)
+        {
+            if (SharedDeathMaterialCache.TryGetValue(orig, out Material cached) && cached != null)
+            {
+                if (noiseTex != null && cached.GetTexture(PropDissolveTex) != noiseTex)
+                {
+                    cached.SetTexture(PropDissolveTex, noiseTex);
+                }
+                return cached;
+            }
+
+            Material mat = new Material(deathShader);
+            mat.name = "MT_ArknightsDeath_" + orig.name;
+            if (orig.HasProperty("_MainTex"))
+            {
+                mat.mainTexture = orig.mainTexture;
+            }
+            if (orig.IsKeywordEnabled("_STRAIGHT_ALPHA_INPUT"))
+            {
+                mat.EnableKeyword("_STRAIGHT_ALPHA_INPUT");
+            }
+            if (noiseTex != null)
+            {
+                mat.SetTexture(PropDissolveTex, noiseTex);
+            }
+            SharedDeathMaterialCache[orig] = mat;
+            return mat;
         }
 
         public void SetBuffHighlight(bool active)
@@ -223,11 +344,20 @@ namespace ArknightsPlinko.Visual.Spine38
             {
                 _buffAuraRenderer.enabled = _buffActive;
             }
-            // Keep skeleton color pure white so red/dark bosses like Blood Knight stay sharp & vivid
-            if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
+            // Keep skeleton color pure white while alive (unless flashing from a live hit); never overwrite dying unit darken!
+            if (!_isDead && _hitReactTimer <= 0f && _skeletonAnim != null && _skeletonAnim.Skeleton != null)
             {
                 _skeletonAnim.Skeleton.SetColor(Color.white);
             }
+        }
+
+        public void TriggerHitReact(int hitDirection, bool isHeavyHit)
+        {
+            if (_isDead) return;
+            _hitReactDuration = isHeavyHit ? 0.13f : 0.09f;
+            _hitReactTimer = _hitReactDuration;
+            _hitReactDir = hitDirection >= 0 ? 1 : -1;
+            _hitReactOffset = isHeavyHit ? 0.15f : 0.08f;
         }
 
         public void SetWorldPosition(float x, float yOffset)
@@ -252,6 +382,31 @@ namespace ArknightsPlinko.Visual.Spine38
 
         private void Update()
         {
+            if (!_isDead && _hitReactTimer > 0f)
+            {
+                _hitReactTimer = Mathf.Max(0f, _hitReactTimer - Time.deltaTime);
+                float t = _hitReactDuration > 0.001f ? Mathf.Clamp01(_hitReactTimer / _hitReactDuration) : 0f;
+                if (_skeletonTransform != null)
+                {
+                    float jitterY = Mathf.Sin(t * Mathf.PI) * (_hitReactOffset * 0.28f);
+                    _skeletonTransform.localPosition = new Vector3(_hitReactDir * _hitReactOffset * t, jitterY, 0f);
+                }
+                if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
+                {
+                    // Brief crisp crimson-warm impact flash, returning cleanly to pure white
+                    Color flash = Color.Lerp(Color.white, new Color(1.0f, 0.66f, 0.58f, 1f), t * 0.78f);
+                    _skeletonAnim.Skeleton.SetColor(flash);
+                }
+            }
+            else if (!_isDead && _skeletonTransform != null && _skeletonTransform.localPosition.sqrMagnitude > 0.00001f)
+            {
+                _skeletonTransform.localPosition = Vector3.zero;
+                if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
+                {
+                    _skeletonAnim.Skeleton.SetColor(Color.white);
+                }
+            }
+
             if (!_buffActive || _buffAuraRenderer == null) return;
             float pulse = 0.92f + Mathf.Sin(Time.time * 7f) * 0.12f;
             _buffAuraRenderer.transform.localScale = new Vector3(2.2f * _scale * pulse, 0.56f * _scale * pulse, 1f);

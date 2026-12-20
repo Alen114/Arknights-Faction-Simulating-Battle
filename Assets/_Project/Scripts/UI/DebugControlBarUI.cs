@@ -8,6 +8,10 @@ namespace ArknightsPlinko.UI
 {
     public sealed class DebugControlBarUI : MonoBehaviour
     {
+        private static readonly Color SpeedNormalColor = new Color(0.14f, 0.17f, 0.22f, 1f);
+        private static readonly Color SpeedActiveColor = new Color(0.18f, 0.56f, 0.78f, 1f);
+        private static readonly Color PauseActiveColor = new Color(0.76f, 0.42f, 0.14f, 1f);
+
         [SerializeField] private GameObject panelRoot;
         [SerializeField] private MatchController controller;
         [SerializeField] private List<FactionDefinitionSO> availableFactions = new List<FactionDefinitionSO>();
@@ -20,6 +24,8 @@ namespace ArknightsPlinko.UI
         [SerializeField] private Button restartButton;
         [SerializeField] private Button[] leftSpawnButtons = new Button[4];
         [SerializeField] private Button[] rightSpawnButtons = new Button[4];
+
+        private float _activeScale = 1f;
 
         public void ConfigureReferences(
             GameObject root, MatchController matchController, List<FactionDefinitionSO> factions,
@@ -51,6 +57,7 @@ namespace ArknightsPlinko.UI
             BindSpeedButton(speed1xButton, 1f);
             BindSpeedButton(speed2xButton, 2f);
             BindSpeedButton(speed4xButton, 4f);
+            UpdateSpeedHighlights(1f);
 
             if (restartButton != null)
             {
@@ -89,6 +96,7 @@ namespace ArknightsPlinko.UI
                 if (controller != null && availableFactions != null && index >= 0 && index < availableFactions.Count)
                 {
                     controller.SelectFactionAndRestart(side, availableFactions[index]);
+                    UpdateSpeedHighlights(1f);
                 }
             });
         }
@@ -102,6 +110,7 @@ namespace ArknightsPlinko.UI
                 if (controller != null)
                 {
                     controller.SetTimeScale(scale);
+                    UpdateSpeedHighlights(scale);
                 }
             });
         }
@@ -124,7 +133,24 @@ namespace ArknightsPlinko.UI
             if (controller != null)
             {
                 controller.RestartMatch();
+                UpdateSpeedHighlights(1f);
             }
+        }
+
+        private void UpdateSpeedHighlights(float scale)
+        {
+            _activeScale = scale;
+            ApplyButtonTint(pauseButton, Mathf.Approximately(_activeScale, 0f) ? PauseActiveColor : SpeedNormalColor);
+            ApplyButtonTint(speed1xButton, Mathf.Approximately(_activeScale, 1f) ? SpeedActiveColor : SpeedNormalColor);
+            ApplyButtonTint(speed2xButton, Mathf.Approximately(_activeScale, 2f) ? SpeedActiveColor : SpeedNormalColor);
+            ApplyButtonTint(speed4xButton, Mathf.Approximately(_activeScale, 4f) ? SpeedActiveColor : SpeedNormalColor);
+        }
+
+        private static void ApplyButtonTint(Button btn, Color tint)
+        {
+            if (btn == null) return;
+            Image img = btn.targetGraphic as Image;
+            if (img != null) img.color = tint;
         }
 
         private void Update()

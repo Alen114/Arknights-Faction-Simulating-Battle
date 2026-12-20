@@ -127,16 +127,16 @@ namespace ArknightsPlinko.Plinko
             col.radius = (0.125f / visualScale);
             col.sharedMaterial = _bounceMaterial;
 
-            // Silky subtle luminous comet trail matching reference video
+            // Silky luminous comet trail
             TrailRenderer trail = go.AddComponent<TrailRenderer>();
-            trail.time = 0.16f;
-            trail.startWidth = 0.15f;
+            trail.time = 0.23f;
+            trail.startWidth = 0.19f;
             trail.endWidth = 0.01f;
             if (_trailMaterial != null)
             {
                 trail.sharedMaterial = _trailMaterial;
             }
-            trail.startColor = new Color(_tint.r, _tint.g, _tint.b, 0.58f);
+            trail.startColor = new Color(_tint.r, _tint.g, _tint.b, 0.64f);
             trail.endColor = new Color(_tint.r, _tint.g, _tint.b, 0f);
             trail.sortingOrder = 12;
 

@@ -66,8 +66,18 @@ namespace ArknightsPlinko.Core
         public readonly float ShieldAbsorbed;
         public readonly float X;
         public readonly float VisualYOffset;
+        public readonly HitEffectKind HitKind;
+        public readonly int HitDirection;
 
-        public UnitDamagedEvent(int unitId, FactionSide victimSide, float damageDealt, float shieldAbsorbed, float x, float visualYOffset)
+        public UnitDamagedEvent(
+            int unitId,
+            FactionSide victimSide,
+            float damageDealt,
+            float shieldAbsorbed,
+            float x,
+            float visualYOffset,
+            HitEffectKind hitKind = HitEffectKind.MeleeSlash,
+            int hitDirection = 1)
         {
             UnitId = unitId;
             VictimSide = victimSide;
@@ -75,6 +85,8 @@ namespace ArknightsPlinko.Core
             ShieldAbsorbed = shieldAbsorbed;
             X = x;
             VisualYOffset = visualYOffset;
+            HitKind = hitKind;
+            HitDirection = hitDirection >= 0 ? 1 : -1;
         }
     }
 
@@ -96,13 +108,52 @@ namespace ArknightsPlinko.Core
         public readonly float CurrentHp;
         public readonly float MaxHp;
         public readonly float DamageDealt;
+        public readonly HitEffectKind HitKind;
 
-        public BaseDamagedEvent(FactionSide side, float currentHp, float maxHp, float damageDealt)
+        public BaseDamagedEvent(
+            FactionSide side,
+            float currentHp,
+            float maxHp,
+            float damageDealt,
+            HitEffectKind hitKind = HitEffectKind.MeleeSlash)
         {
             Side = side;
             CurrentHp = currentHp;
             MaxHp = maxHp;
             DamageDealt = damageDealt;
+            HitKind = hitKind;
+        }
+    }
+
+    public readonly struct ProjectileDetonatedEvent
+    {
+        public readonly FactionSide Side;
+        public readonly ProjectileVisualKind VisualKind;
+        public readonly bool IsTowerArtsShot;
+        public readonly float X;
+        public readonly float VisualYOffset;
+        public readonly float ImpactAngleDeg;
+        public readonly float SplashRadius;
+        public readonly bool HitTarget;
+
+        public ProjectileDetonatedEvent(
+            FactionSide side,
+            ProjectileVisualKind visualKind,
+            bool isTowerArtsShot,
+            float x,
+            float visualYOffset,
+            float impactAngleDeg,
+            float splashRadius,
+            bool hitTarget)
+        {
+            Side = side;
+            VisualKind = visualKind;
+            IsTowerArtsShot = isTowerArtsShot;
+            X = x;
+            VisualYOffset = visualYOffset;
+            ImpactAngleDeg = impactAngleDeg;
+            SplashRadius = splashRadius;
+            HitTarget = hitTarget;
         }
     }
 
@@ -140,8 +191,16 @@ namespace ArknightsPlinko.Core
         public readonly int ActiveBalls;
         public readonly int TotalOwnedBalls;
         public readonly int MaxTotalBalls;
+        public readonly float UpperFireIntervalSeconds;
 
-        public PlinkoSupplyChangedEvent(FactionSide side, int upperQueued, int lowerQueued, int activeBalls, int totalOwnedBalls, int maxTotalBalls)
+        public PlinkoSupplyChangedEvent(
+            FactionSide side,
+            int upperQueued,
+            int lowerQueued,
+            int activeBalls,
+            int totalOwnedBalls,
+            int maxTotalBalls,
+            float upperFireIntervalSeconds = 5f)
         {
             Side = side;
             UpperQueued = upperQueued;
@@ -149,6 +208,7 @@ namespace ArknightsPlinko.Core
             ActiveBalls = activeBalls;
             TotalOwnedBalls = totalOwnedBalls;
             MaxTotalBalls = maxTotalBalls;
+            UpperFireIntervalSeconds = upperFireIntervalSeconds;
         }
     }
 

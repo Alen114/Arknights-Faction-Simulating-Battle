@@ -27,7 +27,11 @@ namespace ArknightsPlinko.Battle
         public const float PurgeWaveSpeed = 26f;
         private const float PurgeWaveMargin = 6f;
         private const float DeadUnitCleanupDelay = 0.75f;
-        private const float ProjectileFallbackRadius = 0.5f;
+        private const float MeleeBackDetectMargin = 0.55f;
+        private const float MeleeImpactBackGrace = 0.95f;
+        private const float MeleeImpactReachGrace = 0.95f;
+        private const float MeleeLockedTargetMaxGrace = 1.65f;
+        private const float RangedImpactReachGrace = 1.25f;
 
         private readonly MatchSetupSO _setup;
         private readonly MatchEventBus _bus;
@@ -174,18 +178,25 @@ namespace ArknightsPlinko.Battle
             float targetX = bestEnemy != null ? bestEnemy.X : (injuredAlly != null ? injuredAlly.X : tower.X);
             if (bestEnemy != null)
             {
+                // 留声机防御塔保持直线精准锁敌（不走抛物线）
                 _projectiles.Add(new ProjectileState(
                     _nextProjectileId++,
                     tower.Side,
                     tower.X,
                     bestEnemy.X,
-                    0.95f,
+                    2.15f,
+                    bestEnemy.VisualYOffset + 0.85f,
                     tower.ProjectileSpeed,
                     tower.AttackDamage,
                     0f,
                     bestEnemy.UnitId,
                     false,
-                    true));
+                    true,
+                    true,
+                    0f,
+                    ProjectileVisualKind.ArtsOrb,
+                    ProjectileState.DefaultSingleHitRadius,
+                    0f));
             }
 
             _bus.Publish(new TowerAttackedEvent(tower.Side, tower.X, targetX, healed));
@@ -229,9 +240,9 @@ namespace ArknightsPlinko.Battle
             switch (unit.Phase)
             {
                 case UnitActionPhase.Move:
-                    if (HasTargetInRange(unit))
+                    if (TryAcquireTargetForWindup(unit, out int moveTargetId, out bool moveTargetBase))
                     {
-                        unit.BeginWindup();
+                        unit.BeginWindup(moveTargetId, moveTargetBase);
                     }
                     else
                     {
@@ -242,92 +253,237 @@ namespace ArknightsPlinko.Battle
                 case UnitActionPhase.Windup:
                     if (unit.AdvanceWindup(dt))
                     {
-                        ExecuteUnitAttack(unit, skill.AttackMultiplier);
+                        if (!ExecuteUnitAttack(unit, skill.AttackMultiplier))
+                        {
+                            unit.ResetToMoveAfterWhiff();
+                        }
                     }
                     break;
 
                 case UnitActionPhase.Cooldown:
                     if (unit.AdvanceCooldown(dt))
                     {
-                        if (HasTargetInRange(unit)) unit.BeginWindup();
-                        else unit.MoveForward(skill.MoveSpeedMultiplier, 0f, _setup.laneLength);
+                        if (TryAcquireTargetForWindup(unit, out int cdTargetId, out bool cdTargetBase))
+                        {
+                            unit.BeginWindup(cdTargetId, cdTargetBase);
+                        }
+                        else
+                        {
+                            unit.MoveForward(skill.MoveSpeedMultiplier, 0f, _setup.laneLength);
+                        }
                     }
                     break;
             }
         }
 
-        private bool HasTargetInRange(BattleUnitState attacker)
+        private bool TryAcquireTargetForWindup(BattleUnitState attacker, out int targetUnitId, out bool targetIsBase)
         {
+            targetUnitId = 0;
+            targetIsBase = false;
+
             float range = attacker.Definition.attackRange;
+            BattleUnitState bestUnit = null;
+            float bestAbsDist = float.MaxValue;
+
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState candidate = _units[i];
                 if (candidate.Side == attacker.Side || !candidate.IsAlive) continue;
                 float signedDist = (candidate.X - attacker.X) * attacker.ForwardDirection;
-                if (signedDist >= -0.35f && signedDist <= range) return true;
+                if (signedDist >= -MeleeBackDetectMargin && signedDist <= range)
+                {
+                    float absDist = Mathf.Abs(candidate.X - attacker.X);
+                    if (bestUnit == null
+                        || absDist < bestAbsDist - 0.0001f
+                        || (Mathf.Approximately(absDist, bestAbsDist) && candidate.UnitId < bestUnit.UnitId))
+                    {
+                        bestUnit = candidate;
+                        bestAbsDist = absDist;
+                    }
+                }
+            }
+
+            if (bestUnit != null)
+            {
+                targetUnitId = bestUnit.UnitId;
+                return true;
             }
 
             BaseTowerState enemyBase = attacker.Side == FactionSide.Left ? RightBase : LeftBase;
             float baseDist = (enemyBase.X - attacker.X) * attacker.ForwardDirection;
-            return enemyBase.IsAlive && baseDist <= range;
+            if (enemyBase.IsAlive && baseDist >= -MeleeBackDetectMargin && baseDist <= range)
+            {
+                targetIsBase = true;
+                return true;
+            }
+
+            return false;
         }
 
-        private void ExecuteUnitAttack(BattleUnitState attacker, float attackMultiplier)
+        private bool ExecuteUnitAttack(BattleUnitState attacker, float attackMultiplier)
         {
+            bool isRanged = attacker.Definition.archetype == UnitArchetype.Ranged && attacker.Definition.projectileSpeed > 0f;
             float damage = attacker.Definition.attackDamage * attackMultiplier;
-            CollectNearestTargets(attacker, _targetScratch);
+            CollectTargetsForImpact(attacker, isRanged, _targetScratch);
 
             if (_targetScratch.Count > 0)
             {
-                if (attacker.Definition.archetype == UnitArchetype.Ranged && attacker.Definition.projectileSpeed > 0f)
+                if (isRanged)
                 {
                     for (int i = 0; i < _targetScratch.Count; i++)
                     {
                         BattleUnitState t = _targetScratch[i];
-                        _projectiles.Add(new ProjectileState(
-                            _nextProjectileId++, attacker.Side, attacker.X, t.X, attacker.VisualYOffset,
-                            attacker.Definition.projectileSpeed, damage, attacker.Definition.knockbackForce,
-                            t.UnitId, false));
+                        float jitter = _rng.NextFloat(-0.14f, 0.14f);
+                        float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
+                        SpawnUnitParabolicProjectile(attacker, aimX, t.VisualYOffset, damage, t.UnitId, false);
                     }
                 }
                 else
                 {
+                    HitEffectKind meleeHitKind = (attacker.Definition.archetype == UnitArchetype.Boss || attacker.Definition.attackDamage >= 90f)
+                        ? HitEffectKind.HeavySlam
+                        : HitEffectKind.MeleeSlash;
                     for (int i = 0; i < _targetScratch.Count; i++)
                     {
-                        ApplyHitToUnit(_targetScratch[i], damage, attacker.ForwardDirection * attacker.Definition.knockbackForce);
+                        ApplyHitToUnit(_targetScratch[i], damage, attacker.ForwardDirection * attacker.Definition.knockbackForce, meleeHitKind, attacker.ForwardDirection);
                     }
                 }
-                return;
+                attacker.ClearTargetLock();
+                return true;
             }
 
             BaseTowerState enemyBase = attacker.Side == FactionSide.Left ? RightBase : LeftBase;
             float baseDist = (enemyBase.X - attacker.X) * attacker.ForwardDirection;
-            if (!enemyBase.IsAlive || baseDist > attacker.Definition.attackRange) return;
-
-            if (attacker.Definition.archetype == UnitArchetype.Ranged && attacker.Definition.projectileSpeed > 0f)
+            float baseReachGrace = isRanged
+                ? RangedImpactReachGrace
+                : (attacker.LockedTargetIsBase ? MeleeLockedTargetMaxGrace : MeleeImpactReachGrace);
+            if (!enemyBase.IsAlive || baseDist < -MeleeImpactBackGrace || baseDist > attacker.Definition.attackRange + baseReachGrace)
             {
-                _projectiles.Add(new ProjectileState(
-                    _nextProjectileId++, attacker.Side, attacker.X, enemyBase.X, attacker.VisualYOffset,
-                    attacker.Definition.projectileSpeed, damage, 0f, -1, true));
+                attacker.ClearTargetLock();
+                return false;
+            }
+
+            if (isRanged)
+            {
+                SpawnUnitParabolicProjectile(attacker, enemyBase.X, 0.35f, damage, -1, true);
             }
             else
             {
-                ApplyHitToBase(enemyBase, damage);
+                HitEffectKind meleeHitKind = (attacker.Definition.archetype == UnitArchetype.Boss || attacker.Definition.attackDamage >= 90f)
+                    ? HitEffectKind.HeavySlam
+                    : HitEffectKind.MeleeSlash;
+                ApplyHitToBase(enemyBase, damage, meleeHitKind);
+            }
+
+            attacker.ClearTargetLock();
+            return true;
+        }
+
+        private void SpawnUnitParabolicProjectile(
+            BattleUnitState attacker,
+            float aimX,
+            float targetVisualYOffset,
+            float damage,
+            int targetUnitId,
+            bool targetsBase)
+        {
+            ProjectileVisualKind kind = UnitDefinitionSO.ResolveProjectileKind(attacker.Definition);
+            float dist = Mathf.Abs(aimX - attacker.X);
+            float arcHeight = ResolveProjectileArcHeight(attacker.Definition, kind, dist);
+            float splashRadius = attacker.Definition.projectileSplashRadius > 0f
+                ? attacker.Definition.projectileSplashRadius
+                : (kind == ProjectileVisualKind.ArtilleryShell ? ProjectileState.DefaultArtillerySplashRadius : 0f);
+
+            float startY = attacker.VisualYOffset + 0.95f;
+            float endY = targetsBase
+                ? (kind == ProjectileVisualKind.ArtilleryShell ? 0.45f : 1.15f)
+                : (targetVisualYOffset + (kind == ProjectileVisualKind.ArtilleryShell ? 0.25f : 0.62f));
+
+            _projectiles.Add(new ProjectileState(
+                _nextProjectileId++,
+                attacker.Side,
+                attacker.X,
+                aimX,
+                startY,
+                endY,
+                attacker.Definition.projectileSpeed,
+                damage,
+                targetsBase ? 0f : attacker.Definition.knockbackForce,
+                targetUnitId,
+                targetsBase,
+                false,
+                false,
+                arcHeight,
+                kind,
+                ProjectileState.DefaultSingleHitRadius,
+                splashRadius));
+        }
+
+        private static float ResolveProjectileArcHeight(UnitDefinitionSO def, ProjectileVisualKind kind, float distance)
+        {
+            if (def != null && def.projectileArcHeight > 0f)
+            {
+                return def.projectileArcHeight;
+            }
+
+            switch (kind)
+            {
+                case ProjectileVisualKind.ArtilleryShell:
+                    return Mathf.Clamp(distance * 0.34f, 1.35f, 3.60f);
+                case ProjectileVisualKind.Arrow:
+                    return Mathf.Clamp(distance * 0.22f, 0.65f, 2.20f);
+                case ProjectileVisualKind.ArtsOrb:
+                    return Mathf.Clamp(distance * 0.18f, 0.55f, 1.80f);
+                default:
+                    return Mathf.Clamp(distance * 0.16f, 0.48f, 1.50f);
             }
         }
 
-        private void CollectNearestTargets(BattleUnitState attacker, List<BattleUnitState> output)
+        private static HitEffectKind ResolveProjectileHitKind(ProjectileState proj)
+        {
+            if (proj.IsTowerArtsShot) return HitEffectKind.TowerArts;
+            switch (proj.VisualKind)
+            {
+                case ProjectileVisualKind.ArtilleryShell:
+                    return HitEffectKind.ArtilleryBlast;
+                case ProjectileVisualKind.ArtsOrb:
+                    return HitEffectKind.ArtsBurst;
+                default:
+                    return HitEffectKind.ArrowPierce;
+            }
+        }
+
+        private void CollectTargetsForImpact(BattleUnitState attacker, bool isRanged, List<BattleUnitState> output)
         {
             output.Clear();
             float range = attacker.Definition.attackRange;
+            float backMargin = isRanged ? MeleeBackDetectMargin : MeleeImpactBackGrace;
+            float reachGrace = isRanged ? RangedImpactReachGrace : MeleeImpactReachGrace;
+            float impactRange = range + reachGrace;
+
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState c = _units[i];
                 if (c.Side == attacker.Side || !c.IsAlive) continue;
                 float signedDist = (c.X - attacker.X) * attacker.ForwardDirection;
-                if (signedDist >= -0.35f && signedDist <= range)
+                if (signedDist >= -backMargin && signedDist <= impactRange)
                 {
                     output.Add(c);
+                }
+            }
+
+            // Commit-to-strike guarantee: if the target that initiated this swing is still alive nearby
+            // (e.g. pushed slightly beyond attackRange by knockback during Spine OnAttack windup), it still connects!
+            if (attacker.LockedTargetUnitId > 0)
+            {
+                BattleUnitState locked = FindAliveUnitById(attacker.LockedTargetUnitId);
+                if (locked != null && locked.Side != attacker.Side && !output.Contains(locked))
+                {
+                    float lockedGrace = isRanged ? RangedImpactReachGrace : MeleeLockedTargetMaxGrace;
+                    if (Mathf.Abs(locked.X - attacker.X) <= range + lockedGrace)
+                    {
+                        output.Add(locked);
+                    }
                 }
             }
 
@@ -352,44 +508,140 @@ namespace ArknightsPlinko.Battle
             {
                 if (i >= _projectiles.Count) continue;
                 ProjectileState proj = _projectiles[i];
-                if (!proj.Advance(dt)) continue;
+
+                float? liveHomingX = null;
+                if (proj.IsHoming && !proj.TargetsBase && proj.TargetUnitId > 0)
+                {
+                    BattleUnitState liveTarget = FindAliveUnitById(proj.TargetUnitId);
+                    if (liveTarget != null) liveHomingX = liveTarget.X;
+                }
+
+                if (!proj.Advance(dt, liveHomingX)) continue;
 
                 // Remove BEFORE resolving impact because a 500 HP base emergency purge may remove other projectiles from _projectiles
                 _projectiles.RemoveAt(i);
 
-                if (proj.TargetsBase)
+                HitEffectKind hitKind = ResolveProjectileHitKind(proj);
+                BaseTowerState enemyBase = proj.Side == FactionSide.Left ? RightBase : LeftBase;
+                bool hitAny = false;
+
+                if (proj.IsHoming)
                 {
-                    BaseTowerState enemyBase = proj.Side == FactionSide.Left ? RightBase : LeftBase;
-                    ApplyHitToBase(enemyBase, proj.Damage);
+                    if (proj.TargetsBase)
+                    {
+                        if (enemyBase.IsAlive)
+                        {
+                            ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                            hitAny = true;
+                        }
+                    }
+                    else
+                    {
+                        BattleUnitState victim = FindAliveUnitById(proj.TargetUnitId) ?? FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
+                        if (victim != null)
+                        {
+                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction);
+                            hitAny = true;
+                        }
+                    }
+                }
+                else if (proj.SplashRadius > 0f)
+                {
+                    // Parabolic artillery shell: non-homing area detonation around landing TargetX
+                    _targetScratch.Clear();
+                    for (int u = 0; u < _units.Count; u++)
+                    {
+                        BattleUnitState cand = _units[u];
+                        if (cand.Side == proj.Side || !cand.IsAlive) continue;
+                        if (Mathf.Abs(cand.X - proj.TargetX) <= proj.SplashRadius)
+                        {
+                            _targetScratch.Add(cand);
+                        }
+                    }
+
+                    for (int u = 0; u < _targetScratch.Count; u++)
+                    {
+                        BattleUnitState victim = _targetScratch[u];
+                        ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction);
+                        hitAny = true;
+                        if (IsEnded) break;
+                    }
+
+                    if (!IsEnded && enemyBase.IsAlive && Mathf.Abs(enemyBase.X - proj.TargetX) <= proj.SplashRadius)
+                    {
+                        ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                        hitAny = true;
+                    }
                 }
                 else
                 {
-                    BattleUnitState victim = FindAliveUnitById(proj.TargetUnitId) ?? FindNearestEnemyNearX(proj.Side, proj.TargetX, ProjectileFallbackRadius);
-                    if (victim != null)
+                    // Parabolic non-homing arrow / bolt / arts orb:
+                    // Shots aimed at the tall stationary base tower hit the tower; unit-aimed shots use pure spatial check so moving enemies can dodge!
+                    if (proj.TargetsBase)
                     {
-                        ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce);
+                        if (enemyBase.IsAlive)
+                        {
+                            ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                            hitAny = true;
+                        }
+                    }
+                    else
+                    {
+                        BattleUnitState victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
+                        if (victim != null)
+                        {
+                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction);
+                            hitAny = true;
+                        }
+                        else if (enemyBase.IsAlive && Mathf.Abs(enemyBase.X - proj.TargetX) <= 0.45f)
+                        {
+                            ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                            hitAny = true;
+                        }
                     }
                 }
+
+                _bus.Publish(new ProjectileDetonatedEvent(
+                    proj.Side,
+                    proj.VisualKind,
+                    proj.IsTowerArtsShot,
+                    proj.X,
+                    proj.VisualYOffset,
+                    proj.FlightAngleDeg,
+                    proj.SplashRadius,
+                    hitAny));
 
                 if (IsEnded) return;
                 if (i > _projectiles.Count) i = _projectiles.Count;
             }
         }
 
-        private void ApplyHitToUnit(BattleUnitState victim, float damage, float signedKnockback)
+        private void ApplyHitToUnit(
+            BattleUnitState victim,
+            float damage,
+            float signedKnockback,
+            HitEffectKind hitKind = HitEffectKind.MeleeSlash,
+            int hitDirection = 1)
         {
             if (!victim.IsAlive) return;
             DamageResult res = victim.ApplyDamage(damage);
-            victim.ApplyKnockback(signedKnockback, _setup.laneLength);
 
-            _bus.Publish(new UnitDamagedEvent(victim.UnitId, victim.Side, res.HpDamage + res.ShieldAbsorbed, res.ShieldAbsorbed, victim.X, victim.VisualYOffset));
+            _bus.Publish(new UnitDamagedEvent(
+                victim.UnitId,
+                victim.Side,
+                res.HpDamage + res.ShieldAbsorbed,
+                res.ShieldAbsorbed,
+                victim.X,
+                victim.VisualYOffset,
+                hitKind,
+                hitDirection));
             if (res.Killed)
             {
                 _bus.Publish(new UnitDiedEvent(victim.UnitId, victim.Side));
             }
         }
 
-        private void ApplyHitToBase(BaseTowerState enemyBase, float damage)
+        private void ApplyHitToBase(BaseTowerState enemyBase, float damage, HitEffectKind hitKind = HitEffectKind.MeleeSlash)
         {
             if (!enemyBase.IsAlive) return;
             float hpBefore = enemyBase.CurrentHp;
@@ -397,7 +649,7 @@ namespace ArknightsPlinko.Battle
             bool triggeredPurge = enemyBase.TryConsumeEmergencyPurge(hpBefore);
             float effectiveDamage = Mathf.Max(0f, hpBefore - enemyBase.CurrentHp);
 
-            _bus.Publish(new BaseDamagedEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.MaxHp, effectiveDamage));
+            _bus.Publish(new BaseDamagedEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.MaxHp, effectiveDamage, hitKind));
 
             if (triggeredPurge)
             {

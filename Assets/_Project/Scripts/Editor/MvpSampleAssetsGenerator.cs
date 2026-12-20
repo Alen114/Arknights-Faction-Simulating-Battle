@@ -92,9 +92,9 @@ namespace ArknightsPlinko.Editor
                 new[]
                 {
                     CreateUnit("guerrilla_warrior", "游击队战士", 1, UnitArchetype.Melee, 1, 0f, 230f, 0f, 28f, 2.0f, 1.5f, 2, 1.65f, 0.2f, 0.1f, 0f, 1.0f, olive),
-                    CreateUnit("guerrilla_sniper", "游击队狙击手", 2, UnitArchetype.Ranged, 2, 0f, 150f, 0f, 36f, 2.6f, 7.6f, 1, 1.2f, 0.1f, 0f, 14f, 0.95f, oliveBright),
-                    CreateUnit("guerrilla_shield", "游击队盾卫", 3, UnitArchetype.ShieldTank, 6, 65f, 1400f, 260f, 78f, 2.8f, 1.8f, 3, 1.4f, 0.42f, 0.7f, 0f, 1.25f, oliveDark),
-                    CreateUnit("guerrilla_patriot", "爱国者(占位)", 4, UnitArchetype.Boss, 9, 115f, 2550f, 160f, 236f, 2.4f, 2.2f, 4, 1.75f, 0.85f, 0.9f, 0f, 1.55f, patriotCrimson)
+                    CreateUnit("guerrilla_sniper", "游击队狙击手", 2, UnitArchetype.Ranged, 2, 60f, 150f, 0f, 36f, 2.6f, 7.6f, 1, 1.2f, 0.1f, 0f, 14f, 0.95f, oliveBright),
+                    CreateUnit("guerrilla_shield", "游击队盾卫", 3, UnitArchetype.ShieldTank, 6, 120f, 1400f, 260f, 78f, 2.8f, 1.8f, 3, 1.4f, 0.42f, 0.7f, 0f, 1.25f, oliveDark),
+                    CreateUnit("guerrilla_patriot", "爱国者(占位)", 4, UnitArchetype.Boss, 14, 180f, 2550f, 160f, 236f, 2.4f, 2.2f, 4, 1.75f, 0.85f, 0.9f, 0f, 1.55f, patriotCrimson)
                 });
 
             FactionDefinitionSO mercenaries = CreateFaction(
@@ -103,9 +103,9 @@ namespace ArknightsPlinko.Editor
                 new[]
                 {
                     CreateUnit("merc_hound", "战术猎犬", 1, UnitArchetype.Melee, 1, 0f, 195f, 0f, 26f, 1.6f, 1.3f, 1, 2.2f, 0.15f, 0f, 0f, 0.85f, amber),
-                    CreateUnit("merc_crossbow", "战术弩手", 2, UnitArchetype.Ranged, 2, 0f, 160f, 0f, 38f, 2.55f, 7.5f, 1, 1.25f, 0.15f, 0f, 14f, 0.95f, amberBright),
-                    CreateUnit("merc_defender", "战术防御者", 3, UnitArchetype.ShieldTank, 6, 65f, 1420f, 280f, 76f, 2.8f, 1.8f, 3, 1.35f, 0.4f, 0.75f, 0f, 1.25f, amberDark),
-                    CreateUnit("merc_commander", "佣兵统领(占位)", 4, UnitArchetype.Boss, 9, 115f, 2500f, 180f, 234f, 2.4f, 2.3f, 4, 1.75f, 0.8f, 0.85f, 0f, 1.55f, commanderOrange)
+                    CreateUnit("merc_crossbow", "战术弩手", 2, UnitArchetype.Ranged, 2, 60f, 160f, 0f, 38f, 2.55f, 7.5f, 1, 1.25f, 0.15f, 0f, 14f, 0.95f, amberBright),
+                    CreateUnit("merc_defender", "战术防御者", 3, UnitArchetype.ShieldTank, 6, 120f, 1420f, 280f, 76f, 2.8f, 1.8f, 3, 1.35f, 0.4f, 0.75f, 0f, 1.25f, amberDark),
+                    CreateUnit("merc_commander", "佣兵统领(占位)", 4, UnitArchetype.Boss, 14, 180f, 2500f, 180f, 234f, 2.4f, 2.3f, 4, 1.75f, 0.8f, 0.85f, 0f, 1.55f, commanderOrange)
                 });
 
             MatchSetupSO matchSetup = CreateOrLoadAsset<MatchSetupSO>(SoRoot + "/Matches/MatchSetup_Default.asset");
@@ -141,18 +141,18 @@ namespace ArknightsPlinko.Editor
             plinkoConfig.maxTotalBallsPerSide = 12;
             plinkoConfig.splitMultiplier = 2;
             plinkoConfig.upperPegRows = 1;
-            plinkoConfig.upperPegCols = 9;
-            plinkoConfig.upperLaunchSpeed = 9.0f;
-            plinkoConfig.upperLaunchSpeedVariance = 1.9f;
-            plinkoConfig.upperLaunchBaseAngle = 39f;
-            plinkoConfig.launcherSwingAngle = 15f;
+            plinkoConfig.upperPegCols = 10;
+            plinkoConfig.upperLaunchSpeed = 8.2f;
+            plinkoConfig.upperLaunchSpeedVariance = 1.7f;
+            plinkoConfig.upperLaunchBaseAngle = 33f;
+            plinkoConfig.launcherSwingAngle = 13f;
             plinkoConfig.launcherSwingSpeed = 1.35f;
             plinkoConfig.lowerLaunchInterval = 0.38f;
             plinkoConfig.lowerPegRows = 1;
-            plinkoConfig.lowerPegCols = 5;
-            plinkoConfig.lowerLaunchSpeed = 10.6f;
-            plinkoConfig.lowerLaunchSpeedVariance = 3.0f;
-            plinkoConfig.lowerLaunchBaseAngle = 33f;
+            plinkoConfig.lowerPegCols = 9;
+            plinkoConfig.lowerLaunchSpeed = 9.5f;
+            plinkoConfig.lowerLaunchSpeedVariance = 2.6f;
+            plinkoConfig.lowerLaunchBaseAngle = 28f;
             plinkoConfig.maxActiveBallsPerSide = 40;
             plinkoConfig.maxQueuedBallsPerSide = 60;
             plinkoConfig.ballGravityScale = 1.05f;
@@ -218,15 +218,38 @@ namespace ArknightsPlinko.Editor
             Sprite fxAttackSpark = EnsureCrispSpriteAsset(gramRoot + "FX_AttackSpark_Star06.png");
             Sprite fxAttackHit = EnsureCrispSpriteAsset(gramRoot + "FX_AttackHit_Star19.png");
 
-            // 1. Plinko Camera (Upper Half: Y 0.52..1.00, Layers 8..11) + Responsive framing flush edge-to-edge
+            // Load native Arknights battle polish assets (official ground shadow, death dissolve shards & noise, crossbow bolts, Boss diamond emblem)
+            const string bfxRoot = "Assets/_Project/Art/ArknightsNative/BattleFX/";
+            Sprite unitGroundShadow = EnsureCrispSpriteAsset(bfxRoot + "FX_UnitGroundShadow.png");
+            Sprite deathShardSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_DeathShard_Star35.png");
+            Texture2D deathDissolveNoise = EnsureNativeTexture2DAsset(bfxRoot + "FX_DeathDissolveNoise.png", TextureWrapMode.Repeat);
+            Shader deathDissolveShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/_Project/Shaders/SpineArknightsDeath.shader");
+            Sprite crossbowBoltSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_Projectile_Crossbow.png");
+            Sprite bossDiamondSprite = EnsureCrispSpriteAsset(bfxRoot + "UI_BossDiamondEmblem.png");
+
+            // Load native Arknights entity projectiles, trails & multi-layer hit impact VFX
+            Sprite classicArrowSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_Projectile_ClassicArrow.png");
+            Sprite tacticalArrowSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_Projectile_Arrow.png");
+            Sprite mortarShellSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_Projectile_MortarShell.png");
+            Texture2D fxTrailSmoothTex = EnsureNativeTexture2DAsset(bfxRoot + "FX_Trail_Smooth.png", TextureWrapMode.Clamp);
+            Texture2D fxTrailMortarTex = EnsureNativeTexture2DAsset(bfxRoot + "FX_Trail_Mortar.png", TextureWrapMode.Clamp);
+            Texture2D fxTrailArtsTex = EnsureNativeTexture2DAsset(bfxRoot + "FX_Trail_Arts.png", TextureWrapMode.Clamp);
+            Sprite fxHitMeleeSlash = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_MeleeSlash.png");
+            Sprite fxHitPhysicalBurst = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_PhysicalBurst.png");
+            Sprite fxHitArrowStar = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_ArrowStar.png");
+            Sprite fxHitShockRing = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_ShockRing.png");
+            Sprite fxHitBlastSpark = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_BlastSpark.png");
+            Sprite fxHitBlastSmoke = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_BlastSmoke.png");
+
+            // 1. Plinko Camera (Upper 38%: Y 0.62..1.00, top-cropped chambers keep standees/pegs/cannons at 1:1 original size!)
             GameObject plinkoCamGo = new GameObject("PlinkoCamera");
             Camera plinkoCam = plinkoCamGo.AddComponent<Camera>();
             plinkoCam.orthographic = true;
-            plinkoCam.orthographicSize = 3.16f;
-            plinkoCam.rect = new Rect(0f, 0.52f, 1f, 0.48f);
+            plinkoCam.orthographicSize = 2.52f;
+            plinkoCam.rect = new Rect(0f, 0.62f, 1f, 0.38f);
             plinkoCam.depth = 0f;
             plinkoCam.clearFlags = CameraClearFlags.SolidColor;
-            plinkoCam.backgroundColor = new Color(0.07f, 0.09f, 0.11f, 1f);
+            plinkoCam.backgroundColor = new Color(0.06f, 0.08f, 0.10f, 1f);
             plinkoCam.cullingMask =
                 (1 << ProjectSettingsBootstrapper.LayerPlinkoBoardLeft)
                 | (1 << ProjectSettingsBootstrapper.LayerPlinkoBallLeft)
@@ -234,23 +257,23 @@ namespace ArknightsPlinko.Editor
                 | (1 << ProjectSettingsBootstrapper.LayerPlinkoBallRight);
             plinkoCamGo.transform.position = new Vector3(0f, 0f, -10f);
             ResponsivePlinkoCamera respCam = plinkoCamGo.AddComponent<ResponsivePlinkoCamera>();
-            respCam.Configure(23.4f, 3.12f);
+            respCam.Configure(23.4f, 2.52f);
 
-            // 2. Battle Camera (Lower Half: Y 0.00..0.52, Layers 12..14) + FrontlineCameraController
+            // 2. Battle Camera (Expanded Lower 62%: Y 0.00..0.62, closer heroic framing for 1.2x enlarged units + undistorted Rhodes floor!)
             GameObject battleCamGo = new GameObject("BattleCamera");
             battleCamGo.tag = "MainCamera";
             Camera battleCam = battleCamGo.AddComponent<Camera>();
             battleCam.orthographic = true;
-            battleCam.orthographicSize = 4.0f;
-            battleCam.rect = new Rect(0f, 0.00f, 1f, 0.52f);
+            battleCam.orthographicSize = 3.65f;
+            battleCam.rect = new Rect(0f, 0.00f, 1f, 0.62f);
             battleCam.depth = 1f;
             battleCam.clearFlags = CameraClearFlags.SolidColor;
-            battleCam.backgroundColor = new Color(0.75f, 0.78f, 0.81f, 1f);
+            battleCam.backgroundColor = new Color(0.73f, 0.76f, 0.79f, 1f);
             battleCam.cullingMask =
                 (1 << ProjectSettingsBootstrapper.LayerBattleBackground)
                 | (1 << ProjectSettingsBootstrapper.LayerBattleUnit)
                 | (1 << ProjectSettingsBootstrapper.LayerBattleVfx);
-            battleCamGo.transform.position = new Vector3(BattleLaneOriginX + matchSetup.laneLength * 0.5f, BattleLaneBaseY + 0.9f, -10f);
+            battleCamGo.transform.position = new Vector3(BattleLaneOriginX + matchSetup.laneLength * 0.5f, BattleLaneBaseY + 1.15f, -10f);
             battleCamGo.AddComponent<AudioListener>();
             FrontlineCameraController camCtrl = battleCamGo.AddComponent<FrontlineCameraController>();
 
@@ -258,15 +281,15 @@ namespace ArknightsPlinko.Editor
             GameObject mapCamGo = new GameObject("TacticalMapCamera");
             Camera tacticalCam = mapCamGo.AddComponent<Camera>();
             tacticalCam.orthographic = true;
-            tacticalCam.orthographicSize = 4.6f;
+            tacticalCam.orthographicSize = 4.4f;
             tacticalCam.depth = -2f;
             tacticalCam.clearFlags = CameraClearFlags.SolidColor;
-            tacticalCam.backgroundColor = new Color(0.75f, 0.78f, 0.81f, 1f);
+            tacticalCam.backgroundColor = new Color(0.73f, 0.76f, 0.79f, 1f);
             tacticalCam.cullingMask =
                 (1 << ProjectSettingsBootstrapper.LayerBattleBackground)
                 | (1 << ProjectSettingsBootstrapper.LayerBattleUnit)
                 | (1 << ProjectSettingsBootstrapper.LayerBattleVfx);
-            mapCamGo.transform.position = new Vector3(BattleLaneOriginX + matchSetup.laneLength * 0.5f, BattleLaneBaseY + 0.65f, -10f);
+            mapCamGo.transform.position = new Vector3(BattleLaneOriginX + matchSetup.laneLength * 0.5f, BattleLaneBaseY + 0.85f, -10f);
 
             // 3. Official Arknights Rhodes Island Training Stage Corridor (Layer 12: BattleBackground)
             BuildBattleLaneEnvironment(matchSetup.laneLength, BattleLaneOriginX, BattleLaneBaseY, corridorSprite, consoleSprite, whiteSquareSprite);
@@ -282,7 +305,7 @@ namespace ArknightsPlinko.Editor
             FactionPlinkoRig rightRig = rightRigGo.AddComponent<FactionPlinkoRig>();
             rightRig.ConfigureVisualSprites(upperBoardSprite, lowerBoardSprite, pegMetalSprite, cannonHubSprite, cannonBarrelSprite, hazardRampSprite, orbGlowSprite);
 
-            // 5. Battle Presenter (Official Native Blue/Red L-44 Gramophones + Spinning Halos + Synchronized Purge Shockwaves) & Floating Damage Popups
+            // 5. Battle Presenter (Official Native Blue/Red L-44 Gramophones + Spinning Halos + Synchronized Purge Shockwaves + 3-Stage Death Dissolve)
             GameObject presenterGo = new GameObject("BattleScenePresenter");
             BattleScenePresenter presenter = presenterGo.AddComponent<BattleScenePresenter>();
             presenter.ConfigureGramophoneAssets(
@@ -290,6 +313,14 @@ namespace ArknightsPlinko.Editor
                 blueHaloRing, redHaloRing,
                 bluePurgeWave, redPurgeWave,
                 fxAttackTrail77, fxAttackOrb, fxAttackSpark, fxAttackHit);
+            presenter.ConfigureBattlePolishAssets(
+                unitGroundShadow, deathShardSprite, deathDissolveNoise,
+                deathDissolveShader, crossbowBoltSprite, bossDiamondSprite);
+            presenter.ConfigureBallisticsAndHitAssets(
+                classicArrowSprite, tacticalArrowSprite, mortarShellSprite,
+                fxTrailSmoothTex, fxTrailMortarTex, fxTrailArtsTex,
+                fxHitMeleeSlash, fxHitPhysicalBurst, fxHitArrowStar,
+                fxHitShockRing, fxHitBlastSpark, fxHitBlastSmoke);
 
             GameObject popupGo = new GameObject("FloatingDamageTextPool");
             FloatingDamageTextPool popups = popupGo.AddComponent<FloatingDamageTextPool>();
@@ -310,28 +341,35 @@ namespace ArknightsPlinko.Editor
             RectTransform[] leftUpperRects = new RectTransform[3];
             RectTransform[] rightUpperRects = new RectTransform[3];
             leftUpperRects[0] = BuildUpperSlotOverlayLabel(canvasGo.transform, "LeftUpperLabel_Skill", new Vector2(0.068f, 0.794f), "技能  <size=11>SKILL</size>");
-            leftUpperRects[1] = BuildUpperSlotOverlayLabel(canvasGo.transform, "LeftUpperLabel_Split", new Vector2(0.172f, 0.794f), "分裂  <size=11>SPLIT</size>");
-            leftUpperRects[2] = BuildUpperSlotOverlayLabel(canvasGo.transform, "LeftUpperLabel_Unit", new Vector2(0.276f, 0.794f), "兵种  <size=11>UNIT</size>");
+            leftUpperRects[1] = BuildUpperSlotOverlayLabel(canvasGo.transform, "LeftUpperLabel_Split", new Vector2(0.151f, 0.794f), "分裂  <size=11>SPLIT</size>");
+            leftUpperRects[2] = BuildUpperSlotOverlayLabel(canvasGo.transform, "LeftUpperLabel_Unit", new Vector2(0.255f, 0.794f), "兵种  <size=11>UNIT</size>");
 
             rightUpperRects[0] = BuildUpperSlotOverlayLabel(canvasGo.transform, "RightUpperLabel_Skill", new Vector2(0.932f, 0.794f), "<size=11>SKILL</size>  技能");
-            rightUpperRects[1] = BuildUpperSlotOverlayLabel(canvasGo.transform, "RightUpperLabel_Split", new Vector2(0.828f, 0.794f), "<size=11>SPLIT</size>  分裂");
-            rightUpperRects[2] = BuildUpperSlotOverlayLabel(canvasGo.transform, "RightUpperLabel_Unit", new Vector2(0.724f, 0.794f), "<size=11>UNIT</size>  兵种");
+            rightUpperRects[1] = BuildUpperSlotOverlayLabel(canvasGo.transform, "RightUpperLabel_Split", new Vector2(0.849f, 0.794f), "<size=11>SPLIT</size>  分裂");
+            rightUpperRects[2] = BuildUpperSlotOverlayLabel(canvasGo.transform, "RightUpperLabel_Unit", new Vector2(0.745f, 0.794f), "<size=11>UNIT</size>  兵种");
 
             TextMeshProUGUI leftSupply = BuildPillBadge(canvasGo.transform, "LeftSupplyBadge", new Vector2(0.064f, 0.962f), new Vector2(142f, 26f), 14f, new Color(0.08f, 0.10f, 0.13f, 0.90f));
             TextMeshProUGUI rightSupply = BuildPillBadge(canvasGo.transform, "RightSupplyBadge", new Vector2(0.936f, 0.962f), new Vector2(142f, 26f), 14f, new Color(0.08f, 0.10f, 0.13f, 0.90f));
 
-            // 6B. Center Dark Tactical VS Panel (X: 0.342..0.658, Y: 0.690..0.985)
-            GameObject vsPanel = CreateUiPanel(canvasGo.transform, "CenterVsPanel", new Vector2(0.342f, 0.690f), new Vector2(0.658f, 0.985f), new Color(0.06f, 0.08f, 0.10f, 0.97f));
-            Image leftFlagshipImg = BuildFlagshipPortraitBox(vsPanel.transform, "LeftFlagshipBox", new Vector2(0.04f, 0.24f), new Vector2(0.41f, 0.90f));
-            Image rightFlagshipImg = BuildFlagshipPortraitBox(vsPanel.transform, "RightFlagshipBox", new Vector2(0.59f, 0.24f), new Vector2(0.96f, 0.90f));
+            // 6B. Compact Center Dark Tactical VS Panel (X: 0.342..0.658, Y: 0.760..0.992) fitting cleanly inside 38% upper band
+            GameObject vsPanel = CreateFramedTacticalPanel(canvasGo.transform, "CenterVsPanel", new Vector2(0.342f, 0.760f), new Vector2(0.658f, 0.992f), new Color(0.055f, 0.072f, 0.095f, 0.97f), new Color(0.20f, 0.26f, 0.33f, 0.85f));
+            Image leftFlagshipImg = BuildFlagshipPortraitBox(vsPanel.transform, "LeftFlagshipBox", new Vector2(0.045f, 0.27f), new Vector2(0.405f, 0.93f), false, new Color(0.18f, 0.78f, 1.00f, 0.85f));
+            Image rightFlagshipImg = BuildFlagshipPortraitBox(vsPanel.transform, "RightFlagshipBox", new Vector2(0.595f, 0.27f), new Vector2(0.955f, 0.93f), true, new Color(0.98f, 0.26f, 0.24f, 0.85f));
 
-            TextMeshProUGUI leftTitle = CreateHudText(vsPanel.transform, "LeftTitle", new Vector2(0.225f, 0.12f), new Vector2(230f, 32f), 20f, TextAlignmentOptions.Center);
+            TextMeshProUGUI leftSubTag = CreateHudText(vsPanel.transform, "LeftSubTag", new Vector2(0.225f, 0.205f), new Vector2(210f, 14f), 9.5f, TextAlignmentOptions.Center);
+            leftSubTag.color = new Color(0.50f, 0.60f, 0.70f, 0.82f);
+            leftSubTag.text = "SECTOR // L-01";
+            TextMeshProUGUI rightSubTag = CreateHudText(vsPanel.transform, "RightSubTag", new Vector2(0.775f, 0.205f), new Vector2(210f, 14f), 9.5f, TextAlignmentOptions.Center);
+            rightSubTag.color = new Color(0.50f, 0.60f, 0.70f, 0.82f);
+            rightSubTag.text = "SECTOR // R-02";
+
+            TextMeshProUGUI leftTitle = CreateHudText(vsPanel.transform, "LeftTitle", new Vector2(0.225f, 0.10f), new Vector2(230f, 28f), 17f, TextAlignmentOptions.Center);
             leftTitle.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI rightTitle = CreateHudText(vsPanel.transform, "RightTitle", new Vector2(0.775f, 0.12f), new Vector2(230f, 32f), 20f, TextAlignmentOptions.Center);
+            TextMeshProUGUI rightTitle = CreateHudText(vsPanel.transform, "RightTitle", new Vector2(0.775f, 0.10f), new Vector2(230f, 28f), 17f, TextAlignmentOptions.Center);
             rightTitle.fontStyle = FontStyles.Bold;
 
-            // Sleek Hexagonal VS Emblem matching reference video
-            GameObject vsHex = CreateUiPanel(vsPanel.transform, "VsHexBadge", new Vector2(0.435f, 0.43f), new Vector2(0.565f, 0.72f), Color.white);
+            // Sleek Metallic Hexagonal VS Emblem
+            GameObject vsHex = CreateUiPanel(vsPanel.transform, "VsHexBadge", new Vector2(0.434f, 0.44f), new Vector2(0.566f, 0.77f), Color.white);
             Image vsHexImg = vsHex.GetComponent<Image>();
             if (vsHexSprite != null)
             {
@@ -342,17 +380,20 @@ namespace ArknightsPlinko.Editor
             {
                 vsHexImg.color = new Color(0.14f, 0.18f, 0.24f, 1f);
             }
-            TextMeshProUGUI vsBadge = CreateHudText(vsHex.transform, "VsBadge", new Vector2(0.5f, 0.5f), new Vector2(68f, 40f), 22f, TextAlignmentOptions.Center);
+            TextMeshProUGUI vsBadge = CreateHudText(vsHex.transform, "VsBadge", new Vector2(0.5f, 0.5f), new Vector2(64f, 36f), 19f, TextAlignmentOptions.Center);
             vsBadge.fontStyle = FontStyles.Bold;
+            vsBadge.color = new Color(0.96f, 0.90f, 0.74f, 1f);
             vsBadge.text = "VS";
 
-            // 6C. Center Live Panoramic Tactical Map Box (X: 0.342..0.658, Y: 0.530..0.682)
-            GameObject mapOuter = CreateUiPanel(canvasGo.transform, "TacticalMapOuter", new Vector2(0.342f, 0.530f), new Vector2(0.658f, 0.682f), new Color(0.06f, 0.08f, 0.10f, 0.97f));
-            TextMeshProUGUI mapLabel = CreateHudText(mapOuter.transform, "MapHeader", new Vector2(0.16f, 0.89f), new Vector2(180f, 18f), 11f, TextAlignmentOptions.Left);
-            mapLabel.color = new Color(0.62f, 0.68f, 0.74f, 0.92f);
-            mapLabel.text = "TACTICAL MAP";
+            // 6C. Compact Center Live Panoramic Tactical Map Box (X: 0.342..0.658, Y: 0.626..0.754)
+            GameObject mapOuter = CreateFramedTacticalPanel(canvasGo.transform, "TacticalMapOuter", new Vector2(0.342f, 0.626f), new Vector2(0.658f, 0.754f), new Color(0.055f, 0.072f, 0.095f, 0.97f), new Color(0.20f, 0.26f, 0.33f, 0.85f));
+            Image liveDotImg = CreateUiPanel(mapOuter.transform, "LiveDot", new Vector2(0.030f, 0.845f), new Vector2(0.044f, 0.915f), new Color(0.24f, 0.90f, 0.54f, 1f)).GetComponent<Image>();
+            TextMeshProUGUI mapLabel = CreateHudText(mapOuter.transform, "MapHeader", new Vector2(0.20f, 0.880f), new Vector2(200f, 16f), 10.5f, TextAlignmentOptions.Left);
+            mapLabel.color = new Color(0.66f, 0.74f, 0.82f, 0.92f);
+            mapLabel.fontStyle = FontStyles.Bold;
+            mapLabel.text = "TACTICAL MAP  //  LIVE";
 
-            GameObject mapGo = CreateUiPanel(mapOuter.transform, "TacticalMap", new Vector2(0.025f, 0.08f), new Vector2(0.975f, 0.78f), new Color(0.14f, 0.16f, 0.19f, 0.96f));
+            GameObject mapGo = CreateUiPanel(mapOuter.transform, "TacticalMap", new Vector2(0.025f, 0.08f), new Vector2(0.975f, 0.77f), new Color(0.14f, 0.16f, 0.19f, 0.96f));
             RectTransform mapRt = mapGo.GetComponent<RectTransform>();
 
             // Real-time panoramic battlefield feed RawImage
@@ -367,13 +408,15 @@ namespace ArknightsPlinko.Editor
             liveRt.offsetMin = Vector2.zero;
             liveRt.offsetMax = Vector2.zero;
 
-            GameObject vpGo = CreateUiPanel(mapGo.transform, "ViewportFrame", new Vector2(0.25f, 0f), new Vector2(0.75f, 1f), new Color(1f, 1f, 1f, 0.24f));
+            GameObject vpGo = CreateUiPanel(mapGo.transform, "ViewportFrame", new Vector2(0.25f, 0f), new Vector2(0.75f, 1f), new Color(0.78f, 0.92f, 1f, 0.16f));
             RectTransform vpRt = vpGo.GetComponent<RectTransform>();
+            CreateUiPanel(vpGo.transform, "VpTopBorder", new Vector2(0f, 0.95f), new Vector2(1f, 1f), new Color(0.85f, 0.95f, 1f, 0.72f));
+            CreateUiPanel(vpGo.transform, "VpBottomBorder", new Vector2(0f, 0f), new Vector2(1f, 0.05f), new Color(0.85f, 0.95f, 1f, 0.72f));
 
             TacticalMapUI mapUi = mapGo.AddComponent<TacticalMapUI>();
             mapUi.ConfigureReferences(mapRt, vpRt, liveRaw, tacticalCam);
 
-            // 6D. 4 + 4 Lower Plinko Slot Charge Pill Badges (world-projected by PlinkoHudAnchorSync)
+            // 6D. 4 + 4 Lower Plinko Slot Charge Pill Badges + Dynamic Centered LOCKED XX% Overlays (world-projected by PlinkoHudAnchorSync)
             TextMeshProUGUI[] leftSlots = new TextMeshProUGUI[4];
             TextMeshProUGUI[] rightSlots = new TextMeshProUGUI[4];
             RectTransform[] leftLowerRects = new RectTransform[4];
@@ -381,48 +424,60 @@ namespace ArknightsPlinko.Editor
             for (int i = 0; i < 4; i++)
             {
                 float lx = 0.289f - i * 0.078f;
-                leftSlots[i] = BuildPillBadge(canvasGo.transform, "LeftSlot_" + (i + 1), new Vector2(lx, 0.550f), new Vector2(84f, 22f), 13f, new Color(0.06f, 0.08f, 0.10f, 0.86f));
+                leftSlots[i] = BuildPillBadge(canvasGo.transform, "LeftSlot_" + (i + 1), new Vector2(lx, 0.642f), new Vector2(78f, 20f), 13f, new Color(0.055f, 0.072f, 0.095f, 0.92f));
                 leftLowerRects[i] = leftSlots[i].transform.parent.GetComponent<RectTransform>();
                 float rx = 0.711f + i * 0.078f;
-                rightSlots[i] = BuildPillBadge(canvasGo.transform, "RightSlot_" + (i + 1), new Vector2(rx, 0.550f), new Vector2(84f, 22f), 13f, new Color(0.06f, 0.08f, 0.10f, 0.86f));
+                rightSlots[i] = BuildPillBadge(canvasGo.transform, "RightSlot_" + (i + 1), new Vector2(rx, 0.642f), new Vector2(78f, 20f), 13f, new Color(0.055f, 0.072f, 0.095f, 0.92f));
                 rightLowerRects[i] = rightSlots[i].transform.parent.GetComponent<RectTransform>();
             }
 
-            // World-to-screen anchor synchronizer locking every Plinko label onto its exact slot at any aspect ratio
+            TextMeshProUGUI leftLockOverlay = BuildLockWallOverlayText(canvasGo.transform, "LeftLockWallOverlay");
+            TextMeshProUGUI rightLockOverlay = BuildLockWallOverlayText(canvasGo.transform, "RightLockWallOverlay");
+
+            // World-to-screen anchor synchronizer locking every Plinko label & sliding lock wall text onto its exact world spot
             PlinkoHudAnchorSync anchorSync = canvasGo.AddComponent<PlinkoHudAnchorSync>();
             anchorSync.ConfigureReferences(
                 plinkoCam, leftRig, rightRig,
                 leftUpperRects, rightUpperRects,
                 leftLowerRects, rightLowerRects,
                 leftSupply.transform.parent.GetComponent<RectTransform>(),
-                rightSupply.transform.parent.GetComponent<RectTransform>());
+                rightSupply.transform.parent.GetComponent<RectTransform>(),
+                leftLockOverlay, rightLockOverlay);
 
-            // 6E. Compact Video-Style Split HUD Cards (26.5% width each, leaving center 47% open, vertical 10-bar skill gauge!)
-            GameObject leftCard = CreateUiPanel(canvasGo.transform, "LeftHudCard", new Vector2(0.012f, 0.446f), new Vector2(0.282f, 0.514f), new Color(0.06f, 0.08f, 0.10f, 0.94f));
+            // 6E. Minimalist High-End Rhodes Tactical HUD Cards floating cleanly on the tall grey upper wall (Y: 0.542..0.614)
+            GameObject leftCard = CreateFramedTacticalPanel(canvasGo.transform, "LeftHudCard", new Vector2(0.012f, 0.542f), new Vector2(0.288f, 0.614f), new Color(0.055f, 0.072f, 0.095f, 0.94f), new Color(0.20f, 0.26f, 0.33f, 0.85f));
             Image leftAccent = CreateUiPanel(leftCard.transform, "AccentStrip", new Vector2(0f, 0.93f), new Vector2(1f, 1f), new Color(0.16f, 0.80f, 1f, 1f)).GetComponent<Image>();
-            TextMeshProUGUI leftHp = CreateHudText(leftCard.transform, "LeftBaseHp", new Vector2(0.18f, 0.47f), new Vector2(165f, 52f), 38f, TextAlignmentOptions.Center);
+            CreateUiPanel(leftCard.transform, "HpDivider", new Vector2(0.355f, 0.18f), new Vector2(0.358f, 0.84f), new Color(0.24f, 0.30f, 0.38f, 0.72f));
+            TextMeshProUGUI leftHp = CreateHudText(leftCard.transform, "LeftBaseHp", new Vector2(0.18f, 0.55f), new Vector2(165f, 48f), 36f, TextAlignmentOptions.Center);
             leftHp.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI leftSkill = CreateHudText(leftCard.transform, "LeftSkillText", new Vector2(0.58f, 0.48f), new Vector2(235f, 54f), 15f, TextAlignmentOptions.Left);
+            BuildCardBaseHpBar(leftCard.transform, false, new Color(0.18f, 0.80f, 1.00f, 1f), out RectTransform leftHpFill, out RectTransform leftHpTrail, out GameObject leftNotch);
+            TextMeshProUGUI leftSkill = CreateHudText(leftCard.transform, "LeftSkillText", new Vector2(0.60f, 0.52f), new Vector2(235f, 54f), 15f, TextAlignmentOptions.Left);
             leftSkill.enableWordWrapping = true;
-            Image[] leftSegments = BuildVerticalSkillSegmentBar(leftCard.transform, "LeftSkillSegments", new Vector2(0.86f, 0.12f), new Vector2(0.96f, 0.86f));
+            Image[] leftSegments = BuildVerticalSkillSegmentBar(leftCard.transform, "LeftSkillSegments", new Vector2(0.865f, 0.16f), new Vector2(0.960f, 0.86f));
 
-            GameObject rightCard = CreateUiPanel(canvasGo.transform, "RightHudCard", new Vector2(0.718f, 0.446f), new Vector2(0.988f, 0.514f), new Color(0.06f, 0.08f, 0.10f, 0.94f));
+            GameObject rightCard = CreateFramedTacticalPanel(canvasGo.transform, "RightHudCard", new Vector2(0.712f, 0.542f), new Vector2(0.988f, 0.614f), new Color(0.055f, 0.072f, 0.095f, 0.94f), new Color(0.20f, 0.26f, 0.33f, 0.85f));
             Image rightAccent = CreateUiPanel(rightCard.transform, "AccentStrip", new Vector2(0f, 0.93f), new Vector2(1f, 1f), new Color(0.98f, 0.24f, 0.26f, 1f)).GetComponent<Image>();
-            TextMeshProUGUI rightHp = CreateHudText(rightCard.transform, "RightBaseHp", new Vector2(0.82f, 0.47f), new Vector2(165f, 52f), 38f, TextAlignmentOptions.Center);
+            CreateUiPanel(rightCard.transform, "HpDivider", new Vector2(0.642f, 0.18f), new Vector2(0.645f, 0.84f), new Color(0.24f, 0.30f, 0.38f, 0.72f));
+            TextMeshProUGUI rightHp = CreateHudText(rightCard.transform, "RightBaseHp", new Vector2(0.82f, 0.55f), new Vector2(165f, 48f), 36f, TextAlignmentOptions.Center);
             rightHp.fontStyle = FontStyles.Bold;
-            TextMeshProUGUI rightSkill = CreateHudText(rightCard.transform, "RightSkillText", new Vector2(0.42f, 0.48f), new Vector2(235f, 54f), 15f, TextAlignmentOptions.Right);
+            BuildCardBaseHpBar(rightCard.transform, true, new Color(0.98f, 0.26f, 0.24f, 1f), out RectTransform rightHpFill, out RectTransform rightHpTrail, out GameObject rightNotch);
+            TextMeshProUGUI rightSkill = CreateHudText(rightCard.transform, "RightSkillText", new Vector2(0.40f, 0.52f), new Vector2(235f, 54f), 15f, TextAlignmentOptions.Right);
             rightSkill.enableWordWrapping = true;
-            Image[] rightSegments = BuildVerticalSkillSegmentBar(rightCard.transform, "RightSkillSegments", new Vector2(0.04f, 0.12f), new Vector2(0.14f, 0.86f));
+            Image[] rightSegments = BuildVerticalSkillSegmentBar(rightCard.transform, "RightSkillSegments", new Vector2(0.040f, 0.16f), new Vector2(0.135f, 0.86f));
 
-            // 6F. Victory Banner (hidden until match ends)
-            GameObject victoryRoot = CreateUiPanel(canvasGo.transform, "VictoryBanner", new Vector2(0.25f, 0.21f), new Vector2(0.75f, 0.34f), new Color(0.05f, 0.06f, 0.08f, 0.82f));
-            TextMeshProUGUI victoryText = CreateHudText(victoryRoot.transform, "VictoryText", new Vector2(0.5f, 0.5f), new Vector2(860f, 92f), 54f, TextAlignmentOptions.Center);
+            // 6F. Refined Obsidian-Gold Victory Banner (centered in the expanded 62% battle canvas)
+            GameObject victoryRoot = CreateUiPanel(canvasGo.transform, "VictoryBanner", new Vector2(0.18f, 0.26f), new Vector2(0.82f, 0.39f), new Color(0.05f, 0.065f, 0.09f, 0.90f));
+            CreateUiPanel(victoryRoot.transform, "GoldTopLine", new Vector2(0f, 0.96f), new Vector2(1f, 1f), new Color(0.92f, 0.76f, 0.38f, 0.95f));
+            CreateUiPanel(victoryRoot.transform, "GoldBottomLine", new Vector2(0f, 0f), new Vector2(1f, 0.04f), new Color(0.92f, 0.76f, 0.38f, 0.95f));
+            TextMeshProUGUI victoryText = CreateHudText(victoryRoot.transform, "VictoryText", new Vector2(0.5f, 0.5f), new Vector2(960f, 92f), 50f, TextAlignmentOptions.Center);
             victoryText.fontStyle = FontStyles.Bold;
+            victoryText.color = new Color(0.98f, 0.95f, 0.86f, 1f);
             victoryRoot.SetActive(false);
 
             MatchHudController hudCtrl = canvasGo.AddComponent<MatchHudController>();
             hudCtrl.ConfigureReferences(leftTitle, rightTitle, leftHp, rightHp, leftSkill, rightSkill, leftSlots, rightSlots, victoryRoot, victoryText);
             hudCtrl.ConfigureEnhancedReferences(leftSupply, rightSupply, leftSegments, rightSegments, leftFlagshipImg, rightFlagshipImg, leftAccent, rightAccent);
+            hudCtrl.ConfigureTelemetryReferences(leftHpFill, leftHpTrail, leftNotch, rightHpFill, rightHpTrail, rightNotch, liveDotImg);
 
             // 7. MatchController
             GameObject ctrlGo = new GameObject("MatchController");
@@ -462,19 +517,54 @@ namespace ArknightsPlinko.Editor
             return go;
         }
 
-        private static Image BuildFlagshipPortraitBox(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax)
+        private static GameObject CreateFramedTacticalPanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Color fillColor, Color borderColor)
         {
-            GameObject frame = CreateUiPanel(parent, name, anchorMin, anchorMax, new Color(0.11f, 0.14f, 0.18f, 1f));
+            GameObject outer = CreateUiPanel(parent, name, anchorMin, anchorMax, borderColor);
+            GameObject inner = new GameObject("InnerFill");
+            inner.transform.SetParent(outer.transform, false);
+            Image img = inner.AddComponent<Image>();
+            img.color = fillColor;
+            img.raycastTarget = false;
+            RectTransform rt = img.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(1.5f, 1.5f);
+            rt.offsetMax = new Vector2(-1.5f, -1.5f);
+            return inner;
+        }
+
+        private static void BuildCardBaseHpBar(
+            Transform cardParent, bool rightAnchored, Color fillColor,
+            out RectTransform fillRt, out RectTransform trailRt, out GameObject purgeNotch)
+        {
+            GameObject well = CreateUiPanel(cardParent, "CardHpWell", new Vector2(0.01f, 0.02f), new Vector2(0.99f, 0.11f), new Color(0.14f, 0.17f, 0.22f, 0.92f));
+            GameObject trail = CreateUiPanel(well.transform, "CardHpTrail", new Vector2(0f, 0f), new Vector2(1f, 1f), new Color(1.00f, 0.84f, 0.44f, 0.90f));
+            GameObject fill = CreateUiPanel(well.transform, "CardHpFill", new Vector2(0f, 0f), new Vector2(1f, 1f), fillColor);
+            fillRt = fill.GetComponent<RectTransform>();
+            trailRt = trail.GetComponent<RectTransform>();
+
+            // Subtle golden 500-HP emergency purge threshold marker (20% from empty end)
+            float notchX = rightAnchored ? 0.80f : 0.20f;
+            purgeNotch = CreateUiPanel(well.transform, "CardPurgeNotch", new Vector2(notchX - 0.004f, -0.25f), new Vector2(notchX + 0.004f, 1.35f), new Color(1.00f, 0.84f, 0.32f, 0.95f));
+        }
+
+        private static Image BuildFlagshipPortraitBox(
+            Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,
+            bool mirrorHorizontal, Color accentColor)
+        {
+            GameObject frame = CreateFramedTacticalPanel(parent, name, anchorMin, anchorMax, new Color(0.09f, 0.12f, 0.16f, 1f), new Color(0.24f, 0.31f, 0.39f, 0.90f));
+            CreateUiPanel(frame.transform, "BottomAccent", new Vector2(0f, 0f), new Vector2(1f, 0.045f), accentColor);
             GameObject iconGo = new GameObject("Icon");
             iconGo.transform.SetParent(frame.transform, false);
             Image img = iconGo.AddComponent<Image>();
             img.raycastTarget = false;
             img.preserveAspect = true;
             RectTransform rt = img.rectTransform;
-            rt.anchorMin = new Vector2(0.08f, 0.08f);
-            rt.anchorMax = new Vector2(0.92f, 0.92f);
+            rt.anchorMin = new Vector2(0.06f, 0.07f);
+            rt.anchorMax = new Vector2(0.94f, 0.94f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
+            rt.localScale = new Vector3(mirrorHorizontal ? -1f : 1f, 1f, 1f);
             return img;
         }
 
@@ -485,6 +575,17 @@ namespace ArknightsPlinko.Editor
             tmp.color = new Color(0.16f, 0.20f, 0.24f, 0.92f);
             tmp.text = text;
             return tmp.rectTransform;
+        }
+
+        private static TextMeshProUGUI BuildLockWallOverlayText(Transform parent, string name)
+        {
+            TextMeshProUGUI tmp = CreateHudText(parent, name, new Vector2(0.15f, 0.70f), new Vector2(180f, 58f), 20f, TextAlignmentOptions.Center);
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = new Color(0.90f, 0.94f, 0.98f, 0.92f);
+            tmp.outlineWidth = 0.20f;
+            tmp.outlineColor = new Color32(10, 14, 20, 220);
+            tmp.text = "LOCKED\n<size=14><color=#F5B841>0%</color></size>";
+            return tmp;
         }
 
         private static TextMeshProUGUI BuildPillBadge(Transform parent, string name, Vector2 anchor, Vector2 size, float fontSize, Color bgColor)
@@ -549,24 +650,38 @@ namespace ArknightsPlinko.Editor
 
             const float floorZ = 0.0f;
 
-            // Upper architectural wall wash & lower industrial deck apron so wide cameras never see empty sky
+            // Tall clean Rhodes Island concrete architectural upper wall + dark industrial lower apron (zero tile stretching!)
             CreateBackgroundRect(
                 envRoot.transform, "UpperWallApron",
-                new Vector3(centerX, baseY + 4.8f, floorZ),
-                new Vector3(extendedWidth, 4.0f, 1f),
-                new Color(0.68f, 0.71f, 0.75f, 1f),
+                new Vector3(centerX, baseY + 4.95f, floorZ),
+                new Vector3(extendedWidth, 5.2f, 1f),
+                new Color(0.725f, 0.750f, 0.778f, 1f),
                 -45, bgLayer, whiteSquareSprite);
+
+            // Subtle architectural concrete expansion seam lines along the tall upper wall
+            CreateBackgroundRect(
+                envRoot.transform, "UpperWallSeamTop",
+                new Vector3(centerX, baseY + 4.18f, floorZ),
+                new Vector3(extendedWidth, 0.04f, 1f),
+                new Color(0.58f, 0.62f, 0.66f, 0.65f),
+                -26, bgLayer, whiteSquareSprite);
+            CreateBackgroundRect(
+                envRoot.transform, "UpperWallSeamMid",
+                new Vector3(centerX, baseY + 2.86f, floorZ),
+                new Vector3(extendedWidth, 0.035f, 1f),
+                new Color(0.58f, 0.62f, 0.66f, 0.55f),
+                -26, bgLayer, whiteSquareSprite);
 
             CreateBackgroundRect(
                 envRoot.transform, "LowerDeckApron",
-                new Vector3(centerX, baseY - 3.6f, floorZ),
-                new Vector3(extendedWidth, 3.2f, 1f),
-                new Color(0.16f, 0.19f, 0.22f, 1f),
+                new Vector3(centerX, baseY - 3.75f, floorZ),
+                new Vector3(extendedWidth, 3.4f, 1f),
+                new Color(0.15f, 0.18f, 0.21f, 1f),
                 -45, bgLayer, whiteSquareSprite);
 
             if (corridorSprite != null)
             {
-                // Tile genuine official Arknights Rhodes Island Training Stage corridor (12.8u x 7.2u per seamless segment)
+                // Tile genuine official Arknights Rhodes Island Training Stage corridor at true 1:1 undistorted tile aspect (12.8u x 7.2u)
                 const float segW = 12.8f;
                 const float segH = 7.2f;
                 Bounds cb = corridorSprite.bounds;
@@ -580,7 +695,7 @@ namespace ArknightsPlinko.Editor
                 {
                     GameObject segGo = new GameObject("ArknightsCorridorSeg_" + segIndex);
                     segGo.transform.SetParent(envRoot.transform, false);
-                    segGo.transform.position = new Vector3(sx + segW * 0.5f, baseY + 1.0f, floorZ);
+                    segGo.transform.position = new Vector3(sx + segW * 0.5f, baseY + 0.68f, floorZ);
                     segGo.transform.localScale = new Vector3(scaleX, scaleY, 1f);
                     segGo.layer = bgLayer;
                     SpriteRenderer sr = segGo.AddComponent<SpriteRenderer>();
@@ -590,20 +705,20 @@ namespace ArknightsPlinko.Editor
                     segIndex++;
                 }
 
-                // Iconic Rhodes Island Center Tactical Console mounted on upper wall at lane midpoint
+                // Iconic Rhodes Island Center Tactical Console mounted cleanly on the tall upper wall at lane midpoint (never overlapping HUD cards)
                 if (consoleSprite != null)
                 {
                     Bounds mb = consoleSprite.bounds;
-                    float targetH = 2.65f;
+                    float targetH = 2.05f;
                     float mScale = targetH / Mathf.Max(0.01f, mb.size.y);
                     GameObject consoleGo = new GameObject("ArknightsCenterConsole");
                     consoleGo.transform.SetParent(envRoot.transform, false);
-                    consoleGo.transform.position = new Vector3(centerX, baseY + 3.25f, floorZ - 0.1f);
+                    consoleGo.transform.position = new Vector3(centerX, baseY + 3.05f, floorZ - 0.1f);
                     consoleGo.transform.localScale = new Vector3(mScale, mScale, 1f);
                     consoleGo.layer = bgLayer;
                     SpriteRenderer csr = consoleGo.AddComponent<SpriteRenderer>();
                     csr.sprite = consoleSprite;
-                    csr.color = Color.white;
+                    csr.color = new Color(0.93f, 0.95f, 0.98f, 0.92f);
                     csr.sortingOrder = -22;
                 }
             }
@@ -640,10 +755,10 @@ namespace ArknightsPlinko.Editor
             GameObject bar = new GameObject("DebugControlBar");
             bar.transform.SetParent(canvasRoot, false);
             Image bg = bar.AddComponent<Image>();
-            bg.color = new Color(0.05f, 0.06f, 0.08f, 0.82f);
+            bg.color = new Color(0.045f, 0.058f, 0.080f, 0.90f);
             RectTransform rt = bg.rectTransform;
-            rt.anchorMin = new Vector2(0.01f, 0.01f);
-            rt.anchorMax = new Vector2(0.99f, 0.06f);
+            rt.anchorMin = new Vector2(0.01f, 0.008f);
+            rt.anchorMax = new Vector2(0.99f, 0.054f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
@@ -777,7 +892,7 @@ namespace ArknightsPlinko.Editor
             GameObject go = new GameObject("Btn_" + label);
             go.transform.SetParent(parent, false);
             Image img = go.AddComponent<Image>();
-            img.color = new Color(0.22f, 0.26f, 0.30f, 1f);
+            img.color = new Color(0.14f, 0.17f, 0.22f, 1f);
             LayoutElement layoutElem = go.AddComponent<LayoutElement>();
             layoutElem.preferredWidth = 86f;
             layoutElem.flexibleWidth = 1f;
@@ -786,7 +901,9 @@ namespace ArknightsPlinko.Editor
             btn.targetGraphic = img;
             btn.navigation = new Navigation { mode = Navigation.Mode.None };
 
-            TextMeshProUGUI txt = CreateStretchText(go.transform, "Label", 18f, TextAlignmentOptions.Center);
+            TextMeshProUGUI txt = CreateStretchText(go.transform, "Label", 16f, TextAlignmentOptions.Center);
+            txt.fontStyle = FontStyles.Bold;
+            txt.color = new Color(0.90f, 0.93f, 0.97f, 1f);
             txt.text = label;
             return btn;
         }
@@ -1039,6 +1156,7 @@ namespace ArknightsPlinko.Editor
                 "Assets/_Project/Art/Placeholders",
                 "Assets/_Project/Art/Environment",
                 "Assets/_Project/Art/ArknightsNative/Gramophone",
+                "Assets/_Project/Art/ArknightsNative/BattleFX",
                 "Assets/_Project/Art/ArknightsNative/Stage",
                 "Assets/_Project/Art/SpineEnemies",
                 "Assets/_Project/Prefabs/Plinko",

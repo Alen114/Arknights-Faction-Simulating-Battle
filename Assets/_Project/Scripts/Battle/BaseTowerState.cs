@@ -11,10 +11,10 @@ namespace ArknightsPlinko.Battle
     public sealed class BaseTowerState : IDamageable
     {
         public const float DefaultAttackRange = 9.0f;
-        public const float DefaultAttackInterval = 2.6f;
-        public const float DefaultAttackDamage = 60f;
-        public const float DefaultHealAmount = 22f;
-        public const float DefaultProjectileSpeed = 16.5f;
+        public const float DefaultAttackInterval = 1.15f;
+        public const float DefaultAttackDamage = 88f;
+        public const float DefaultHealAmount = 16f;
+        public const float DefaultProjectileSpeed = 19.5f;
         public const float DefaultEmergencyPurgeThreshold = 500f;
 
         public FactionSide Side { get; }
@@ -53,7 +53,7 @@ namespace ArknightsPlinko.Battle
             ProjectileSpeed = Mathf.Max(4f, projectileSpeed);
             EmergencyPurgeThreshold = Mathf.Max(0f, emergencyPurgeThreshold);
             HasTriggeredEmergencyPurge = false;
-            AttackCooldown = Mathf.Min(1.4f, AttackInterval * 0.55f);
+            AttackCooldown = Mathf.Min(0.65f, AttackInterval * 0.55f);
         }
 
         public bool TickAttackReady(float dt)

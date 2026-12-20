@@ -150,6 +150,7 @@ namespace ArknightsPlinko.UI
             Simulation.CustomWindupResolver = UnitVisualFactory.ResolveWindupSeconds;
 
             _bus.Subscribe<UnitDamagedEvent>(OnUnitDamaged);
+            _bus.Subscribe<UnitHealedEvent>(OnUnitHealed);
             _bus.Subscribe<MatchEndedEvent>(OnMatchEnded);
 
             if (leftPlinkoRig != null)
@@ -205,6 +206,16 @@ namespace ArknightsPlinko.UI
             }
         }
 
+        private void OnUnitHealed(UnitHealedEvent evt)
+        {
+            if (damagePopups != null)
+            {
+                damagePopups.SpawnHeal(
+                    new Vector3(battleLaneOriginX + evt.X, battleLaneBaseY + evt.VisualYOffset, 0f),
+                    evt.HealAmount);
+            }
+        }
+
         private void OnMatchEnded(MatchEndedEvent evt)
         {
             Phase = MatchPhase.Ended;
@@ -224,6 +235,7 @@ namespace ArknightsPlinko.UI
             if (_bus != null)
             {
                 _bus.Unsubscribe<UnitDamagedEvent>(OnUnitDamaged);
+                _bus.Unsubscribe<UnitHealedEvent>(OnUnitHealed);
                 _bus.Unsubscribe<MatchEndedEvent>(OnMatchEnded);
                 _bus.Clear();
                 _bus = null;

@@ -6,8 +6,20 @@ namespace ArknightsPlinko.Visual
 {
     public static class UnitVisualFactory
     {
+        // Enlarges battle-lane units by 20% for the expanded 62% lower viewport WITHOUT affecting upper Plinko standees!
+        public const float BattleUnitScaleMultiplier = 1.20f;
+
         private static Func<Transform, UnitDefinitionSO, IUnitVisual> _spineCreator;
         private static Func<UnitDefinitionSO, float?> _spineWindupResolver;
+
+        public static Shader DeathDissolveShader { get; private set; }
+        public static Texture2D DeathDissolveNoiseTex { get; private set; }
+
+        public static void ConfigureDeathDissolveResources(Shader deathShader, Texture2D dissolveNoise)
+        {
+            DeathDissolveShader = deathShader;
+            DeathDissolveNoiseTex = dissolveNoise;
+        }
 
         public static void RegisterSpineProvider(
             Func<Transform, UnitDefinitionSO, IUnitVisual> creator,

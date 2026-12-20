@@ -29,6 +29,11 @@ namespace ArknightsPlinko.Data
         [Range(0f, 1f)] public float knockbackResist = 0f;
         [Min(0f)] public float projectileSpeed = 0f;
 
+        [Header("弹道与打击特效")]
+        public ProjectileVisualKind projectileKind = ProjectileVisualKind.Auto;
+        [Min(0f)] public float projectileArcHeight = 0f;
+        [Min(0f)] public float projectileSplashRadius = 0f;
+
         [Header("视觉表现")]
         [Min(0.1f)] public float visualScale = 1.0f;
         public Color placeholderColor = Color.white;
@@ -37,5 +42,33 @@ namespace ArknightsPlinko.Data
 
         [Header("Phase 2 扩展特性插槽")]
         public List<UnitTraitSO> traits = new List<UnitTraitSO>();
+
+        public static ProjectileVisualKind ResolveProjectileKind(UnitDefinitionSO def)
+        {
+            if (def == null) return ProjectileVisualKind.CrossbowBolt;
+            if (def.projectileKind != ProjectileVisualKind.Auto) return def.projectileKind;
+
+            string id = def.unitId != null ? def.unitId.ToLowerInvariant() : string.Empty;
+            string nm = def.displayName ?? string.Empty;
+
+            if (id.Contains("mortar") || id.Contains("cannon") || id.Contains("bomb") || id.Contains("rocket")
+                || nm.Contains("炮") || nm.Contains("榴弹"))
+            {
+                return ProjectileVisualKind.ArtilleryShell;
+            }
+
+            if (id.Contains("wizard") || id.Contains("magic") || id.Contains("plkght") || id.Contains("cadkgt") || id.Contains("dekght_2")
+                || nm.Contains("术师") || nm.Contains("学徒") || nm.Contains("烛骑士") || nm.Contains("凋零"))
+            {
+                return ProjectileVisualKind.ArtsOrb;
+            }
+
+            if (id.Contains("ncbow") || id.Contains("aruarw") || id.Contains("crossbow") || nm.Contains("弩"))
+            {
+                return ProjectileVisualKind.CrossbowBolt;
+            }
+
+            return ProjectileVisualKind.Arrow;
+        }
     }
 }

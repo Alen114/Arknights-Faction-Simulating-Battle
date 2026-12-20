@@ -29,12 +29,42 @@ namespace ArknightsPlinko.UI
         [SerializeField] private Image leftAccentStrip;
         [SerializeField] private Image rightAccentStrip;
 
+        [Header("简约高端战术动效绑定（可选）")]
+        [SerializeField] private RectTransform leftBaseHpFill;
+        [SerializeField] private RectTransform leftBaseHpTrail;
+        [SerializeField] private GameObject leftPurgeNotch;
+        [SerializeField] private RectTransform rightBaseHpFill;
+        [SerializeField] private RectTransform rightBaseHpTrail;
+        [SerializeField] private GameObject rightPurgeNotch;
+        [SerializeField] private Image liveMapDot;
+
         private MatchEventBus _bus;
         private MatchSetupSO _setup;
         private Color _leftThemeColor = new Color(0.56f, 0.72f, 0.30f, 1f);
         private Color _rightThemeColor = new Color(0.95f, 0.62f, 0.20f, 1f);
 
-        private static readonly Color SegmentEmptyColor = new Color(0.20f, 0.23f, 0.27f, 0.9f);
+        private float _leftHpRatio = 1f;
+        private float _leftHpTrailRatio = 1f;
+        private float _leftHpPulse;
+        private float _rightHpRatio = 1f;
+        private float _rightHpTrailRatio = 1f;
+        private float _rightHpPulse;
+        private bool _leftSkillActive;
+        private bool _rightSkillActive;
+        private int _lastLeftSupply;
+        private int _lastRightSupply;
+        private float _leftSupplyPulse;
+        private float _rightSupplyPulse;
+        private readonly float[] _leftSlotPulses = new float[4];
+        private readonly float[] _rightSlotPulses = new float[4];
+        private readonly int[] _lastLeftSlotBalls = new int[4];
+        private readonly int[] _lastRightSlotBalls = new int[4];
+        private float _victoryPopTimer;
+
+        private static readonly Color SegmentEmptyColor = new Color(0.18f, 0.21f, 0.26f, 0.88f);
+        private static readonly Color HpDefaultTextColor = new Color(0.95f, 0.97f, 0.99f, 1f);
+        private static readonly Color HpLowTextColor = new Color(1.00f, 0.44f, 0.38f, 1f);
+        private static readonly Color HpFlashColor = new Color(1.00f, 0.32f, 0.28f, 1f);
 
         public void ConfigureReferences(
             TextMeshProUGUI leftTitle, TextMeshProUGUI rightTitle,
@@ -71,6 +101,20 @@ namespace ArknightsPlinko.UI
             rightAccentStrip = rightAccent;
         }
 
+        public void ConfigureTelemetryReferences(
+            RectTransform leftHpFill, RectTransform leftHpTrail, GameObject leftNotch,
+            RectTransform rightHpFill, RectTransform rightHpTrail, GameObject rightNotch,
+            Image mapLiveIndicator)
+        {
+            leftBaseHpFill = leftHpFill;
+            leftBaseHpTrail = leftHpTrail;
+            leftPurgeNotch = leftNotch;
+            rightBaseHpFill = rightHpFill;
+            rightBaseHpTrail = rightHpTrail;
+            rightPurgeNotch = rightNotch;
+            liveMapDot = mapLiveIndicator;
+        }
+
         public void Bind(MatchSetupSO setup, MatchEventBus bus)
         {
             Unbind();
@@ -79,48 +123,91 @@ namespace ArknightsPlinko.UI
             _setup = setup;
             _bus = bus;
 
+            _leftHpRatio = 1f;
+            _leftHpTrailRatio = 1f;
+            _rightHpRatio = 1f;
+            _rightHpTrailRatio = 1f;
+            _leftHpPulse = 0f;
+            _rightHpPulse = 0f;
+            _leftSkillActive = false;
+            _rightSkillActive = false;
+            _leftSupplyPulse = 0f;
+            _rightSupplyPulse = 0f;
+            _victoryPopTimer = 0f;
+
+            for (int i = 0; i < 4; i++)
+            {
+                _leftSlotPulses[i] = 0f;
+                _rightSlotPulses[i] = 0f;
+                _lastLeftSlotBalls[i] = 0;
+                _lastRightSlotBalls[i] = 0;
+            }
+
             if (setup.leftFaction != null)
             {
                 _leftThemeColor = setup.leftFaction.themeColor;
                 if (leftFactionTitle != null) leftFactionTitle.text = setup.leftFaction.factionName;
-                if (leftBaseHpText != null) leftBaseHpText.text = Mathf.RoundToInt(setup.leftFaction.baseMaxHp).ToString();
+                if (leftBaseHpText != null)
+                {
+                    leftBaseHpText.text = Mathf.RoundToInt(setup.leftFaction.baseMaxHp).ToString();
+                    leftBaseHpText.color = HpDefaultTextColor;
+                    leftBaseHpText.transform.localScale = Vector3.one;
+                }
                 if (leftAccentStrip != null) leftAccentStrip.color = _leftThemeColor;
-                ApplyFlagshipSprite(leftFlagshipImage, setup.leftFaction);
+                ApplyFlagshipSprite(leftFlagshipImage, setup.leftFaction, false);
                 if (leftSkillText != null && setup.leftFaction.factionSkill != null)
                 {
                     leftSkillText.text = FormatSkillLabel(setup.leftFaction.factionSkill.skillName, 0, setup.leftFaction.factionSkill.ballsRequired, 0f, false, 0f);
                 }
                 UpdateSegments(leftSkillSegments, 0, 10, false, _leftThemeColor);
                 InitializeSlotLabels(leftSlotChargeTexts, setup.leftFaction);
-                if (leftSupplyText != null && setup.plinkoConfig != null)
+                if (leftSupplyText != null)
                 {
-                    leftSupplyText.text = "SUPPLY " + setup.plinkoConfig.upperInitialSupply + "/" + setup.plinkoConfig.maxTotalBallsPerSide;
+                    _lastLeftSupply = 5;
+                    leftSupplyText.text = "FIRE 5s";
                 }
+                SetUiBarRatio(leftBaseHpFill, 1f, false);
+                SetUiBarRatio(leftBaseHpTrail, 1f, false);
+                if (leftPurgeNotch != null) leftPurgeNotch.SetActive(true);
             }
 
             if (setup.rightFaction != null)
             {
                 _rightThemeColor = setup.rightFaction.themeColor;
                 if (rightFactionTitle != null) rightFactionTitle.text = setup.rightFaction.factionName;
-                if (rightBaseHpText != null) rightBaseHpText.text = Mathf.RoundToInt(setup.rightFaction.baseMaxHp).ToString();
+                if (rightBaseHpText != null)
+                {
+                    rightBaseHpText.text = Mathf.RoundToInt(setup.rightFaction.baseMaxHp).ToString();
+                    rightBaseHpText.color = HpDefaultTextColor;
+                    rightBaseHpText.transform.localScale = Vector3.one;
+                }
                 if (rightAccentStrip != null) rightAccentStrip.color = _rightThemeColor;
-                ApplyFlagshipSprite(rightFlagshipImage, setup.rightFaction);
+                ApplyFlagshipSprite(rightFlagshipImage, setup.rightFaction, true);
                 if (rightSkillText != null && setup.rightFaction.factionSkill != null)
                 {
                     rightSkillText.text = FormatSkillLabel(setup.rightFaction.factionSkill.skillName, 0, setup.rightFaction.factionSkill.ballsRequired, 0f, false, 0f);
                 }
                 UpdateSegments(rightSkillSegments, 0, 10, false, _rightThemeColor);
                 InitializeSlotLabels(rightSlotChargeTexts, setup.rightFaction);
-                if (rightSupplyText != null && setup.plinkoConfig != null)
+                if (rightSupplyText != null)
                 {
-                    rightSupplyText.text = "SUPPLY " + setup.plinkoConfig.upperInitialSupply + "/" + setup.plinkoConfig.maxTotalBallsPerSide;
+                    _lastRightSupply = 5;
+                    rightSupplyText.text = "FIRE 5s";
                 }
+                SetUiBarRatio(rightBaseHpFill, 1f, true);
+                SetUiBarRatio(rightBaseHpTrail, 1f, true);
+                if (rightPurgeNotch != null) rightPurgeNotch.SetActive(true);
             }
 
-            if (victoryBannerRoot != null) victoryBannerRoot.SetActive(false);
+            if (victoryBannerRoot != null)
+            {
+                victoryBannerRoot.SetActive(false);
+                victoryBannerRoot.transform.localScale = Vector3.one;
+            }
             if (victoryBannerText != null) victoryBannerText.text = string.Empty;
 
             _bus.Subscribe<BaseDamagedEvent>(OnBaseDamaged);
+            _bus.Subscribe<BaseEmergencyPurgeEvent>(OnBaseEmergencyPurge);
             _bus.Subscribe<FactionSkillStateChangedEvent>(OnSkillChanged);
             _bus.Subscribe<UnitChargeChangedEvent>(OnUnitChargeChanged);
             _bus.Subscribe<PlinkoSupplyChangedEvent>(OnSupplyChanged);
@@ -132,6 +219,7 @@ namespace ArknightsPlinko.UI
             if (_bus != null)
             {
                 _bus.Unsubscribe<BaseDamagedEvent>(OnBaseDamaged);
+                _bus.Unsubscribe<BaseEmergencyPurgeEvent>(OnBaseEmergencyPurge);
                 _bus.Unsubscribe<FactionSkillStateChangedEvent>(OnSkillChanged);
                 _bus.Unsubscribe<UnitChargeChangedEvent>(OnUnitChargeChanged);
                 _bus.Unsubscribe<PlinkoSupplyChangedEvent>(OnSupplyChanged);
@@ -144,6 +232,57 @@ namespace ArknightsPlinko.UI
         private void OnDestroy()
         {
             Unbind();
+        }
+
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+
+            // Smooth Base HP trail drain + hit pop animation
+            TickHpAnimation(ref _leftHpPulse, _leftHpRatio, ref _leftHpTrailRatio, leftBaseHpText, leftBaseHpTrail, false, dt);
+            TickHpAnimation(ref _rightHpPulse, _rightHpRatio, ref _rightHpTrailRatio, rightBaseHpText, rightBaseHpTrail, true, dt);
+
+            // Supply pill growth pulse
+            TickSupplyPulse(ref _leftSupplyPulse, leftSupplyText, dt);
+            TickSupplyPulse(ref _rightSupplyPulse, rightSupplyText, dt);
+
+            // Lower slot charge pill pop animation
+            for (int i = 0; i < 4; i++)
+            {
+                TickSlotPulse(ref _leftSlotPulses[i], leftSlotChargeTexts != null && i < leftSlotChargeTexts.Length ? leftSlotChargeTexts[i] : null, dt);
+                TickSlotPulse(ref _rightSlotPulses[i], rightSlotChargeTexts != null && i < rightSlotChargeTexts.Length ? rightSlotChargeTexts[i] : null, dt);
+            }
+
+            // Gentle active-skill shimmer on accent strips
+            float breath = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5.2f);
+            if (leftAccentStrip != null)
+            {
+                leftAccentStrip.color = _leftSkillActive
+                    ? Color.Lerp(_leftThemeColor, Color.white, 0.22f + breath * 0.26f)
+                    : _leftThemeColor;
+            }
+            if (rightAccentStrip != null)
+            {
+                rightAccentStrip.color = _rightSkillActive
+                    ? Color.Lerp(_rightThemeColor, Color.white, 0.22f + breath * 0.26f)
+                    : _rightThemeColor;
+            }
+
+            // Live tactical map green status pulse
+            if (liveMapDot != null)
+            {
+                float dotA = 0.45f + 0.55f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.4f));
+                liveMapDot.color = new Color(0.24f, 0.90f, 0.54f, dotA);
+            }
+
+            // Crisp victory banner entrance
+            if (_victoryPopTimer > 0f && victoryBannerRoot != null)
+            {
+                _victoryPopTimer = Mathf.Max(0f, _victoryPopTimer - dt);
+                float u = 1f - (_victoryPopTimer / 0.28f);
+                float ease = 1f - (1f - u) * (1f - u) * (1f - u);
+                victoryBannerRoot.transform.localScale = new Vector3(1f, Mathf.Lerp(0.15f, 1f, ease), 1f);
+            }
         }
 
         public static string FormatSlotChargeLabel(int currentBalls, int costBalls, bool isLocked, float unlockProgress)
@@ -159,7 +298,70 @@ namespace ArknightsPlinko.UI
             return skillName + "  (" + currentCharge + "/" + requiredCharge + ")\n<size=20><b>+" + Mathf.RoundToInt(stackPercent) + "%</b></size>" + activeTag;
         }
 
-        private static void ApplyFlagshipSprite(Image img, FactionDefinitionSO faction)
+        private static void TickHpAnimation(
+            ref float pulse, float hpRatio, ref float trailRatio,
+            TextMeshProUGUI text, RectTransform trailRt, bool rightAnchored, float dt)
+        {
+            if (trailRatio > hpRatio)
+            {
+                trailRatio = Mathf.MoveTowards(trailRatio, hpRatio, dt * 0.45f);
+                SetUiBarRatio(trailRt, trailRatio, rightAnchored);
+            }
+
+            if (pulse > 0f && text != null)
+            {
+                pulse = Mathf.Max(0f, pulse - dt * 4.5f);
+                float p = Mathf.Sin(pulse * Mathf.PI);
+                text.transform.localScale = Vector3.one * (1f + 0.14f * p);
+                Color baseCol = hpRatio <= 0.22f ? HpLowTextColor : HpDefaultTextColor;
+                text.color = Color.Lerp(baseCol, HpFlashColor, pulse);
+            }
+            else if (text != null)
+            {
+                text.transform.localScale = Vector3.one;
+                text.color = hpRatio <= 0.22f ? HpLowTextColor : HpDefaultTextColor;
+            }
+        }
+
+        private static void TickSupplyPulse(ref float pulse, TextMeshProUGUI label, float dt)
+        {
+            if (pulse <= 0f || label == null) return;
+            pulse = Mathf.Max(0f, pulse - dt * 3.8f);
+            Transform target = label.transform.parent != null ? label.transform.parent : label.transform;
+            float p = Mathf.Sin(pulse * Mathf.PI);
+            target.localScale = Vector3.one * (1f + 0.16f * p);
+            label.color = Color.Lerp(Color.white, new Color(1f, 0.88f, 0.36f, 1f), pulse);
+        }
+
+        private static void TickSlotPulse(ref float pulse, TextMeshProUGUI label, float dt)
+        {
+            if (pulse <= 0f || label == null) return;
+            pulse = Mathf.Max(0f, pulse - dt * 5.0f);
+            Transform target = label.transform.parent != null ? label.transform.parent : label.transform;
+            float p = Mathf.Sin(pulse * Mathf.PI);
+            target.localScale = Vector3.one * (1f + 0.20f * p);
+            label.color = Color.Lerp(Color.white, new Color(1f, 0.90f, 0.44f, 1f), pulse);
+        }
+
+        private static void SetUiBarRatio(RectTransform rt, float ratio, bool rightAnchored)
+        {
+            if (rt == null) return;
+            float r = Mathf.Clamp01(ratio);
+            if (rightAnchored)
+            {
+                rt.anchorMin = new Vector2(1f - r, rt.anchorMin.y);
+                rt.anchorMax = new Vector2(1f, rt.anchorMax.y);
+            }
+            else
+            {
+                rt.anchorMin = new Vector2(0f, rt.anchorMin.y);
+                rt.anchorMax = new Vector2(r, rt.anchorMax.y);
+            }
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private static void ApplyFlagshipSprite(Image img, FactionDefinitionSO faction, bool mirrorHorizontal)
         {
             if (img == null || faction == null) return;
             Sprite chosen = faction.flagshipSprite;
@@ -174,6 +376,9 @@ namespace ArknightsPlinko.UI
                     }
                 }
             }
+
+            // Mirror right faction flagship horizontally so Left and Right portraits face each other symmetrically!
+            img.transform.localScale = new Vector3(mirrorHorizontal ? -1f : 1f, 1f, 1f);
 
             if (chosen != null)
             {
@@ -214,41 +419,100 @@ namespace ArknightsPlinko.UI
             {
                 if (labels[i] == null || faction.roster[i] == null) continue;
                 UnitDefinitionSO unit = faction.roster[i];
-                labels[i].text = FormatSlotChargeLabel(0, unit.plinkoBallCost, unit.unlockAtSeconds > 0f, 0f);
+                // Bottom counters stay clean numeric (0/1, 0/2, 0/6, 0/14); sliding lock wall displays LOCKED XX%
+                labels[i].text = "0/" + unit.plinkoBallCost;
+                bool startsLocked = i > 0;
+                labels[i].color = startsLocked ? new Color(0.55f, 0.62f, 0.70f, 0.85f) : Color.white;
             }
         }
 
         private void OnUnitChargeChanged(UnitChargeChangedEvent evt)
         {
-            TextMeshProUGUI[] arr = evt.Side == FactionSide.Left ? leftSlotChargeTexts : rightSlotChargeTexts;
+            bool isLeft = evt.Side == FactionSide.Left;
+            TextMeshProUGUI[] arr = isLeft ? leftSlotChargeTexts : rightSlotChargeTexts;
             if (arr == null || evt.SlotIndex < 0 || evt.SlotIndex >= arr.Length || arr[evt.SlotIndex] == null) return;
-            arr[evt.SlotIndex].text = FormatSlotChargeLabel(evt.CurrentBalls, evt.CostBalls, evt.IsLocked, evt.UnlockProgress);
+            arr[evt.SlotIndex].text = evt.CurrentBalls + "/" + evt.CostBalls;
+
+            int[] prevArr = isLeft ? _lastLeftSlotBalls : _lastRightSlotBalls;
+            float[] pulseArr = isLeft ? _leftSlotPulses : _rightSlotPulses;
+            if (!evt.IsLocked && evt.CurrentBalls != prevArr[evt.SlotIndex])
+            {
+                pulseArr[evt.SlotIndex] = 1f;
+                prevArr[evt.SlotIndex] = evt.CurrentBalls;
+            }
+            else if (evt.IsLocked)
+            {
+                arr[evt.SlotIndex].color = new Color(0.55f, 0.62f, 0.70f, 0.85f);
+            }
+            else if (pulseArr[evt.SlotIndex] <= 0f)
+            {
+                arr[evt.SlotIndex].color = Color.white;
+            }
         }
 
         private void OnSupplyChanged(PlinkoSupplyChangedEvent evt)
         {
-            TextMeshProUGUI target = evt.Side == FactionSide.Left ? leftSupplyText : rightSupplyText;
+            bool isLeft = evt.Side == FactionSide.Left;
+            TextMeshProUGUI target = isLeft ? leftSupplyText : rightSupplyText;
+            int intervalSec = Mathf.Max(1, Mathf.RoundToInt(evt.UpperFireIntervalSeconds));
             if (target != null)
             {
-                target.text = "SUPPLY " + evt.TotalOwnedBalls + "/" + evt.MaxTotalBalls;
+                target.text = "FIRE " + intervalSec + "s";
+            }
+
+            if (isLeft)
+            {
+                if (intervalSec < _lastLeftSupply) _leftSupplyPulse = 1f;
+                _lastLeftSupply = intervalSec;
+            }
+            else
+            {
+                if (intervalSec < _lastRightSupply) _rightSupplyPulse = 1f;
+                _lastRightSupply = intervalSec;
             }
         }
 
         private void OnBaseDamaged(BaseDamagedEvent evt)
         {
-            TextMeshProUGUI target = evt.Side == FactionSide.Left ? leftBaseHpText : rightBaseHpText;
+            bool isLeft = evt.Side == FactionSide.Left;
+            TextMeshProUGUI target = isLeft ? leftBaseHpText : rightBaseHpText;
             if (target != null)
             {
                 target.text = Mathf.CeilToInt(Mathf.Max(0f, evt.CurrentHp)).ToString();
             }
+
+            float ratio = evt.MaxHp > 0f ? Mathf.Clamp01(evt.CurrentHp / evt.MaxHp) : 0f;
+            if (isLeft)
+            {
+                _leftHpRatio = ratio;
+                _leftHpPulse = 1f;
+                SetUiBarRatio(leftBaseHpFill, ratio, false);
+            }
+            else
+            {
+                _rightHpRatio = ratio;
+                _rightHpPulse = 1f;
+                SetUiBarRatio(rightBaseHpFill, ratio, true);
+            }
+        }
+
+        private void OnBaseEmergencyPurge(BaseEmergencyPurgeEvent evt)
+        {
+            // Strictly no text banner on purge — only extinguish the spent 500-HP threshold notch on the card's HP bar
+            if (evt.DefendingSide == FactionSide.Left && leftPurgeNotch != null) leftPurgeNotch.SetActive(false);
+            if (evt.DefendingSide == FactionSide.Right && rightPurgeNotch != null) rightPurgeNotch.SetActive(false);
         }
 
         private void OnSkillChanged(FactionSkillStateChangedEvent evt)
         {
-            TextMeshProUGUI target = evt.Side == FactionSide.Left ? leftSkillText : rightSkillText;
+            bool isLeft = evt.Side == FactionSide.Left;
+            if (isLeft) _leftSkillActive = evt.IsActive;
+            else _rightSkillActive = evt.IsActive;
+
+            TextMeshProUGUI target = isLeft ? leftSkillText : rightSkillText;
             if (_setup == null) return;
 
-            FactionDefinitionSO faction = evt.Side == FactionSide.Left ? _setup.leftFaction : _setup.rightFaction;
+            FactionDefinitionSO faction = isLeft ? _setup.leftFaction : _setup.rightFaction;
             if (faction == null || faction.factionSkill == null) return;
 
             if (target != null)
@@ -262,19 +526,24 @@ namespace ArknightsPlinko.UI
                     evt.RemainingSeconds);
             }
 
-            Image[] segments = evt.Side == FactionSide.Left ? leftSkillSegments : rightSkillSegments;
-            Color theme = evt.Side == FactionSide.Left ? _leftThemeColor : _rightThemeColor;
+            Image[] segments = isLeft ? leftSkillSegments : rightSkillSegments;
+            Color theme = isLeft ? _leftThemeColor : _rightThemeColor;
             UpdateSegments(segments, evt.CurrentCharge, evt.RequiredCharge, evt.IsActive, theme);
         }
 
         private void OnMatchEnded(MatchEndedEvent evt)
         {
-            if (victoryBannerRoot != null) victoryBannerRoot.SetActive(true);
+            if (victoryBannerRoot != null)
+            {
+                victoryBannerRoot.SetActive(true);
+                victoryBannerRoot.transform.localScale = new Vector3(1f, 0.15f, 1f);
+                _victoryPopTimer = 0.28f;
+            }
             if (victoryBannerText != null && _setup != null)
             {
                 FactionDefinitionSO winnerFaction = evt.Winner == FactionSide.Left ? _setup.leftFaction : _setup.rightFaction;
                 string winnerName = winnerFaction != null ? winnerFaction.factionName : evt.Winner.ToString();
-                victoryBannerText.text = winnerName + " 获胜！";
+                victoryBannerText.text = winnerName + "  //  VICTORY";
             }
         }
     }

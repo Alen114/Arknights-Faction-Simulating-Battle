@@ -18,6 +18,9 @@ namespace ArknightsPlinko.Plinko
         private float _aliveTimer;
         private float _stuckTimer;
         private float _triggerIgnoreTimer;
+        private float _bouncePopTimer;
+        private Vector3 _baseLocalScale = Vector3.one;
+        private bool _hasCachedScale;
         private Vector3 _originPosition;
         private bool _active;
 
@@ -79,6 +82,13 @@ namespace ArknightsPlinko.Plinko
 
         public void Launch(Vector2 worldPos, Vector2 velocity)
         {
+            if (!_hasCachedScale)
+            {
+                _baseLocalScale = transform.localScale;
+                _hasCachedScale = true;
+            }
+            _bouncePopTimer = 0.08f;
+            transform.localScale = _baseLocalScale * 1.15f;
             transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
             if (_trail != null) _trail.Clear();
             _rb.velocity = velocity;
@@ -91,6 +101,8 @@ namespace ArknightsPlinko.Plinko
             IsSplitClone = false;
             IsTemporaryBonus = false;
             _triggerIgnoreTimer = 0f;
+            _bouncePopTimer = 0f;
+            if (_hasCachedScale) transform.localScale = _baseLocalScale;
             if (_rb != null)
             {
                 _rb.velocity = Vector2.zero;
@@ -98,6 +110,21 @@ namespace ArknightsPlinko.Plinko
             }
             if (_trail != null) _trail.Clear();
             gameObject.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (!_active || !_hasCachedScale || _bouncePopTimer <= 0f) return;
+            _bouncePopTimer = Mathf.Max(0f, _bouncePopTimer - Time.deltaTime);
+            float p = Mathf.Sin((_bouncePopTimer / 0.09f) * Mathf.PI);
+            transform.localScale = _baseLocalScale * (1f + 0.16f * p);
+            if (_bouncePopTimer <= 0f) transform.localScale = _baseLocalScale;
+        }
+
+        private void OnCollisionEnter2D(Collision2D collision)
+        {
+            if (!_active || !_hasCachedScale) return;
+            _bouncePopTimer = 0.09f;
         }
 
         private void FixedUpdate()

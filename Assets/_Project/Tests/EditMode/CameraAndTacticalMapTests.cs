@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UI;
 using ArknightsPlinko.Battle;
 using ArknightsPlinko.Core;
 using ArknightsPlinko.Data;
@@ -191,6 +192,33 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(MatchPhase.Setup, controller.Phase);
             Assert.IsTrue(secondClone == null, "Owned runtime MatchSetupSO must be destroyed on MatchController cleanup.");
             Assert.IsTrue(assetSetup != null, "Original asset MatchSetupSO must never be destroyed.");
+        }
+
+        [Test]
+        public void MatchHudController_BindMirrorsRightFlagshipAvatarAndShowsNoTextOnEmergencyPurge()
+        {
+            GameObject hudGo = Track(new GameObject("HudMirrorTest"));
+            MatchHudController hud = hudGo.AddComponent<MatchHudController>();
+
+            GameObject leftAvatarGo = Track(new GameObject("LeftAvatar"));
+            Image leftAvatar = leftAvatarGo.AddComponent<Image>();
+            GameObject rightAvatarGo = Track(new GameObject("RightAvatar"));
+            Image rightAvatar = rightAvatarGo.AddComponent<Image>();
+            GameObject victoryRoot = Track(new GameObject("VictoryBanner"));
+
+            hud.ConfigureReferences(null, null, null, null, null, null, null, null, victoryRoot, null);
+            hud.ConfigureEnhancedReferences(null, null, null, null, leftAvatar, rightAvatar, null, null);
+
+            MatchSetupSO setup = CreateValidSetup("left_sym", "right_sym");
+            MatchEventBus bus = new MatchEventBus();
+            hud.Bind(setup, bus);
+
+            Assert.AreEqual(1f, leftAvatar.transform.localScale.x, 0.001f, "Left flagship avatar must remain unmirrored.");
+            Assert.AreEqual(-1f, rightAvatar.transform.localScale.x, 0.001f, "Right flagship avatar must be horizontally mirrored for symmetry.");
+
+            bus.Publish(new BaseEmergencyPurgeEvent(FactionSide.Right, 500f, 40f, 26f, 46f));
+            Assert.IsFalse(victoryRoot.activeSelf, "500 HP emergency purge must NEVER show any text banner on screen.");
+            hud.Unbind();
         }
 
         private MatchSetupSO CreateValidSetup(string leftId, string rightId)

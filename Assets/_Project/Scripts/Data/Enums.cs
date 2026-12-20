@@ -27,4 +27,23 @@ namespace ArknightsPlinko.Data
         Split = 1,
         Unit = 2
     }
+
+    public enum ProjectileVisualKind
+    {
+        Auto = 0,
+        CrossbowBolt = 1,
+        Arrow = 2,
+        ArtilleryShell = 3,
+        ArtsOrb = 4
+    }
+
+    public enum HitEffectKind
+    {
+        MeleeSlash = 0,
+        HeavySlam = 1,
+        ArrowPierce = 2,
+        ArtilleryBlast = 3,
+        ArtsBurst = 4,
+        TowerArts = 5
+    }
 }

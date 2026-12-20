@@ -29,6 +29,9 @@ MonoBehaviour:
   knockbackForce: 0.2
   knockbackResist: 0.1
   projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
   visualScale: 1
   placeholderColor: {r: 0.56, g: 0.72, b: 0.3, a: 1}
   iconSprite: {fileID: 0}

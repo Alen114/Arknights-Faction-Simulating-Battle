@@ -35,29 +35,37 @@ namespace ArknightsPlinko.Tests.PlayMode
             FactionPlinkoRig rig = CreateTestRig(bus, out PlinkoBoardConfigSO cfg, out FactionDefinitionSO _);
             rig.SetRunning(true);
 
-            // BoardWidth = 7.6, UpperSlot centers at -2.533 (SKILL), 0.0 (SPLIT), +2.533 (UNIT); slot top ~0.65
-            int initialUpperQueue = rig.UpperQueuedCount;
-            rig.ForceSpawnUpperBall(new Vector2(-2.53f, 0.95f), Vector2.down * 4.5f);
-            rig.ForceSpawnUpperBall(new Vector2(0.00f, 0.95f), Vector2.down * 4.5f);
-            rig.ForceSpawnUpperBall(new Vector2(2.53f, 0.95f), Vector2.down * 4.5f);
+            // BoardWidth = 7.6, UpperSlot centers at -2.533 (SKILL 5/15), -0.507 (SPLIT 3/15), +2.027 (UNIT 7/15)
+            rig.ForceSpawnUpperBall(new Vector2(-2.53f, 0.85f), Vector2.down * 4.5f);
+            rig.ForceSpawnUpperBall(new Vector2(-0.51f, 0.85f), Vector2.down * 4.5f);
+            rig.ForceSpawnUpperBall(new Vector2(2.03f, 0.85f), Vector2.down * 4.5f);
 
-            // Wait for SKILL, SPLIT, and UNIT hits to trigger (SPLIT visibly erupts 2 active balls upward immediately!)
+            // Wait for SKILL, SPLIT, and UNIT hits to trigger (SPLIT sends 2 balls visibly along bottom rail back into upper cannon!)
             float waited = 0f;
-            while (waited < 0.25f && (skillScored == 0 || rig.LowerQueuedCount == 0))
+            while (waited < 0.25f && (skillScored == 0 || rig.LowerQueuedCount == 0 || rig.ActiveSplitReturnCount < 2))
             {
                 waited += Time.fixedDeltaTime;
                 yield return new WaitForFixedUpdate();
             }
 
             Assert.GreaterOrEqual(skillScored, 1, "Ball dropped into SKILL slot must emit SkillBallScoredEvent.");
-            Assert.GreaterOrEqual(rig.UpperQueuedCount, initialUpperQueue + 1, "SKILL hit must recycle ball back into UpperQueuedCount.");
             Assert.GreaterOrEqual(rig.LowerQueuedCount, 1, "UNIT slot must transfer ball to lower CargoUnits queue.");
-            Assert.GreaterOrEqual(rig.ActiveBallCount, 2, "SPLIT hit must immediately erupt 2 visible twin balls upward out of SPLIT.");
-            Assert.GreaterOrEqual(rig.TotalOwnedBalls, 4, "First SPLIT hit must immediately grow permanent TotalOwnedBalls (+1 permanent split twin).");
+            Assert.GreaterOrEqual(rig.ActiveSplitReturnCount, 2, "SPLIT hit must send 2 return orbs gliding along the bottom rail back to the upper cannon.");
+
+            // Wait for both slower return orbs (~0.88s + 0.14s stagger) to reach upper cannon and immediately burst-fire 2 balls
+            float transitWait = 0f;
+            while (transitWait < 1.35f && (rig.ActiveSplitReturnCount > 0 || rig.PendingSplitBurstCount > 0))
+            {
+                transitWait += Time.fixedDeltaTime;
+                yield return new WaitForFixedUpdate();
+            }
+            Assert.AreEqual(0, rig.ActiveSplitReturnCount, "Both split return orbs must finish arriving at the upper cannon.");
+            Assert.AreEqual(0, rig.PendingSplitBurstCount, "Upper cannon must immediately burst-fire both returned split balls.");
+            Assert.GreaterOrEqual(rig.ActiveBallCount, 2, "Burst-fired split twin balls must be actively flying in the board.");
         }
 
         [UnityTest]
-        public IEnumerator LowerUnitSlot_LockedGateBlocksUntilUnlockThenSpawnsAndRecyclesUp()
+        public IEnumerator LowerUnitSlot_LockedGateBlocksUntilUnlockThenSpawnsUnit()
         {
             MatchEventBus bus = new MatchEventBus();
             List<UnitSpawnRequestedEvent> spawns = new List<UnitSpawnRequestedEvent>();
@@ -78,8 +86,8 @@ namespace ArknightsPlinko.Tests.PlayMode
 
             Assert.IsTrue(rig.GetUnitGate(3).IsLocked, "Tier 4 gate must start locked.");
 
-            // Tier 4 center is -2.85; lock ramp top is at -2.05
-            rig.ForceSpawnLowerBall(new Vector2(-2.85f, -1.75f), Vector2.down * 4f);
+            // Tier 4 center is -2.85 (behind sliding lock wall while t < 0.4s)
+            rig.ForceSpawnLowerBall(new Vector2(-2.85f, -1.65f), Vector2.down * 4f);
 
             float t = 0f;
             while (t < 0.28f)
@@ -100,9 +108,8 @@ namespace ArknightsPlinko.Tests.PlayMode
 
             Assert.IsFalse(rig.GetUnitGate(3).IsLocked, "Tier 4 gate must unlock after unlockAtSeconds.");
 
-            int upperBefore = rig.UpperQueuedCount;
-            rig.ForceSpawnLowerBall(new Vector2(-3.05f, -2.05f), Vector2.down * 5f);
-            rig.ForceSpawnLowerBall(new Vector2(-2.65f, -2.05f), Vector2.down * 5f);
+            rig.ForceSpawnLowerBall(new Vector2(-3.05f, -1.65f), Vector2.down * 5f);
+            rig.ForceSpawnLowerBall(new Vector2(-2.65f, -1.65f), Vector2.down * 5f);
 
             float spawnWait = 0f;
             while (spawnWait < 1.0f && spawns.Count == 0)
@@ -113,7 +120,6 @@ namespace ArknightsPlinko.Tests.PlayMode
 
             Assert.GreaterOrEqual(spawns.Count, 1, "Unlocked Tier 4 slot reaching cost=2 must emit UnitSpawnRequestedEvent.");
             Assert.AreEqual(faction.roster[3], spawns[0].Definition);
-            Assert.Greater(rig.UpperQueuedCount, upperBefore, "Lower slot hit must recycle balls back to upper queue.");
         }
 
         [UnityTest]
@@ -129,14 +135,14 @@ namespace ArknightsPlinko.Tests.PlayMode
 
             int createdBefore = rig.TotalPooledBalls;
 
-            // Place unobstructed shelf in upper open flight corridor (y = 2.25, well above wave pegs at ~1.48)
+            // Place unobstructed shelf in top-cropped upper open flight corridor (y = 2.02, between pegs at 1.76 and ceiling at 2.49)
             GameObject shelf = Track(new GameObject("TempShelf"));
             shelf.layer = 8;
-            shelf.transform.position = rig.transform.position + new Vector3(0f, 2.25f, 0f);
+            shelf.transform.position = rig.transform.position + new Vector3(0f, 2.02f, 0f);
             BoxCollider2D col = shelf.AddComponent<BoxCollider2D>();
             col.size = new Vector2(0.45f, 0.06f);
 
-            Vector2 startLocalPos = new Vector2(0f, 2.43f);
+            Vector2 startLocalPos = new Vector2(0f, 2.20f);
             Vector3 startWorldPos = rig.transform.TransformPoint(startLocalPos);
             rig.ForceSpawnUpperBall(startLocalPos, Vector2.zero);
 
@@ -167,11 +173,11 @@ namespace ArknightsPlinko.Tests.PlayMode
             // Recycle 50 balls in batches of 5 (exceeding prewarm count) with zero extra pool allocations
             for (int batch = 0; batch < 10; batch++)
             {
-                rig.ForceSpawnUpperBall(new Vector2(-2.90f, 0.95f), Vector2.down * 5.5f);
-                rig.ForceSpawnUpperBall(new Vector2(-2.15f, 0.95f), Vector2.down * 5.5f);
-                rig.ForceSpawnUpperBall(new Vector2(2.15f, 0.95f), Vector2.down * 5.5f);
-                rig.ForceSpawnUpperBall(new Vector2(2.55f, 0.95f), Vector2.down * 5.5f);
-                rig.ForceSpawnUpperBall(new Vector2(2.95f, 0.95f), Vector2.down * 5.5f);
+                rig.ForceSpawnUpperBall(new Vector2(-2.90f, 0.85f), Vector2.down * 5.5f);
+                rig.ForceSpawnUpperBall(new Vector2(-2.15f, 0.85f), Vector2.down * 5.5f);
+                rig.ForceSpawnUpperBall(new Vector2(2.15f, 0.85f), Vector2.down * 5.5f);
+                rig.ForceSpawnUpperBall(new Vector2(2.55f, 0.85f), Vector2.down * 5.5f);
+                rig.ForceSpawnUpperBall(new Vector2(2.95f, 0.85f), Vector2.down * 5.5f);
 
                 float wait = 0f;
                 while (wait < 0.30f && rig.ActiveBallCount > 0)

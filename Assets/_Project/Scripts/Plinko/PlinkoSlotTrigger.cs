@@ -47,9 +47,14 @@ namespace ArknightsPlinko.Plinko
 
         public void TriggerFlash()
         {
-            _flashTimer = 0.28f;
+            _flashTimer = 0.34f;
             if (_washRenderer != null) _washRenderer.color = _flashWashColor;
-            if (_glowBarRenderer != null) _glowBarRenderer.color = _flashGlowColor;
+            if (_glowBarRenderer != null)
+            {
+                _glowBarRenderer.color = _flashGlowColor;
+                Vector3 s = _glowBarRenderer.transform.localScale;
+                _glowBarRenderer.transform.localScale = new Vector3(s.x, 0.095f, 1f);
+            }
         }
 
         private void CacheFlashVisual(SpriteRenderer glowBar, Color accent)
@@ -58,14 +63,14 @@ namespace ArknightsPlinko.Plinko
             if (_washRenderer != null)
             {
                 _baseWashColor = _washRenderer.color;
-                _flashWashColor = new Color(accent.r, accent.g, accent.b, Mathf.Clamp01(_baseWashColor.a + 0.30f));
+                _flashWashColor = new Color(accent.r, accent.g, accent.b, Mathf.Clamp01(_baseWashColor.a + 0.36f));
             }
 
             _glowBarRenderer = glowBar;
             if (_glowBarRenderer != null)
             {
                 _baseGlowColor = _glowBarRenderer.color;
-                _flashGlowColor = Color.Lerp(accent, Color.white, 0.35f);
+                _flashGlowColor = Color.Lerp(accent, Color.white, 0.48f);
                 _flashGlowColor.a = 1f;
             }
         }
@@ -73,15 +78,18 @@ namespace ArknightsPlinko.Plinko
         private void Update()
         {
             if (_flashTimer <= 0f) return;
-            _flashTimer -= Time.unscaledDeltaTime;
-            float t = Mathf.Clamp01(_flashTimer / 0.28f);
+            _flashTimer = Mathf.Max(0f, _flashTimer - Time.unscaledDeltaTime);
+            float t = Mathf.Clamp01(_flashTimer / 0.34f);
+            float ease = t * t;
             if (_washRenderer != null)
             {
-                _washRenderer.color = Color.Lerp(_baseWashColor, _flashWashColor, t);
+                _washRenderer.color = Color.Lerp(_baseWashColor, _flashWashColor, ease);
             }
             if (_glowBarRenderer != null)
             {
-                _glowBarRenderer.color = Color.Lerp(_baseGlowColor, _flashGlowColor, t);
+                _glowBarRenderer.color = Color.Lerp(_baseGlowColor, _flashGlowColor, ease);
+                Vector3 s = _glowBarRenderer.transform.localScale;
+                _glowBarRenderer.transform.localScale = new Vector3(s.x, Mathf.Lerp(0.052f, 0.095f, ease), 1f);
             }
         }
 

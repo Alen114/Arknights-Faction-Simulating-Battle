@@ -18,6 +18,20 @@ namespace ArknightsPlinko.Plinko
             public Color BaseColor;
         }
 
+        private struct SplitReturnOrb
+        {
+            public GameObject Obj;
+            public SpriteRenderer Renderer;
+            public Vector2 StartLocal;
+            public Vector2 CornerLocal;
+            public Vector2 CannonLocal;
+            public float Delay;
+            public float Elapsed;
+            public float Duration;
+            public bool IsPermanent;
+            public bool GoldenHighlight;
+        }
+
         [Header("高清棋盘精灵贴图（可选，留空自动回退）")]
         [SerializeField] private Sprite upperBoardPanelSprite;
         [SerializeField] private Sprite lowerBoardPanelSprite;
@@ -28,6 +42,7 @@ namespace ArknightsPlinko.Plinko
         [SerializeField] private Sprite orbGlowSprite;
 
         private static Sprite _sharedBurstRingSprite;
+        private static Sprite _sharedReturnOrbSprite;
 
         private FactionSide _side;
         private FactionDefinitionSO _faction;
@@ -40,16 +55,26 @@ namespace ArknightsPlinko.Plinko
         private PhysicsMaterial2D _bounceMaterial;
         private int _ballLayer;
 
+        private const float SplitReturnDurationSeconds = 0.88f;
+        private const float SplitReturnStaggerSeconds = 0.14f;
+        private const float SplitBurstFireSpacingSeconds = 0.14f;
+        private const int MaxConcurrentSplitTransit = 12;
+
         private readonly int[] _unitSlotCharges = new int[4];
         private readonly Stack<GameObject> _burstPool = new Stack<GameObject>();
         private readonly List<SplitBurstRing> _activeBursts = new List<SplitBurstRing>();
+        private readonly Stack<GameObject> _returnOrbPool = new Stack<GameObject>();
+        private readonly List<SplitReturnOrb> _activeReturnOrbs = new List<SplitReturnOrb>();
+        private readonly Queue<bool> _splitImmediateBurstQueue = new Queue<bool>();
         private bool _isRunning;
         private float _elapsedSeconds;
-        private float _supplyTimer;
         private float _upperLaunchTimer;
         private float _lowerLaunchTimer;
-        private float _splitGrowthCooldown;
-        private float _splitBurstCooldown;
+        private float _splitBurstFireCooldown;
+        private float _lastPublishedFireInterval = 5f;
+        private float _pegSparkCooldown;
+        private float _upperRecoil;
+        private float _lowerRecoil;
         private int _lowerBonusQueuedCount;
         private int _lowerShotCounter;
         private float _mirrorX;
@@ -58,8 +83,24 @@ namespace ArknightsPlinko.Plinko
         public int LowerQueuedCount { get; private set; }
         public int ActiveBallCount => _pool != null ? _pool.ActiveCount : 0;
         public int ActivePermanentBallCount => _pool != null ? _pool.ActivePermanentCount : 0;
-        public int TotalOwnedBalls => ActivePermanentBallCount + UpperQueuedCount + LowerQueuedCount;
+        public int ActiveSplitReturnCount => _activeReturnOrbs.Count;
+        public int PendingSplitBurstCount => _splitImmediateBurstQueue.Count;
+        public float CurrentUpperFireInterval => GetUpperFireIntervalSeconds(_elapsedSeconds);
+        public int TotalOwnedBalls => ActivePermanentBallCount + UpperQueuedCount + LowerQueuedCount + _activeReturnOrbs.Count + _splitImmediateBurstQueue.Count;
         public int TotalPooledBalls => _pool != null ? _pool.TotalCreatedCount : 0;
+
+        /// <summary>
+        /// 上层大炮纯时间分段发射间隔（不受 SUPPLY 限制）：
+        /// 0-60s: 5s | 60-120s: 4s | 120-180s: 3s | 180-240s: 2s | 240s+: 1s
+        /// </summary>
+        public static float GetUpperFireIntervalSeconds(float elapsedSeconds)
+        {
+            if (elapsedSeconds < 60f) return 5.0f;
+            if (elapsedSeconds < 120f) return 4.0f;
+            if (elapsedSeconds < 180f) return 3.0f;
+            if (elapsedSeconds < 240f) return 2.0f;
+            return 1.0f;
+        }
 
         public void ConfigureVisualSprites(
             Sprite upperPanel, Sprite lowerPanel, Sprite pegMetal,
@@ -80,8 +121,8 @@ namespace ArknightsPlinko.Plinko
             {
                 return transform.TransformPoint(_board.UpperSlotLabelLocalPositions[index]);
             }
-            float slotW = PlinkoBoardGenerator.BoardWidth / 3f;
-            float localX = (-slotW + Mathf.Clamp(index, 0, 2) * slotW) * (_mirrorX == 0f ? 1f : _mirrorX);
+            float m = _mirrorX == 0f ? 1f : _mirrorX;
+            float localX = PlinkoBoardGenerator.GetUpperSlotCenterLocalX(Mathf.Clamp(index, 0, 2)) * m;
             return transform.TransformPoint(new Vector3(localX, PlinkoBoardGenerator.UpperCenterY - PlinkoBoardGenerator.UpperHeight * 0.5f + 0.26f, 0f));
         }
 
@@ -116,6 +157,7 @@ namespace ArknightsPlinko.Plinko
             _mirrorX = side == FactionSide.Left ? 1f : -1f;
 
             ClearBursts();
+            ClearReturnOrbs(true);
             if (_geometryRoot != null)
             {
                 _pool?.ReturnAll();
@@ -151,7 +193,7 @@ namespace ArknightsPlinko.Plinko
                 OrbSoftGlow = orbGlowSprite
             };
 
-            _board = PlinkoBoardGenerator.Build(_geometryRoot, _mirrorX, boardLayer, config, faction, _bounceMaterial, HandleSlotHit, theme);
+            _board = PlinkoBoardGenerator.Build(_geometryRoot, _mirrorX, boardLayer, config, faction, _bounceMaterial, HandleSlotHit, theme, HandlePegHit);
             _pool = new PlinkoBallPool();
             int prewarm = Mathf.Min(Mathf.Max(20, config.maxTotalBallsPerSide + 8), config.maxActiveBallsPerSide);
             _pool.Initialize(_geometryRoot, _ballLayer, faction.themeColor, _bounceMaterial, prewarm, config.ballGravityScale, orbGlowSprite);
@@ -162,6 +204,7 @@ namespace ArknightsPlinko.Plinko
         private void OnDestroy()
         {
             ClearBursts();
+            ClearReturnOrbs(true);
             _pool?.ReturnAll();
             if (_bounceMaterial != null)
             {
@@ -173,30 +216,57 @@ namespace ArknightsPlinko.Plinko
         public void SetRunning(bool running)
         {
             _isRunning = running;
+            if (_board != null)
+            {
+                if (_board.UpperPegTrack != null) _board.UpperPegTrack.SetRunning(running);
+                if (_board.LowerPegTrack != null) _board.LowerPegTrack.SetRunning(running);
+            }
         }
 
         public void ResetBoard()
         {
             _pool?.ReturnAll();
             ClearBursts();
+            ClearReturnOrbs();
             _elapsedSeconds = 0f;
-            _supplyTimer = 0f;
-            _upperLaunchTimer = 0f;
+            // Fire the first opening ball promptly (~0.8s after match start), then strictly every 5s -> 4s -> 3s -> 2s -> 1s
+            _upperLaunchTimer = 4.2f;
             _lowerLaunchTimer = 0f;
-            _splitGrowthCooldown = 0f;
-            _splitBurstCooldown = 0f;
+            _splitBurstFireCooldown = 0f;
+            _lastPublishedFireInterval = GetUpperFireIntervalSeconds(0f);
+            _pegSparkCooldown = 0f;
+            _upperRecoil = 0f;
+            _lowerRecoil = 0f;
             _lowerBonusQueuedCount = 0;
             _lowerShotCounter = 0;
-            UpperQueuedCount = _config != null ? _config.upperInitialSupply : 0;
+            UpperQueuedCount = 0;
             LowerQueuedCount = 0;
+
+            if (_board != null)
+            {
+                if (_board.UpperPegTrack != null) _board.UpperPegTrack.ResetTrack();
+                if (_board.LowerPegTrack != null) _board.LowerPegTrack.ResetTrack();
+                if (_board.LowerLockWall != null)
+                {
+                    _board.LowerLockWall.ResetWall(PlinkoBoardGenerator.ResolveFullUnlockDuration(_faction));
+                }
+            }
 
             for (int i = 0; i < 4; i++)
             {
                 _unitSlotCharges[i] = 0;
                 if (_board != null && _board.UnitGates[i] != null)
                 {
-                    float unlock = _faction.roster[i].unlockAtSeconds;
-                    _board.UnitGates[i].ResetUnlock(unlock);
+                    if (_board.LowerLockWall != null)
+                    {
+                        _board.UnitGates[i].SyncExternalLockState(
+                            _board.LowerLockWall.IsSlotLocked(i),
+                            _board.LowerLockWall.GetSlotUnlockProgress(i));
+                    }
+                    else
+                    {
+                        _board.UnitGates[i].ResetUnlock(_faction.roster[i].unlockAtSeconds);
+                    }
                     PublishSlotCharge(i);
                 }
             }
@@ -208,6 +278,23 @@ namespace ArknightsPlinko.Plinko
         public PlinkoSlotGate GetUnitGate(int slotIndex)
         {
             return _board != null && slotIndex >= 0 && slotIndex < 4 ? _board.UnitGates[slotIndex] : null;
+        }
+
+        public PlinkoSlidingLockWall GetLowerLockWall()
+        {
+            return _board != null ? _board.LowerLockWall : null;
+        }
+
+        public bool TryGetLockWallOverlayState(out Vector3 curtainCenterWorld, out float lockedWidthFraction, out float unlockProgress)
+        {
+            if (_board != null && _board.LowerLockWall != null)
+            {
+                return _board.LowerLockWall.TryGetOverlayState(out curtainCenterWorld, out lockedWidthFraction, out unlockProgress);
+            }
+            curtainCenterWorld = Vector3.zero;
+            lockedWidthFraction = 0f;
+            unlockProgress = 1f;
+            return false;
         }
 
         public void ForceSpawnUpperBall(Vector2 localPos, Vector2 velocity)
@@ -224,8 +311,28 @@ namespace ArknightsPlinko.Plinko
 
         private void Update()
         {
-            if (_activeBursts.Count == 0) return;
             float dt = Time.deltaTime;
+            if (_pegSparkCooldown > 0f) _pegSparkCooldown = Mathf.Max(0f, _pegSparkCooldown - dt);
+
+            // Smooth cannon barrel recoil springback
+            if (_upperRecoil > 0f)
+            {
+                _upperRecoil = Mathf.Max(0f, _upperRecoil - dt * 7.5f);
+                if (_board != null && _board.UpperCannonBarrel != null)
+                {
+                    _board.UpperCannonBarrel.localPosition = new Vector3(0.28f - _upperRecoil * 0.13f, 0f, 0f);
+                }
+            }
+            if (_lowerRecoil > 0f)
+            {
+                _lowerRecoil = Mathf.Max(0f, _lowerRecoil - dt * 7.5f);
+                if (_board != null && _board.LowerCannonBarrel != null)
+                {
+                    _board.LowerCannonBarrel.localPosition = new Vector3(0.28f - _lowerRecoil * 0.13f, 0f, 0f);
+                }
+            }
+
+            if (_activeBursts.Count == 0) return;
             for (int i = _activeBursts.Count - 1; i >= 0; i--)
             {
                 SplitBurstRing r = _activeBursts[i];
@@ -256,43 +363,56 @@ namespace ArknightsPlinko.Plinko
 
             float dt = Time.fixedDeltaTime;
             _elapsedSeconds += dt;
-            if (_splitGrowthCooldown > 0f) _splitGrowthCooldown = Mathf.Max(0f, _splitGrowthCooldown - dt);
-            if (_splitBurstCooldown > 0f) _splitBurstCooldown = Mathf.Max(0f, _splitBurstCooldown - dt);
+            if (_splitBurstFireCooldown > 0f) _splitBurstFireCooldown = Mathf.Max(0f, _splitBurstFireCooldown - dt);
             UpdateCannonVisualAngles();
+            UpdateReturnOrbs(dt);
+
+            if (_board.LowerLockWall != null)
+            {
+                _board.LowerLockWall.UpdateWall(_elapsedSeconds);
+            }
 
             for (int i = 0; i < 4; i++)
             {
                 bool wasLocked = _board.UnitGates[i].IsLocked;
-                _board.UnitGates[i].UpdateUnlock(_elapsedSeconds);
-                if (wasLocked) PublishSlotCharge(i);
-            }
-
-            // Gentle periodic ramp-up drip guarantees steady progression even on unlucky RNG
-            _supplyTimer += dt;
-            if (_supplyTimer >= _config.upperSupplyInterval)
-            {
-                _supplyTimer -= _config.upperSupplyInterval;
-                if (TotalOwnedBalls < _config.maxTotalBallsPerSide && UpperQueuedCount < _config.maxQueuedBallsPerSide)
+                if (_board.LowerLockWall != null)
                 {
-                    UpperQueuedCount++;
-                    PublishSupplyState();
+                    _board.UnitGates[i].SyncExternalLockState(
+                        _board.LowerLockWall.IsSlotLocked(i),
+                        _board.LowerLockWall.GetSlotUnlockProgress(i));
                 }
+                else
+                {
+                    _board.UnitGates[i].UpdateUnlock(_elapsedSeconds);
+                }
+                if (wasLocked || _board.UnitGates[i].IsLocked) PublishSlotCharge(i);
             }
 
-            // Calm opening (~2.95s/shot => ~1 unit every 6-8s) smoothly accelerating to brisk late-game cap (0.60s/shot)
-            float rampFrac = Mathf.Clamp01((TotalOwnedBalls - 1f) / Mathf.Max(1f, _config.maxTotalBallsPerSide - 1f));
-            float upperInterval = Mathf.Lerp(2.95f, 0.60f, Mathf.Pow(rampFrac, 0.90f));
-            int maxConcurrentUpper = Mathf.Clamp(2 + TotalOwnedBalls / 4, 2, 4);
+            // 1. Pure time-based upper cannon cadence (5s -> 4s -> 3s -> 2s -> 1s), completely independent of SUPPLY!
+            float upperInterval = GetUpperFireIntervalSeconds(_elapsedSeconds);
+            if (!Mathf.Approximately(upperInterval, _lastPublishedFireInterval))
+            {
+                _lastPublishedFireInterval = upperInterval;
+                PublishSupplyState();
+            }
 
             _upperLaunchTimer += dt;
-            if (UpperQueuedCount > 0
-                && _upperLaunchTimer >= upperInterval
-                && _pool.ActiveUpperCount < maxConcurrentUpper
+            if (_upperLaunchTimer >= upperInterval && ActiveBallCount < _config.maxActiveBallsPerSide)
+            {
+                _upperLaunchTimer -= upperInterval;
+                if (_upperLaunchTimer > upperInterval) _upperLaunchTimer = 0f;
+                LaunchFromCannon(true, false);
+                PublishSupplyState();
+            }
+
+            // 2. Split-returned balls immediately burst-fire back-to-back as soon as they reach the upper cannon!
+            if (_splitImmediateBurstQueue.Count > 0
+                && _splitBurstFireCooldown <= 0f
                 && ActiveBallCount < _config.maxActiveBallsPerSide)
             {
-                _upperLaunchTimer = 0f;
-                UpperQueuedCount--;
-                LaunchFromCannon(true, false);
+                bool isGoldenSplitTwin = _splitImmediateBurstQueue.Dequeue();
+                _splitBurstFireCooldown = SplitBurstFireSpacingSeconds;
+                LaunchFromCannon(true, isGoldenSplitTwin);
                 PublishSupplyState();
             }
 
@@ -315,14 +435,6 @@ namespace ArknightsPlinko.Plinko
                 LaunchFromCannon(false, isBonusShot);
                 PublishSupplyState();
             }
-        }
-
-        private static float GetNextSplitGrowthCooldown(int newOwnedCount)
-        {
-            if (newOwnedCount < 5) return 14.0f;
-            if (newOwnedCount < 8) return 20.0f;
-            if (newOwnedCount < 10) return 26.0f;
-            return 32.0f;
         }
 
         private float GetCurrentLaunchAngleDeg(bool isUpper)
@@ -365,7 +477,7 @@ namespace ArknightsPlinko.Plinko
             float variance = isUpper ? _config.upperLaunchSpeedVariance : _config.lowerLaunchSpeedVariance;
             float speed = Mathf.Max(2.5f, baseSpeed + _rng.NextFloat(-variance, variance));
 
-            // Once T3/T4 unlock on the lower board, weave long-arc high-speed shots so outer T3 & T4 Boss slots get steady ball flow
+            // Once T3/T4 unlock on the lower board, weave lower-ceiling long-arc shots so outer T3 & T4 Boss slots get balanced flow
             if (!isUpper && _board != null)
             {
                 _lowerShotCounter++;
@@ -373,20 +485,35 @@ namespace ArknightsPlinko.Plinko
                 bool t3Unlocked = _board.UnitGates[2] != null && !_board.UnitGates[2].IsLocked;
                 if (t4Unlocked && (_lowerShotCounter % 3 == 0))
                 {
-                    float highRad = Mathf.Clamp(41f + _rng.NextFloat(-4f, 5f), 32f, 52f) * Mathf.Deg2Rad;
+                    float highRad = Mathf.Clamp(33f + _rng.NextFloat(-4f, 4f), 25f, 42f) * Mathf.Deg2Rad;
                     dir = new Vector2(baseDirX * Mathf.Cos(highRad), Mathf.Sin(highRad)).normalized;
-                    speed = Mathf.Max(speed, 11.4f + _rng.NextFloat(0.2f, 1.8f));
+                    speed = Mathf.Max(speed, 10.6f + _rng.NextFloat(0.2f, 1.5f));
                 }
                 else if (t3Unlocked && (_lowerShotCounter % 3 == 1))
                 {
-                    float midRad = Mathf.Clamp(35f + _rng.NextFloat(-4f, 4f), 26f, 46f) * Mathf.Deg2Rad;
+                    float midRad = Mathf.Clamp(29f + _rng.NextFloat(-4f, 4f), 22f, 38f) * Mathf.Deg2Rad;
                     dir = new Vector2(baseDirX * Mathf.Cos(midRad), Mathf.Sin(midRad)).normalized;
-                    speed = Mathf.Max(speed, 9.8f + _rng.NextFloat(0f, 1.4f));
+                    speed = Mathf.Max(speed, 9.2f + _rng.NextFloat(0f, 1.2f));
                 }
             }
 
             Vector2 muzzleLocal = localOrigin + dir * 0.34f;
-            SpawnBallInternal(isUpper, transform.TransformPoint(muzzleLocal), dir * speed, isTemporaryBonus, isTemporaryBonus, 0f, isTemporaryBonus);
+            Vector3 muzzleWorld = transform.TransformPoint(muzzleLocal);
+            SpawnBallInternal(isUpper, muzzleWorld, dir * speed, isTemporaryBonus, isTemporaryBonus, 0f, isTemporaryBonus);
+
+            // Snappy barrel recoil + crisp faction muzzle puff ring
+            if (isUpper) _upperRecoil = 1f;
+            else _lowerRecoil = 1f;
+            Color muzzleCol = _faction != null ? Color.Lerp(_faction.themeColor, Color.white, 0.35f) : Color.white;
+            muzzleCol.a = 0.78f;
+            SpawnSplitBurstRing(muzzleWorld, muzzleCol, 0.12f, 0.56f, 0.16f);
+        }
+
+        private void HandlePegHit(Vector3 worldPos)
+        {
+            if (!_isRunning || _pegSparkCooldown > 0f) return;
+            _pegSparkCooldown = 0.045f;
+            SpawnSplitBurstRing(worldPos, new Color(0.60f, 0.90f, 1.00f, 0.62f), 0.18f, 0.54f, 0.16f);
         }
 
         private void SpawnBallInternal(
@@ -406,15 +533,16 @@ namespace ArknightsPlinko.Plinko
 
         private void HandleBallExpired(PlinkoBallAgent ball, bool wasUpper)
         {
-            bool wasTemp = ball.IsTemporaryBonus;
             if (!_pool.Return(ball)) return;
-            if (!_isRunning || wasTemp)
+            if (!_isRunning)
             {
                 PublishSupplyState();
                 return;
             }
-            if (wasUpper) UpperQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, UpperQueuedCount + 1);
-            else LowerQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, LowerQueuedCount + 1);
+            if (!wasUpper)
+            {
+                LowerQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, LowerQueuedCount + 1);
+            }
             PublishSupplyState();
         }
 
@@ -433,10 +561,6 @@ namespace ArknightsPlinko.Plinko
                 {
                     case PlinkoSlotType.Skill:
                         _bus.Publish(new SkillBallScoredEvent(_side));
-                        if (!wasTemp)
-                        {
-                            UpperQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, UpperQueuedCount + 1);
-                        }
                         break;
 
                     case PlinkoSlotType.Split:
@@ -444,14 +568,7 @@ namespace ArknightsPlinko.Plinko
                         break;
 
                     case PlinkoSlotType.Unit:
-                        if (!wasTemp)
-                        {
-                            LowerQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, LowerQueuedCount + 1);
-                        }
-                        else if (_lowerBonusQueuedCount < 8)
-                        {
-                            _lowerBonusQueuedCount++;
-                        }
+                        LowerQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, LowerQueuedCount + 1);
                         break;
                 }
 
@@ -461,10 +578,11 @@ namespace ArknightsPlinko.Plinko
 
             int idx = slot.UnitSlotIndex;
             if (idx < 0 || idx >= 4) return;
-            if (_board.UnitGates[idx].IsLocked)
+            Vector3 hitLocalPos = transform.InverseTransformPoint(hitWorldPos);
+            bool blockedByWall = _board.LowerLockWall != null && _board.LowerLockWall.IsLocalXLocked(hitLocalPos.x);
+            if (_board.UnitGates[idx].IsLocked || blockedByWall)
             {
-                if (!wasTemp) LowerQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, LowerQueuedCount + 1);
-                else if (_lowerBonusQueuedCount < 8) _lowerBonusQueuedCount++;
+                LowerQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, LowerQueuedCount + 1);
                 PublishSupplyState();
                 return;
             }
@@ -475,13 +593,18 @@ namespace ArknightsPlinko.Plinko
             {
                 _unitSlotCharges[idx] = 0;
                 _bus.Publish(new UnitSpawnRequestedEvent(_side, unitDef));
+                // Radiant summon burst over the unit standee when a unit deploys (extra dramatic for T3/T4!)
+                Vector3 standeeWorld = GetLowerSlotWorldPos(idx) + new Vector3(0f, 0.56f, 0f);
+                Color summonCol = idx >= 3
+                    ? new Color(1.00f, 0.86f, 0.34f, 0.96f)
+                    : Color.Lerp(_faction.themeColor, Color.white, 0.30f);
+                SpawnSplitBurstRing(standeeWorld, summonCol, 0.24f, idx >= 2 ? 1.85f : 1.35f, 0.36f);
+                if (idx >= 2)
+                {
+                    SpawnSplitBurstRing(standeeWorld, new Color(1f, 1f, 1f, 0.85f), 0.16f, 1.25f, 0.24f);
+                }
             }
             PublishSlotCharge(idx);
-
-            if (!wasTemp)
-            {
-                UpperQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, UpperQueuedCount + 1);
-            }
             PublishSupplyState();
         }
 
@@ -490,55 +613,198 @@ namespace ArknightsPlinko.Plinko
             // Always show a bright golden split shockwave right where the ball entered SPLIT
             SpawnSplitBurstRing(hitWorldPos, new Color(1.00f, 0.82f, 0.22f, 0.95f), 0.26f, 1.55f, 0.34f);
 
-            // Prevent runaway chain loops from clones bouncing straight back into SPLIT
-            if (wasClone || _splitBurstCooldown > 0f || ActiveBallCount + 2 > _config.maxActiveBallsPerSide)
+            // Safety cap against pathological rapid chain loops while allowing normal split balls to work cleanly
+            if (_activeReturnOrbs.Count + _splitImmediateBurstQueue.Count >= MaxConcurrentSplitTransit)
             {
-                if (!wasTemp)
-                {
-                    int toAdd = 1;
-                    int ownedAfterReturn = TotalOwnedBalls + 1;
-                    if (ownedAfterReturn < _config.maxTotalBallsPerSide && _splitGrowthCooldown <= 0f)
-                    {
-                        toAdd++;
-                        _splitGrowthCooldown = GetNextSplitGrowthCooldown(ownedAfterReturn + 1);
-                    }
-                    UpperQueuedCount = Mathf.Min(_config.maxQueuedBallsPerSide, UpperQueuedCount + toAdd);
-                }
                 return;
             }
 
-            _splitBurstCooldown = 0.90f;
+            // Carry 2 balls visibly & steadily along the bottom return rail and up the outer wall straight into the upper cannon;
+            // upon arrival, the upper cannon immediately rapid-fires both balls back-to-back!
+            Vector3 hitLocal = transform.InverseTransformPoint(hitWorldPos);
+            float splitCenterX = PlinkoBoardGenerator.GetUpperSlotCenterLocalX(1) * _mirrorX;
+            float clampedX = Mathf.Clamp(hitLocal.x, splitCenterX - 0.56f, splitCenterX + 0.56f);
+            float bottomRailY = PlinkoBoardGenerator.UpperCenterY - PlinkoBoardGenerator.UpperHeight * 0.5f + 0.14f;
+            Vector2 startLocal = new Vector2(clampedX, bottomRailY);
+            Vector2 cornerLocal = new Vector2(-3.58f * _mirrorX, bottomRailY);
+            Vector2 cannonLocal = _board != null ? _board.UpperLauncherLocalPos : new Vector2(-3.42f * _mirrorX, bottomRailY + 1.07f);
 
-            // Check whether this split permanently grows SUPPLY (immediate on 1st split hit, then smooth paced cooldown)
-            bool grantPermanentGrowth = !wasTemp
-                && (TotalOwnedBalls + 1) < _config.maxTotalBallsPerSide
-                && _splitGrowthCooldown <= 0f;
-            if (grantPermanentGrowth)
+            // Ball #1 (faction orb) + Ball #2 (golden split twin) glide back steadily and fire immediately back-to-back on arrival!
+            EnqueueSplitReturnOrb(startLocal, cornerLocal, cannonLocal, 0.00f, SplitReturnDurationSeconds, false);
+            EnqueueSplitReturnOrb(startLocal, cornerLocal, cannonLocal, SplitReturnStaggerSeconds, SplitReturnDurationSeconds, true);
+        }
+
+        private void EnqueueSplitReturnOrb(
+            Vector2 startLocal,
+            Vector2 cornerLocal,
+            Vector2 cannonLocal,
+            float delay,
+            float duration,
+            bool goldenHighlight)
+        {
+            GameObject go = null;
+            while (_returnOrbPool.Count > 0 && go == null)
             {
-                _splitGrowthCooldown = GetNextSplitGrowthCooldown(TotalOwnedBalls + 2);
+                go = _returnOrbPool.Pop();
+            }
+            if (go == null)
+            {
+                go = CreateReturnOrbObject();
             }
 
-            // Visually erupt 2 twin balls upward in a symmetric V-fountain cleanly above the SPLIT slot trigger!
-            Vector3 hitLocal = transform.InverseTransformPoint(hitWorldPos);
-            float clampedX = Mathf.Clamp(hitLocal.x, -0.95f, 0.95f);
-            float burstY = PlinkoBoardGenerator.UpperCenterY - PlinkoBoardGenerator.UpperHeight * 0.5f + 0.72f;
+            SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
+            Color col = goldenHighlight
+                ? new Color(1.00f, 0.84f, 0.22f, 0.98f)
+                : (_faction != null ? Color.Lerp(_faction.themeColor, Color.white, 0.22f) : Color.white);
+            sr.color = col;
+            go.transform.localPosition = new Vector3(startLocal.x, startLocal.y, 0f);
+            go.SetActive(delay <= 0.001f);
 
-            float jitterL = _rng != null ? _rng.NextFloat(-0.35f, 0.35f) : 0f;
-            float jitterR = _rng != null ? _rng.NextFloat(-0.35f, 0.35f) : 0f;
-            float vy = 5.85f + (_rng != null ? _rng.NextFloat(-0.25f, 0.35f) : 0f);
+            _activeReturnOrbs.Add(new SplitReturnOrb
+            {
+                Obj = go,
+                Renderer = sr,
+                StartLocal = startLocal,
+                CornerLocal = cornerLocal,
+                CannonLocal = cannonLocal,
+                Delay = Mathf.Max(0f, delay),
+                Elapsed = 0f,
+                Duration = Mathf.Max(0.10f, duration),
+                IsPermanent = !goldenHighlight,
+                GoldenHighlight = goldenHighlight
+            });
+        }
 
-            Vector2 leftOrigin = transform.TransformPoint(new Vector3(clampedX - 0.16f, burstY, 0f));
-            Vector2 rightOrigin = transform.TransformPoint(new Vector3(clampedX + 0.16f, burstY, 0f));
+        private void UpdateReturnOrbs(float dt)
+        {
+            if (_activeReturnOrbs.Count == 0) return;
 
-            // Ball #1 (arcs toward SKILL wing; preserves permanent ownership of incoming ball)
-            SpawnBallInternal(
-                true, leftOrigin, new Vector2(-2.75f * _mirrorX + jitterL, vy),
-                isSplitClone: true, isTemporaryBonus: wasTemp, triggerIgnoreDuration: 0.20f, goldenHighlight: false);
+            bool stateChanged = false;
+            for (int i = _activeReturnOrbs.Count - 1; i >= 0; i--)
+            {
+                SplitReturnOrb orb = _activeReturnOrbs[i];
+                if (orb.Delay > 0f)
+                {
+                    orb.Delay -= dt;
+                    if (orb.Delay <= 0f && orb.Obj != null)
+                    {
+                        orb.Obj.SetActive(true);
+                    }
+                    _activeReturnOrbs[i] = orb;
+                    continue;
+                }
 
-            // Ball #2 (radiant golden split twin arcing toward UNIT wing; permanent if growing SUPPLY, else temporary bonus twin!)
-            SpawnBallInternal(
-                true, rightOrigin, new Vector2(2.75f * _mirrorX + jitterR, vy),
-                isSplitClone: true, isTemporaryBonus: !grantPermanentGrowth, triggerIgnoreDuration: 0.20f, goldenHighlight: true);
+                orb.Elapsed += dt;
+                float t = Mathf.Clamp01(orb.Elapsed / orb.Duration);
+                if (t >= 1f)
+                {
+                    if (orb.Obj != null)
+                    {
+                        orb.Obj.SetActive(false);
+                        _returnOrbPool.Push(orb.Obj);
+                    }
+                    _activeReturnOrbs.RemoveAt(i);
+
+                    // Queue for immediate back-to-back firing straight out of the upper cannon!
+                    _splitImmediateBurstQueue.Enqueue(orb.GoldenHighlight);
+
+                    // Crisp reload glint right on the upper cannon hub when each returned ball arrives
+                    Color glintCol = orb.GoldenHighlight
+                        ? new Color(1.00f, 0.85f, 0.24f, 0.88f)
+                        : (_faction != null ? Color.Lerp(_faction.themeColor, Color.white, 0.35f) : Color.white);
+                    SpawnSplitBurstRing(transform.TransformPoint(orb.CannonLocal), glintCol, 0.14f, 0.48f, 0.16f);
+                    stateChanged = true;
+                    continue;
+                }
+
+                // 2-segment return rail: glide steadily along the bottom rail, then climb up the outer wall into the upper cannon!
+                Vector2 pos;
+                const float railSplit = 0.65f;
+                if (t < railSplit)
+                {
+                    float u = t / railSplit;
+                    float eased = u * (2f - u);
+                    pos = new Vector2(
+                        Mathf.Lerp(orb.StartLocal.x, orb.CornerLocal.x, eased),
+                        Mathf.Lerp(orb.StartLocal.y, orb.CornerLocal.y, eased));
+                }
+                else
+                {
+                    float u = (t - railSplit) / (1f - railSplit);
+                    float eased = u * u * (3f - 2f * u);
+                    pos = new Vector2(
+                        Mathf.Lerp(orb.CornerLocal.x, orb.CannonLocal.x, eased),
+                        Mathf.Lerp(orb.CornerLocal.y, orb.CannonLocal.y, eased));
+                }
+
+                if (orb.Obj != null)
+                {
+                    orb.Obj.transform.localPosition = new Vector3(pos.x, pos.y, 0f);
+                }
+                _activeReturnOrbs[i] = orb;
+            }
+
+            if (stateChanged)
+            {
+                PublishSupplyState();
+            }
+        }
+
+        private GameObject CreateReturnOrbObject()
+        {
+            GameObject go = new GameObject("SplitReturnOrb");
+            go.transform.SetParent(_geometryRoot != null ? _geometryRoot : transform, false);
+            go.layer = _ballLayer;
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            Sprite sp = orbGlowSprite != null ? orbGlowSprite : GetSharedReturnOrbSprite();
+            sr.sprite = sp;
+            sr.sortingOrder = 19;
+            Bounds b = sp.bounds;
+            float scale = 0.28f / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.y));
+            go.transform.localScale = Vector3.one * scale;
+            return go;
+        }
+
+        private void ClearReturnOrbs(bool clearPool = false)
+        {
+            for (int i = 0; i < _activeReturnOrbs.Count; i++)
+            {
+                if (_activeReturnOrbs[i].Obj != null)
+                {
+                    _activeReturnOrbs[i].Obj.SetActive(false);
+                    _returnOrbPool.Push(_activeReturnOrbs[i].Obj);
+                }
+            }
+            _activeReturnOrbs.Clear();
+            _splitImmediateBurstQueue.Clear();
+            if (clearPool)
+            {
+                _returnOrbPool.Clear();
+            }
+        }
+
+        private static Sprite GetSharedReturnOrbSprite()
+        {
+            if (_sharedReturnOrbSprite != null) return _sharedReturnOrbSprite;
+            const int size = 32;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float r = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f - r) / r;
+                    float dy = (y + 0.5f - r) / r;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = dist < 0.72f ? 1f : Mathf.Clamp01((1f - dist) / 0.28f);
+                    float highlight = Mathf.Clamp01(1f - Mathf.Sqrt((dx + 0.22f) * (dx + 0.22f) + (dy - 0.22f) * (dy - 0.22f)) * 1.4f);
+                    float rgb = Mathf.Lerp(0.86f, 1f, highlight);
+                    tex.SetPixel(x, y, new Color(rgb, rgb, rgb, alpha));
+                }
+            }
+            tex.Apply();
+            _sharedReturnOrbSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            return _sharedReturnOrbSprite;
         }
 
         private void SpawnSplitBurstRing(Vector3 worldPos, Color color, float startScale, float endScale, float duration)
@@ -633,7 +899,13 @@ namespace ArknightsPlinko.Plinko
         {
             if (_bus == null || _config == null) return;
             _bus.Publish(new PlinkoSupplyChangedEvent(
-                _side, UpperQueuedCount, LowerQueuedCount, ActiveBallCount, TotalOwnedBalls, _config.maxTotalBallsPerSide));
+                _side,
+                UpperQueuedCount,
+                LowerQueuedCount,
+                ActiveBallCount,
+                TotalOwnedBalls,
+                _config.maxTotalBallsPerSide,
+                GetUpperFireIntervalSeconds(_elapsedSeconds)));
         }
     }
 }

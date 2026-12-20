@@ -17,7 +17,7 @@ MonoBehaviour:
   tier: 2
   archetype: 1
   plinkoBallCost: 2
-  unlockAtSeconds: 0
+  unlockAtSeconds: 60
   maxHp: 150
   initialShield: 0
   attackDamage: 36
@@ -29,6 +29,9 @@ MonoBehaviour:
   knockbackForce: 0.1
   knockbackResist: 0
   projectileSpeed: 14
+  projectileKind: 2
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
   visualScale: 0.95
   placeholderColor: {r: 0.66, g: 0.82, b: 0.38, a: 1}
   iconSprite: {fileID: 0}
