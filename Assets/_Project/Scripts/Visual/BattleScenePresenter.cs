@@ -42,6 +42,8 @@ namespace ArknightsPlinko.Visual
             public SpriteRenderer Gauge;
             public bool Ember, NativeExit;
             public int WolfSwipeCycle = -1;
+            public int LeaderReleaseCycle = -1;
+            public GameObject EyeFx, TailFx, WaistFx, WeaponFx, SpearFx, FingerFx, FingerGlowFx;
             public SpriteRenderer Fracture;
             public SpriteRenderer Bind;
             public SpriteRenderer Veil;
@@ -483,8 +485,9 @@ namespace ArknightsPlinko.Visual
                 Flash(KnightFx + (entry.SecondForm ? "c2_buff_01" : "c1_buff_01"),
                     entry.LastWorldPos, 0.48f, 1.6f, -dir, entry);
             if (entry != null && entry.BladeSeen) Flash(BladeFx + "hit_01", hitPos, 0.65f, 0.9f, dir);
-            if (entry != null && entry.ShieldFill != null && shielded && entry.AuraFx != null)
-                Flash("enemy_ncrmcr_skill_02_shield_hit_01", hitPos, .5f);
+            if (entry != null && entry.ShieldFill != null && shielded && entry.AuraFx != null &&
+                entry.AuraFx.name == Leader + "skill_02_shield_01")
+                Flash(Leader + "skill_02_shield_hit_01", entry.LastWorldPos, .5f, 2.14f, -dir, entry);
             if (TerraImpact(evt.HitKind, evt.SourceDefinitionId, hitPos, dir) || TroopImpact(evt.SourceDefinitionId, hitPos, dir) || NativeImpact(evt.HitKind, hitPos, dir)) return;
             switch (evt.HitKind)
             {

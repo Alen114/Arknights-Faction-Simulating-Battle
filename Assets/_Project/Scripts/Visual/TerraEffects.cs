@@ -153,7 +153,10 @@ namespace ArknightsPlinko.Visual
                     _bursts.Add(new Burst { Root = nova, Remaining = .95f });
                     break;
                 case TerraCue.Ignite: Flash(Igniter + "die_01", pos + Vector3.up * .69f, .84f, 1.06f); break;
-                case TerraCue.Shield: Flash(Leader + "skill_02_start_01", pos, 1.4f, 1.45f, dir); break;
+                case TerraCue.Shield: Flash(Leader + "skill_02_start_01", pos, 1.4f, 2.1f, dir); break;
+                case TerraCue.Kindle:
+                    Flash(Leader + "skill_03_range_out_01", pos + Vector3.up * .04f, .82f, .65f, dir);
+                    break;
                 case TerraCue.Car: Flash("enemy_sgcar_die_2", pos, 1.2f, 1.15f, dir); break;
                 case TerraCue.WolfStrike: Flash(Wolf + "b_attack_01_start_02", pos + Vector3.up * .19f, .58f, .85f, dir); break;
             }
@@ -168,6 +171,9 @@ namespace ArknightsPlinko.Visual
                 case HitEffectKind.Ignition: return Flash(Igniter + "die_hit_01", pos, .8f, 1, dir);
                 case HitEffectKind.Terror: return Flash(Wolf + "a_skill_end_buff_hit", pos, .85f, .9f, dir);
                 case HitEffectKind.WolfSecond: return Flash(Wolf + "b_attack_01_hit_02", pos, .62f, 1.05f, dir);
+                case HitEffectKind.LeaderSpear: return Flash(Leader + "attack_hit_01", pos, .84f, 1.38f, dir);
+                case HitEffectKind.LeaderSweep: return Flash(Leader + "attack_hit_02_01", pos, .78f, 1.32f, dir);
+                case HitEffectKind.LeaderThrust: return Flash(Leader + "attack_hit_02_02", pos, .78f, 1.32f, dir);
             }
             switch (source)
             {
@@ -258,14 +264,14 @@ namespace ArknightsPlinko.Visual
         }
 
         private void FollowTerraBone(ref GameObject effect, UnitViewEntry entry, bool active, string key,
-            string bone, float scale, int dir)
+            string bone, float scale, int dir, bool rotate = true)
         {
             Vector3 anchor = default;
             float angle = 0;
             bool visible = active && entry.Visual is ITerraMount visual && visual.TryGetMount(bone, out anchor, out angle);
             LoopFx(ref effect, entry, visible, key, 0, scale, dir);
             if (effect != null)
-                effect.transform.SetPositionAndRotation(anchor, Quaternion.Euler(0, dir < 0 ? 180 : 0, angle));
+                effect.transform.SetPositionAndRotation(anchor, Quaternion.Euler(0, dir < 0 ? 180 : 0, rotate ? angle : 0));
         }
 
         private void SyncCleaner(UnitViewEntry entry, BattleUnitState unit, bool alive)
@@ -297,6 +303,50 @@ namespace ArknightsPlinko.Visual
             }
         }
 
+        private void SyncLeader(UnitViewEntry e, BattleUnitState u, bool alive, Vector3 weapon)
+        {
+            int dir = u.ForwardDirection;
+            var feet = e.LastWorldPos;
+            float scale = e.VisualScale / .27f;
+            bool marked = alive && u.Kindled;
+            bool attacking = alive && u.Phase != UnitActionPhase.Move;
+            bool starting = attacking && u.AttackCycleId != e.LastAttackCycle;
+            bool winding = attacking && u.Phase == UnitActionPhase.Windup;
+            float time = winding ? u.PhaseTimer : u.WindupSeconds + u.PhaseTimer;
+
+            RitualTrail(ref e.CastTrail, u, e, weapon, u.LockedTargetUnitId);
+            RitualTrail(ref e.OfferingTrail, u, e, weapon, u.SecondRitualTargetId);
+            if (alive && e.AuraFx != null && u.CurrentShield <= 0)
+                Flash(Leader + "skill_02_shield_end_01", feet, 1.1f, 2.14f, dir);
+            LoopFx(ref e.AuraFx, e, alive && u.CurrentShield > 0, Leader + "skill_02_shield_01", 0, 2.14f, dir);
+
+            // Only Special0 (the spear) inherits bone rotation. The eye, waist,
+            // tail and fingertip use position followers on the source prefab.
+            FollowTerraBone(ref e.EyeFx, e, marked, Leader + "c2_buff_eye_01", "F_L_Eye_1", scale, dir, false);
+            FollowTerraBone(ref e.TailFx, e, marked, Leader + "c2_buff_tail_01", "F_Tail_A", scale, dir, false);
+            FollowTerraBone(ref e.WaistFx, e, marked, Leader + "c2_buff_waist_01", "F_Waist_01", scale * .62f, dir, false);
+            FollowTerraBone(ref e.WeaponFx, e, marked && (u.Mode != AttackMode.Kindle || time >= .8f),
+                Leader + "c2_buff_weapon_01", "C_Weapon_01", scale, dir);
+            bool ignite = winding && u.Mode == AttackMode.Kindle;
+            FollowTerraBone(ref e.FingerFx, e, ignite && time >= .38f, Leader + "skill_03_start_finger_01",
+                "F_R_Hand_01", 1.42f, dir, false);
+            FollowTerraBone(ref e.FingerGlowFx, e, ignite, Leader + "skill_03_start_finger_02",
+                "F_R_Hand_01", 1.42f, dir, false);
+            bool spear = attacking && u.Mode == AttackMode.LeaderMelee;
+            if (starting && e.SpearFx != null) { SafeDestroy(e.SpearFx); e.SpearFx = null; }
+            FollowTerraBone(ref e.SpearFx, e, spear && time < (marked ? 1.8f : 1.4f),
+                Leader + (marked ? "attack_start_03_02" : "attack_start_02_02"), "C_Weapon_01", scale, dir);
+            if (starting && (u.Mode == AttackMode.Dominion || u.Mode == AttackMode.Kindle))
+                Flash(Leader + (ignite ? "skill_03_start_01" : "skill_01_start_01"), feet, 1.45f, ignite ? 1.7f : scale * .88f, dir, e);
+            if (!attacking || e.LeaderReleaseCycle == u.AttackCycleId) return;
+            if (spear && !marked && time >= .9f)
+                Flash(Leader + "attack_start_02_01", feet, .86f, 1.85f, dir, e);
+            else if (u.Mode == AttackMode.Normal && !winding)
+                Flash(Leader + "attack_start_01", feet, .75f, scale * .88f, dir, e);
+            else return;
+            e.LeaderReleaseCycle = u.AttackCycleId;
+        }
+
         private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u)
         {
             if (u.Ability < UnitAbility.FlameSoldier) return;
@@ -310,7 +360,8 @@ namespace ArknightsPlinko.Visual
             string muzzle = Muzzle(u.Definition.unitId);
             if (muzzle != null && e.Visual is ICombatVisual combat && combat.TryGetAnchor(muzzle, out var hand))
                 weapon = hand;
-            LoopFx(ref e.SealFx, e, alive && u.Sealed, Leader + "skill_01_buff_01", .75f, 1.25f);
+            LoopFx(ref e.SealFx, e, alive && u.Sealed, Leader + "skill_01_buff_01", e.IsBoss ? 1.32f : .93f,
+                e.IsBoss ? 2.14f : 1.8f);
             LoopFx(ref e.TerrorFx, e, alive && u.Frightened, Wolf + "a_skill_end_buff", .7f, 1.15f);
             LoopFx(ref e.BurnFx, e, alive && u.Recovery > 0, "common_firedamage_debuff", .2f, .82f);
             if (e.HpFrame != null) SyncGauge(e, u);
@@ -327,15 +378,9 @@ namespace ArknightsPlinko.Visual
                         feet, 1.1f, 1.15f, dir);
                 }
             }
-            if (u.Ability == UnitAbility.Eblana)
-            {
-                RitualTrail(ref e.CastTrail, u, e, weapon, u.LockedTargetUnitId);
-                RitualTrail(ref e.OfferingTrail, u, e, weapon, u.Mode == AttackMode.Sacrifice ? u.SecondOfferingId : 0);
-                if (alive && e.AuraFx != null && u.CurrentShield <= 0)
-                    Flash(Leader + "skill_02_shield_end_01", feet, 1.1f, 1.65f, dir);
-                LoopFx(ref e.AuraFx, e, alive && u.CurrentShield > 0, Leader + "skill_02_shield_01", .35f, 1.65f, dir);
-                LoopFx(ref e.BuffFx, e, alive, Leader + "buff_01", .1f, 1.2f, dir);
-            }
+            if (u.Ability == UnitAbility.Eblana) SyncLeader(e, u, alive, weapon);
+            if (u.Ability == UnitAbility.Igniter)
+                LoopFx(ref e.BuffFx, e, alive && u.MarkedForNewLife, Leader + "buff_01", .08f, 1.28f, dir);
             if (u.IsCleaner) SyncCleaner(e, u, alive);
             if (u.Ability == UnitAbility.FamilyCar) LoopFx(ref e.AuraFx, e, alive, "enemy_sgcar_light", .55f, 1.1f, dir);
             if (u.Ability == UnitAbility.Zaaro) LoopFx(ref e.AuraFx, e, alive, Wolf + "b_buff_01", .6f, 1.35f, dir);
@@ -367,9 +412,6 @@ namespace ArknightsPlinko.Visual
                 case UnitAbility.Zaaro:
                     if (u.Mode == AttackMode.Terror) Flash(Wolf + "a_skill_end_start_02", feet, .9f, 1.3f, dir, e);
                     if (u.Mode == AttackMode.Terror) start = Wolf + "a_skill_end_start";
-                    break;
-                case UnitAbility.Eblana:
-                    if (u.Mode != AttackMode.Sacrifice) start = Leader + (u.Mode == AttackMode.Dominion ? "skill_01_start_01" : "attack_start_01");
                     break;
             }
             if (start != null) Flash(start, weapon, 1.1f, e.IsBoss ? 1.15f : 1f, dir, e, muzzle);

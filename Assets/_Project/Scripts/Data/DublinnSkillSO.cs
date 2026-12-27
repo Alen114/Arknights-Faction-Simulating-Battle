@@ -15,6 +15,10 @@ namespace ArknightsPlinko.Data
         public float castRange = 5, sealDuration = 2, explosionRadius = 1.5f, damage = 200, burn = 120;
         public int targets = 3;
         public float cooldown = 12, retargetDelay = 8, secondaryDamage = 80;
+        [Header("领袖 · 单命转形与长枪")]
+        [Range(0f, 1f)] public float kindleAt = .5f;
+        public float empoweredAttack = 1.2f, spearReach = 2.15f, kindleDuration = 4f;
+        [Min(1)] public int spearTargets = 3;
         [Header("予取予夺与新生")]
         public float sacrificeAt = .5f, sacrificeRange = 4, shieldPerSoldier = 150, shieldTime = 6, newLifeInterval = 10;
         public int sacrifices = 2;

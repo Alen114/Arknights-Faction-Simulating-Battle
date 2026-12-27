@@ -291,9 +291,14 @@ namespace ArknightsPlinko.Battle
                     break;
 
                 case UnitActionPhase.Cooldown:
-                    if (unit.SecondStrike && unit.PhaseTimer + dt * unit.AnimationSpeed >= .3f - .0001f)
+                    if (unit.SecondStrike)
                     {
-                        StrikeWolf(unit, true);
+                        float elapsed = unit.PhaseTimer + dt * unit.AnimationSpeed;
+                        if (unit.Mode == AttackMode.LeaderMelee)
+                        {
+                            if (elapsed >= 25f / 30f - .0001f) StrikeSpear(unit, true);
+                        }
+                        else if (elapsed >= .3f - .0001f) StrikeWolf(unit, true);
                         if (IsEnded) return;
                     }
                     if (unit.AdvanceCooldown(dt * unit.AnimationSpeed) && !TryStartAttack(unit))
@@ -351,7 +356,9 @@ namespace ArknightsPlinko.Battle
         {
             if (attacker.Mode == AttackMode.Sponsor) return StrikeSponsor(attacker);
             if (attacker.Mode == AttackMode.BloodBind) return CastBloodBind(attacker);
-            if (attacker.Mode == AttackMode.Dominion || attacker.Mode == AttackMode.Sacrifice || attacker.Mode == AttackMode.Terror)
+            if (attacker.Mode == AttackMode.LeaderMelee) return StrikeSpear(attacker, false);
+            if (attacker.Mode == AttackMode.Dominion || attacker.Mode == AttackMode.Sacrifice ||
+                attacker.Mode == AttackMode.Terror || attacker.Mode == AttackMode.Kindle)
                 return CastTerraSkill(attacker);
             if (attacker.Ability == UnitAbility.Zaaro) return StrikeWolf(attacker, false);
             bool grenade = attacker.Mode == AttackMode.Grenade;
@@ -370,7 +377,8 @@ namespace ArknightsPlinko.Battle
                         float jitter = _rng.NextFloat(-0.14f, 0.14f);
                         float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
                         float hit = attacker.IsCleaner && attacker.Executing ? Family(attacker.Side).executionDamage :
-                            attacker.Ability == UnitAbility.Eblana && i > 0 ? Fire(attacker.Side).secondaryDamage : damage;
+                            attacker.Ability == UnitAbility.Eblana && i > 0 ? Fire(attacker.Side).secondaryDamage *
+                                (attacker.Kindled ? attacker.EmpoweredAttack : 1f) : damage;
                         SpawnUnitParabolicProjectile(attacker, aimX, t.VisualYOffset, hit, t.UnitId, false);
                     }
                 }
@@ -560,6 +568,7 @@ namespace ArknightsPlinko.Battle
             });
 
             int max = isRanged && (attacker.IsSkull || attacker.IsKnight) ? 1 : attacker.Definition.maxTargets;
+            if (attacker.Kindled && isRanged) max++;
             if (output.Count > max)
             {
                 output.RemoveRange(max, output.Count - max);

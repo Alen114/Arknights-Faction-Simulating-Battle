@@ -107,6 +107,10 @@ def channels(clip, paths):
         if binding['typeID'] == 4:
             transform_prop = {1: 'localPosition', 3: 'localScale', 4: 'localEulerAngles'}[attr]
             channels.extend((binding, transform_prop, axis) for axis in range(3))
+        elif binding['typeID'] == 198:
+            # ParticleSystem property paths use the full Unity binding value.
+            particle_props = {zlib.crc32(b'ShapeModule.radius.value'): 'shapeRadius'}
+            channels.append((binding, particle_props[attr], 0))
         else:
             channels.append((binding, 'active' if binding['typeID'] == 1 else None, (attr >> 28) & 3))
     assert len(channels) == len(curves) + len(constants)

@@ -71,6 +71,13 @@ namespace ArknightsPlinko.UI
         private readonly Cue LeaderCast = new Cue("e_atk_dmfttr_d", .108f, .65f, Group.Skill, .045f, .38f);
         private readonly Cue LeaderShot = new Cue("e_atk_dmbullet_n", .087f, .34f, Group.Boss, .170f, .55f);
         private readonly Cue LeaderHit = new Cue("e_imp_dmbullet_n", .092f, .245f, Group.Boss, .028f, .35f);
+        private readonly Cue LeaderVolley = new Cue("e_atk_dmbulleth_n", .078f, .34f, Group.Boss, .283f, .63f);
+        private readonly Cue SpearStart = new Cue("e_atk_dmspear_n", .054f, .34f, Group.Boss, .052f);
+        private readonly Cue SpearHit = new Cue("e_imp_dmspear_n", .080f, .21f, Group.Boss, 0, .32f);
+        private readonly Cue SpearCombo = new Cue("e_atk_dmspearh_n", .062f, .34f, Group.Boss, .045f, .44f);
+        private readonly Cue SpearComboHit = new Cue("e_imp_dmspearh_n", .093f, .18f, Group.Boss, .016f, .43f);
+        private readonly Cue ArsonStart = new Cue("e_atk_dmspear_h", .052f, 1.1f, Group.Skill, .24f, .97f);
+        private readonly Cue ArsonFire = new Cue("e_imp_dmspear_h", .058f, .89f, Group.Skill, .29f, 1.28f);
         private readonly Cue SealBurst = new Cue("e_imp_dmfttr_d", .104f, .44f, Group.Skill, .006f, .49f);
         private readonly Cue Sacrifice = new Cue("e_atk_dmburn", .063f, .80f, Group.Skill, .010f, .89f);
         private readonly Cue Offering = new Cue("e_atk_dmoffer_d", .062f, .80f, Group.Skill, .128f, 1.12f);
@@ -171,6 +178,7 @@ namespace ArknightsPlinko.UI
                     case TerraCue.Car: Play(CarWreck, e.Side, true); break;
                     case TerraCue.FearCage: Play(FearHit, e.Side); break;
                     case TerraCue.Shield: Play(Offering, e.Side); break;
+                    case TerraCue.Kindle: Play(ArsonFire, e.Side); break;
                 }
             });
             bus.Subscribe<UnitDamagedEvent>(e => Impact(e.HitKind, e.SourceDefinitionId, e.SourceSide, true));
@@ -221,7 +229,7 @@ namespace ArknightsPlinko.UI
                 case CombatAction.SummonBlades: Play(Summon, e.Side); return;
                 case CombatAction.Revive: Play(Revive, e.Side); return;
                 case CombatAction.Launch:
-                    if (e.Definition.ability == UnitAbility.Eblana) Play(LeaderShot, e.Side);
+                    if (e.Definition.ability == UnitAbility.Eblana) Play(e.SecondForm ? LeaderVolley : LeaderShot, e.Side);
                     else if (e.Mode == AttackMode.Grenade) Play(Grenade, e.Side);
                     else if (e.Definition.unitId == "enemy_1003_ncbow" || e.Definition.unitId == "enemy_1179_aruarw")
                         Play(Arrow, e.Side);
@@ -233,6 +241,8 @@ namespace ArknightsPlinko.UI
             {
                 if (e.Mode == AttackMode.Dominion) Play(LeaderCast, e.Side);
                 else if (e.Mode == AttackMode.Sacrifice) Play(Sacrifice, e.Side);
+                else if (e.Mode == AttackMode.LeaderMelee) Play(e.SecondForm ? SpearCombo : SpearStart, e.Side);
+                else if (e.Mode == AttackMode.Kindle) Play(ArsonStart, e.Side);
                 return;
             }
             if (e.Definition.ability == UnitAbility.FamilyCaster || e.Definition.ability == UnitAbility.Igniter)
@@ -261,6 +271,9 @@ namespace ArknightsPlinko.UI
             {
                 case HitEffectKind.Scorch: Play(Scorch, side); return;
                 case HitEffectKind.WolfSecond: Play(WolfSecond, side); return;
+                case HitEffectKind.LeaderSpear: Play(SpearHit, side, true); return;
+                case HitEffectKind.LeaderSweep:
+                case HitEffectKind.LeaderThrust: Play(SpearComboHit, side, true); return;
                 case HitEffectKind.Ignition: Play(FlameBlastHit, side, true); return;
                 case HitEffectKind.Terror:
                 case HitEffectKind.Dominion:

@@ -57,6 +57,12 @@ namespace ArknightsPlinko.Visual
                 }
                 if (track.property == "localPosition") { node.localPosition = value; continue; }
                 if (track.property == "active") { node.gameObject.SetActive(value.x > .5f); continue; }
+                if (track.property == "shapeRadius")
+                {
+                    var shape = node.GetComponent<ParticleSystem>().shape;
+                    shape.radius = Mathf.Max(0, value.x);
+                    continue;
+                }
                 if (track.target == null) continue;
                 track.target.GetPropertyBlock(_block);
                 if (track.property == "_Amount") _block.SetFloat(track.property, value.x);

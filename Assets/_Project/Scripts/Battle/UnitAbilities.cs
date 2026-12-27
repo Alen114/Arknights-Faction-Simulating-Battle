@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ArknightsPlinko.Battle
 {
-    public enum AttackMode { Normal, Grenade, Slam, BloodBind, BloodShot, Sponsor, Dominion, Sacrifice, Terror }
+    public enum AttackMode { Normal, Grenade, Slam, BloodBind, BloodShot, Sponsor, Dominion, Sacrifice, Terror, LeaderMelee, Kindle }
 
     public sealed partial class BattleUnitState
     {
@@ -35,7 +35,8 @@ namespace ArknightsPlinko.Battle
         public int ReturnedBlades { get; internal set; }
         public float RevivalFraction => IsKnight ? Mathf.Min(1f, Knight.reviveHpFraction + Knight.returnedBladeFraction * ReturnedBlades) : 0f;
         public float Reach => IsSkull ? Skull.grenadeRange : SecondForm ? Knight.secondRange : Definition.attackRange;
-        public float Power => SecondForm ? Knight.secondDamage : Definition.attackDamage * (Enraged ? Skull.rageAttack : 1f);
+        public float Power => SecondForm ? Knight.secondDamage : Definition.attackDamage *
+            (Enraged ? Skull.rageAttack : Kindled ? EmpoweredAttack : 1f);
         internal float RevealDelay, BloodBindRetargetDelay;
         internal float BindCooldown, BladeCooldown;
         internal int Heals, ShooterId;
@@ -76,6 +77,8 @@ namespace ArknightsPlinko.Battle
             {
                 case AttackMode.Dominion: windup = 26f / 30; break;
                 case AttackMode.Sacrifice: windup = 22f / 30; break;
+                case AttackMode.LeaderMelee: windup = (Kindled ? 15f : 29f) / 30; break;
+                case AttackMode.Kindle: windup = (276 - KindleStartFrame) / 30f; break;
                 case AttackMode.Terror: windup = 11f / 30; break;
                 case AttackMode.Grenade: interval = Skull.grenadeInterval; break;
                 case AttackMode.Slam: windup = 1.766667f / 1.2f; break;

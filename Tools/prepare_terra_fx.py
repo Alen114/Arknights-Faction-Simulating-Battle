@@ -44,7 +44,13 @@ selected = {
 if args.extras:
     # Keep this list append-only. Mesh and material IDs are allocated in first-use order.
     # enemy_sgkill_passive creates enemy_sgskill_up only under vgctrl_s[aura].
-    selected = {'EnemyFX/enemy_sgkill': 'eye_02 eye_01'}
+    selected = {
+        'EnemyFX/enemy_sgkill': 'eye_02 eye_01',
+        'EnemyFX/enemy_ncrmcr': (
+            'attack_start_02_01 attack_start_02_02 attack_start_03_02 attack_hit_02_01 attack_hit_02_02 '
+            'c2_buff_eye_01 c2_buff_tail_01 c2_buff_waist_01 c2_buff_weapon_01 '
+            'skill_03_start_01 skill_03_start_finger_01 skill_03_start_finger_02 skill_03_range_out_01'),
+    }
 prefabs = {}
 for key, names in selected.items():
     group = fx.load(key + '.json')['prefabs']

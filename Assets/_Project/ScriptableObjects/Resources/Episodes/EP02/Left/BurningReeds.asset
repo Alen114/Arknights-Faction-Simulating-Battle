@@ -47,10 +47,15 @@ MonoBehaviour:
   targets: 3
   cooldown: 12
   retargetDelay: 8
-  secondaryDamage: 80
-  sacrificeAt: 0.5
+  secondaryDamage: 90
+  kindleAt: 0.5
+  empoweredAttack: 1.2
+  spearReach: 2.15
+  spearTargets: 3
+  kindleDuration: 4
+  sacrificeAt: 0.62
   sacrificeRange: 4
-  shieldPerSoldier: 150
+  shieldPerSoldier: 210
   shieldTime: 6
   newLifeInterval: 10
   sacrifices: 2

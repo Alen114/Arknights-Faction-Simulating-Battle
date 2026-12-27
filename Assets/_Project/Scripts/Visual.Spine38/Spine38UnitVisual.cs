@@ -185,11 +185,11 @@ namespace ArknightsPlinko.Visual.Spine38
         private bool _secondForm, _ember, _unload;
         private bool _returning;
         private bool _summon, _drone;
-        private bool _enraged;
+        private bool _enraged, _kindled;
         private int _reviveStep;
         private AttackMode _mode;
         private Color _tint = Color.white;
-        private string IdleClip => _secondForm ? "B_Idle" : _map.idleAnimation;
+        private string IdleClip => _kindled ? "Idle_b" : _secondForm ? "B_Idle" : _map.idleAnimation;
 
         public bool TryGetAnchor(string name, out Vector3 world)
             => TryGetMount(name, out world, out _);
@@ -209,6 +209,12 @@ namespace ArknightsPlinko.Visual.Spine38
             if (_isDead || _skeletonAnim == null || _skeletonAnim.Skeleton == null) return;
             _mode = unit.Mode;
             _secondForm = unit.SecondForm;
+            if (_kindled != unit.Kindled)
+            {
+                _kindled = unit.Kindled;
+                _skeletonAnim.AnimationState.ClearTracks();
+                _skeletonAnim.Skeleton.SetToSetupPose();
+            }
             _unload = unit.Ability == UnitAbility.FamilyCar && unit.CarEngaged;
             if (unit.IsEmber != _ember)
             {
@@ -256,7 +262,7 @@ namespace ArknightsPlinko.Visual.Spine38
         {
             if (_map == null) return;
             if (_ember) return;
-            TrySetAnimation(_secondForm ? "B_Move" : _enraged ? "Move_02" : _map.moveAnimation, true);
+            TrySetAnimation(_kindled ? "Move_b" : _secondForm ? "B_Move" : _enraged ? "Move_02" : _map.moveAnimation, true);
         }
 
         public void PlayIdle()
@@ -279,13 +285,18 @@ namespace ArknightsPlinko.Visual.Spine38
                 state.AddAnimation(0, IdleClip, true, 5f / 30f);
                 return;
             }
-            string clip = _mode == AttackMode.Dominion ? "Skill_a_1" :
-                _mode == AttackMode.Sacrifice ? "Skill_a_2" :
+            string clip = _mode == AttackMode.Kindle ? "Skill_b_3" :
+                _mode == AttackMode.Dominion ? (_kindled ? "Skill_b_1" : "Skill_a_1") :
+                _mode == AttackMode.Sacrifice ? (_kindled ? "Skill_b_2" : "Skill_a_2") :
+                _mode == AttackMode.LeaderMelee ? (_kindled ? "Combat_b" : "Combat_a") :
+                _kindled ? "Attack_b" :
                 _mode == AttackMode.Slam ? "Combat" :
                 _mode == AttackMode.BloodBind ? (_secondForm ? "B_Skill" : "A_Skill") :
                 _secondForm ? "B_Attack" : _map.attackAnimation;
             if (TrySetAnimation(clip, false))
             {
+                if (_mode == AttackMode.Kindle)
+                    _skeletonAnim.AnimationState.GetCurrent(0).TrackTime = BattleUnitState.KindleStartFrame / 30f;
                 if (!string.IsNullOrEmpty(IdleClip)
                     && _skeletonAnim != null
                     && _skeletonAnim.Skeleton != null

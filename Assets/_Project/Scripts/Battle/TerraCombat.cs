@@ -6,7 +6,7 @@ using ArknightsPlinko.Data;
 namespace ArknightsPlinko.Battle
 {
     public enum TerraCue { Reeds, Ignite, Detonate, Reborn, Shield, Cleaner, Execution, Car, WolfStrike, FearCage,
-        EmberBorn, NewLife, CarDestroyed }
+        EmberBorn, NewLife, CarDestroyed, Kindle }
     public readonly struct TerraEvent
     {
         public readonly TerraCue Cue;
@@ -30,7 +30,11 @@ namespace ArknightsPlinko.Battle
         public bool Sealed => SealTime > 0;
         public bool Frightened => FearCaster != null;
         public bool CarEngaged { get; internal set; }
-        public int SecondOfferingId { get; internal set; }
+        public int SecondRitualTargetId { get; internal set; }
+        public bool Kindled { get; internal set; }
+        public bool MarkedForNewLife { get; internal set; }
+        internal float EmpoweredAttack;
+        public const int KindleStartFrame = 237;
         public float Burn { get; internal set; }
         public float BurnLimit { get; internal set; }
         public float Recovery { get; internal set; }
@@ -76,6 +80,7 @@ namespace ArknightsPlinko.Battle
         public bool IsTerraMatch { get; }
         private readonly bool[] _waitingFire = new bool[2];
         private readonly float[] _newLifeDelay = new float[2];
+        private readonly bool[] _leaderPresent = new bool[2];
         private readonly List<BattleUnitState> _area = new List<BattleUnitState>();
 
         private DublinnSkillSO Fire(FactionSide side) => Skill(side).Definition as DublinnSkillSO;
@@ -105,6 +110,9 @@ namespace ArknightsPlinko.Battle
 
         private void TickTerra(float dt)
         {
+            _leaderPresent[0] = _leaderPresent[1] = false;
+            foreach (var unit in _units)
+                if (unit.CanFight && unit.Ability == UnitAbility.Eblana) _leaderPresent[(int)unit.Side] = true;
             for (int i = 0; i < 2; ++i)
             {
                 _newLifeDelay[i] = Countdown(_newLifeDelay[i], dt);
@@ -128,6 +136,8 @@ namespace ArknightsPlinko.Battle
                     }
                 }
                 if (!u.CanFight || u.IsDrone || u.IsBlade) continue;
+                if (u.Ability == UnitAbility.Igniter)
+                    u.MarkedForNewLife = _leaderPresent[(int)u.Side] && _newLifeDelay[(int)u.Side] <= 0;
                 if (u.IsEmber)
                 {
                     var rule = Fire(u.Side);
@@ -250,15 +260,23 @@ namespace ArknightsPlinko.Battle
                     var first = FindSoldier(caster);
                     if (first != null)
                     {
-                        caster.SecondOfferingId = f.sacrifices > 1 ? FindSoldier(caster, first)?.UnitId ?? 0 : 0;
+                        caster.SecondRitualTargetId = f.sacrifices > 1 ? FindSoldier(caster, first)?.UnitId ?? 0 : 0;
                         StartWindup(caster, AttackMode.Sacrifice, first.UnitId, false);
                         return true;
                     }
+                }
+                if (!caster.Kindled && caster.CurrentHp <= caster.MaxHp * f.kindleAt && NearOpponent(caster, f.castRange))
+                {
+                    caster.Kindled = true;
+                    caster.EmpoweredAttack = f.empoweredAttack;
+                    StartWindup(caster, AttackMode.Kindle, 0, false);
+                    return true;
                 }
                 if (caster.CastDelay > 0) return false;
                 var target = SkillTarget(caster, f.castRange, true);
                 if (target != null)
                 {
+                    caster.SecondRitualTargetId = caster.Kindled ? SkillTarget(caster, f.castRange, true, target)?.UnitId ?? 0 : 0;
                     StartWindup(caster, AttackMode.Dominion, target.UnitId, false);
                     return true;
                 }
@@ -275,12 +293,12 @@ namespace ArknightsPlinko.Battle
             return false;
         }
 
-        private BattleUnitState SkillTarget(BattleUnitState caster, float range, bool dominion)
+        private BattleUnitState SkillTarget(BattleUnitState caster, float range, bool dominion, BattleUnitState skip = null)
         {
             BattleUnitState best = null;
             foreach (var other in _units)
             {
-                if (other.Side == caster.Side || !other.Targetable || other.IsInvincible || other.IsEmber || other.IsBlade ||
+                if (other == skip || other.Side == caster.Side || !other.Targetable || other.IsInvincible || other.IsEmber || other.IsBlade ||
                     (dominion ? other.SealProtection > 0 || other.Sealed : other.Frightened) ||
                     Mathf.Abs(other.X - caster.X) > range) continue;
                 if (best == null || other.Power > best.Power) best = other;
@@ -294,6 +312,11 @@ namespace ArknightsPlinko.Battle
             u.ClearTargetLock();
             if (u.Mode == AttackMode.Terror) return CastTerror(u);
             var f = Fire(u.Side);
+            if (u.Mode == AttackMode.Kindle)
+            {
+                KindleFront(u, f);
+                return true;
+            }
             if (u.Mode == AttackMode.Sacrifice)
             {
                 int count = 0;
@@ -316,8 +339,46 @@ namespace ArknightsPlinko.Battle
             if (target == null) return false;
             target.SealTime = f.sealDuration;
             target.SealProtection = f.retargetDelay;
+            if (u.Kindled)
+            {
+                var second = SkillTarget(u, f.castRange, true);
+                if (second != null)
+                {
+                    second.SealTime = f.sealDuration;
+                    second.SealProtection = f.retargetDelay;
+                }
+            }
             u.CastDelay = f.cooldown;
             return true;
+        }
+
+        // Combat_a strikes once at frame 29. Combat_b sweeps at 15 and thrusts at 40.
+        // Re-evaluate the front line for the second blow even when the first victim fell.
+        private bool StrikeSpear(BattleUnitState caster, bool second)
+        {
+            var rules = Fire(caster.Side);
+            caster.SecondStrike = caster.Kindled && !second;
+            caster.ClearTargetLock();
+            _area.Clear();
+            foreach (var enemy in _units)
+            {
+                if (enemy.Side == caster.Side || !CanSelect(caster, enemy)) continue;
+                float distance = (enemy.X - caster.X) * caster.ForwardDirection;
+                if (distance >= -MeleeImpactBackGrace && distance <= rules.spearReach + .35f) _area.Add(enemy);
+            }
+            _area.Sort((a, b) =>
+            {
+                int cmp = Mathf.Abs(a.X - caster.X).CompareTo(Mathf.Abs(b.X - caster.X));
+                return cmp == 0 ? a.UnitId.CompareTo(b.UnitId) : cmp;
+            });
+            var kind = !caster.Kindled ? HitEffectKind.LeaderSpear :
+                second ? HitEffectKind.LeaderThrust : HitEffectKind.LeaderSweep;
+            for (int i = 0; i < Mathf.Min(rules.spearTargets, _area.Count); i++)
+            {
+                float push = caster.SecondStrike ? 0 : caster.ForwardDirection * caster.Definition.knockbackForce;
+                ApplyHitToUnit(_area[i], caster.Power, push, kind, caster.ForwardDirection, caster.X, caster.Definition.unitId);
+            }
+            return _area.Count > 0 || caster.SecondStrike;
         }
 
         private BattleUnitState FindSoldier(BattleUnitState u, BattleUnitState skip = null)

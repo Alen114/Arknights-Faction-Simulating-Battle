@@ -212,14 +212,70 @@ namespace ArknightsPlinko.Tests.EditMode
             var a = Put(Left, 1, 20);
             var b = Put(Left, 1, 20);
             var boss = Put(Left, 4, 20);
-            Hit(boss, 1100);
+            Hit(boss, boss.MaxHp * (1f - fire.sacrificeAt + .03f));
             Step(40);
-            Assert.AreEqual(300, boss.CurrentShield);
+            Assert.AreEqual(2 * fire.shieldPerSoldier, boss.CurrentShield);
             Assert.IsTrue(a.IsEmber && b.IsEmber);
             Hit(Put(Left, 2, 21)); Hit(Put(Left, 2, 21)); Step(25);
             Assert.AreEqual(3, sim.Units.Count(u => u.IsEmber));
             Step(310);
             Assert.AreEqual(0, boss.CurrentShield);
+        }
+
+        [Test]
+        public void LeaderSwitchesOnceWithoutHealingAndStrikesOnBothSpearKeys()
+        {
+            int arsons = 0;
+            bus.Subscribe<TerraEvent>(e => { if (e.Cue == TerraCue.Kindle) arsons++; });
+            var boss = Put(Left, 4, 18);
+            var first = Put(Right, 3, 19.8f, 30000);
+            var other = Put(Right, 3, 19.6f, 30000);
+            var far = Put(Right, 3, 22.8f, 30000);
+            typeof(BattleUnitState).GetField("CastDelay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(boss, 20f);
+            // All three test targets were placed after the boss; cancel any initial chain windup.
+            boss.ResetToMoveAfterWhiff();
+            Step(1);
+            Assert.AreEqual(AttackMode.LeaderMelee, boss.Mode);
+            Assert.AreEqual(29f / 30, boss.WindupSeconds, .001f);
+            Step(47);
+            Assert.IsFalse(hits.Any(e => e.HitKind == HitEffectKind.LeaderSpear));
+            Step(3);
+            Assert.AreEqual(2, hits.Count(e => e.HitKind == HitEffectKind.LeaderSpear));
+            Assert.AreEqual(far.MaxHp, far.CurrentHp);
+            Hit(boss, boss.MaxHp * .55f);
+            float hp = boss.CurrentHp;
+            Step(65);
+            Assert.IsTrue(boss.Kindled);
+            Assert.AreEqual(AttackMode.Kindle, boss.Mode);
+            Step(67);
+            Assert.AreEqual(1, arsons);
+            Assert.AreEqual(hp, boss.CurrentHp);
+            Assert.AreEqual(1, sim.Fields.Count);
+            for (int i = 0; i < 100 && !hits.Any(e => e.HitKind == HitEffectKind.LeaderSweep); i++) Step(1);
+            Assert.AreEqual(2, hits.Count(e => e.HitKind == HitEffectKind.LeaderSweep));
+            Hit(first, 100000);
+            Step(40);
+            Assert.IsFalse(hits.Any(e => e.HitKind == HitEffectKind.LeaderThrust));
+            Step(3);
+            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.LeaderThrust));
+            Assert.Less(other.CurrentHp, other.MaxHp);
+            Step(240);
+            Assert.AreEqual(1, arsons);
+            Hit(boss, 100000);
+            Step(400);
+            Assert.IsFalse(boss.IsAlive);
+        }
+
+        [Test]
+        public void EmpoweredLeaderChainsTwoEnemiesAndSpreadsThreeSeparateProjectiles()
+        {
+            var boss = Put(Left, 4, 18);
+            Hit(boss, boss.MaxHp * .6f);
+            for (int i = 0; i < 4; ++i) Put(Right, 1, 21f + i * .35f, 8000);
+            Step(155);
+            Assert.AreEqual(2, sim.Units.Count(u => u.Sealed));
+            Step(93);
+            Assert.AreEqual(3, sim.Projectiles.Where(p => p.SourceUnitId == boss.UnitId).Select(p => p.TargetUnitId).Distinct().Count());
         }
 
         [Test]

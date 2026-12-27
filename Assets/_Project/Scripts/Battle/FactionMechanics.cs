@@ -21,7 +21,7 @@ namespace ArknightsPlinko.Battle
             Definition = unit.Definition;
             Side = unit.Side;
             Mode = unit.Mode;
-            SecondForm = unit.SecondForm;
+            SecondForm = unit.SecondForm || unit.Kindled;
         }
     }
 
@@ -280,6 +280,9 @@ namespace ArknightsPlinko.Battle
                 mode = unit.CloseCombat ? AttackMode.Slam : AttackMode.Grenade;
             }
             if (unit.IsCleaner && !tower && unit.CleanerReady) BeginExecution(unit);
+            if (unit.Ability == UnitAbility.Eblana && !tower &&
+                Mathf.Abs(FindAliveUnitById(id).X - unit.X) <= Fire(unit.Side).spearReach)
+                mode = AttackMode.LeaderMelee;
             if (unit.Ability == UnitAbility.FamilyCar && !tower) unit.CarEngaged = true;
             StartWindup(unit, mode, id, tower);
             return true;

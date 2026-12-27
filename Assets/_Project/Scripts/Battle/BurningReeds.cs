@@ -41,6 +41,19 @@ namespace ArknightsPlinko.Battle
             _bus.Publish(new TerraEvent(TerraCue.Reeds, side, center));
         }
 
+        // A single transition per leader. Rekindle the strips already on the map
+        // and light the immediate front. Overlap still ticks only once per victim.
+        private void KindleFront(BattleUnitState leader, DublinnSkillSO rules)
+        {
+            foreach (var field in _fields)
+                if (field.Side == leader.Side)
+                    field.Lifetime = Mathf.Max(field.Lifetime, field.Elapsed + rules.kindleDuration);
+            float x = Mathf.Clamp(leader.X + leader.ForwardDirection * rules.fieldWidth * .4f, 0, LaneLength);
+            _fields.Add(new FireField { Side = leader.Side, X = x, Width = rules.fieldWidth,
+                Spread = rules.spreadTime * .5f, Lifetime = rules.kindleDuration });
+            _bus.Publish(new TerraEvent(TerraCue.Kindle, leader.Side, leader.X, leader.VisualYOffset));
+        }
+
         private void SmallFire(FactionSide side, float x)
         {
             var f = Fire(side);

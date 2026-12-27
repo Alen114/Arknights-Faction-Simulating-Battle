@@ -52,6 +52,7 @@ namespace ArknightsPlinko.Data
         BloodShot,
         BloodBind,
         SkullSlam,
-        SponsorDrone, Scorch, Dominion, Terror, Ignition, WolfSecond
+        SponsorDrone, Scorch, Dominion, Terror, Ignition, WolfSecond,
+        LeaderSpear, LeaderSweep, LeaderThrust
     }
 }
