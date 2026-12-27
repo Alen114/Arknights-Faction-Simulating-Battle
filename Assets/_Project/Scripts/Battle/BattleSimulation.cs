@@ -65,8 +65,9 @@ namespace ArknightsPlinko.Battle
             _bus = bus;
             _rng = rng;
 
-            LeftBase = new BaseTowerState(FactionSide.Left, 0f, setup.leftFaction.baseMaxHp);
-            RightBase = new BaseTowerState(FactionSide.Right, setup.laneLength, setup.rightFaction.baseMaxHp);
+            float coverage = setup.towerRangeOverride > 0 ? setup.towerRangeOverride : BaseTowerState.DefaultAttackRange;
+            LeftBase = new BaseTowerState(FactionSide.Left, 0f, setup.leftFaction.baseMaxHp, coverage);
+            RightBase = new BaseTowerState(FactionSide.Right, setup.laneLength, setup.rightFaction.baseMaxHp, coverage);
             LeftSkill = new FactionSkillController(FactionSide.Left, setup.leftFaction.factionSkill, bus);
             RightSkill = new FactionSkillController(FactionSide.Right, setup.rightFaction.factionSkill, bus);
 
@@ -130,6 +131,7 @@ namespace ArknightsPlinko.Battle
 
             TickPurgeWaves(dt);
             if (IsTerraMatch) TickTerra(dt);
+            if (IsEnded) return;
             TickAbilities(dt);
 
             for (int i = 0; i < _units.Count; i++)
@@ -368,20 +370,40 @@ namespace ArknightsPlinko.Battle
                 (attacker.Ability == UnitAbility.Eblana || attacker.Definition.archetype == UnitArchetype.Ranged) && attacker.Definition.projectileSpeed > 0f;
             float damage = (grenade ? attacker.Skull.grenadeDamage * (attacker.Enraged ? attacker.Skull.rageAttack : 1f) : attacker.Power) * attackMultiplier;
             CollectTargetsForImpact(attacker, isRanged, _targetScratch);
+            BaseTowerState enemyBase = attacker.Side == FactionSide.Left ? RightBase : LeftBase;
+            bool terraVolley = isRanged && (attacker.Ability == UnitAbility.Eblana ||
+                attacker.Ability == UnitAbility.FamilyCaster || attacker.Ability == UnitAbility.Igniter || attacker.IsCleaner);
+            // A unit spawned during the windup cannot steal a shot already aimed at the tower.
+            bool lockedTower = terraVolley && attacker.LockedTargetIsBase &&
+                Mathf.Abs(enemyBase.X - attacker.X) <= attacker.Reach + RangedImpactReachGrace;
+            if (lockedTower && _targetScratch.Count > 0 && attacker.Definition.maxTargets == 1)
+                _targetScratch.Clear();
 
             if (_targetScratch.Count > 0)
             {
                 if (IsTerraMatch) damage *= FamilySupport(attacker);
                 if (isRanged)
                 {
-                    for (int i = 0; i < _targetScratch.Count; i++)
+                    int shots = attacker.Definition.maxTargets + (attacker.Kindled ? 1 : 0);
+                    int targets = _targetScratch.Count;
+                    float extra = attacker.Ability == UnitAbility.Eblana ? Fire(attacker.Side).secondaryDamage *
+                        (attacker.Kindled ? attacker.EmpoweredAttack : 1f) : attacker.Power;
+                    if (terraVolley && enemyBase.IsAlive &&
+                        (lockedTower || targets < shots && Mathf.Abs(enemyBase.X - attacker.X) <= attacker.Reach))
+                    {
+                        // A tower uses one of the existing projectiles. Only unit hits can
+                        // receive family bonuses or trigger the cleaner's execution damage.
+                        targets = Mathf.Min(targets, shots - 1);
+                        SpawnUnitParabolicProjectile(attacker, enemyBase.X, .35f,
+                            lockedTower ? attacker.Power : extra, -1, true);
+                    }
+                    for (int i = 0; i < targets; i++)
                     {
                         BattleUnitState t = _targetScratch[i];
                         float jitter = attacker.IsCleaner && attacker.Executing ? 0 : _rng.NextFloat(-0.14f, 0.14f);
                         float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
                         float hit = attacker.IsCleaner && attacker.Executing ? Family(attacker.Side).executionDamage :
-                            attacker.Ability == UnitAbility.Eblana && i > 0 ? Fire(attacker.Side).secondaryDamage *
-                                (attacker.Kindled ? attacker.EmpoweredAttack : 1f) : damage;
+                            attacker.Ability == UnitAbility.Eblana && (i > 0 || lockedTower) ? extra : damage;
                         SpawnUnitParabolicProjectile(attacker, aimX, t.VisualYOffset, hit, t.UnitId, false);
                     }
                 }
@@ -406,7 +428,6 @@ namespace ArknightsPlinko.Battle
                 return true;
             }
 
-            BaseTowerState enemyBase = attacker.Side == FactionSide.Left ? RightBase : LeftBase;
             float baseDist = (enemyBase.X - attacker.X) * attacker.ForwardDirection;
             float baseReachGrace = isRanged
                 ? RangedImpactReachGrace

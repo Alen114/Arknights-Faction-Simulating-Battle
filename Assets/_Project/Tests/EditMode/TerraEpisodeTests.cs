@@ -81,6 +81,12 @@ namespace ArknightsPlinko.Tests.EditMode
         {
             var first = Resources.Load<MatchSetupSO>("Episodes/EP01/MatchSetup_EP01");
             Assert.AreNotSame(first.plinkoConfig, match.plinkoConfig);
+            Assert.AreEqual(0, first.towerRangeOverride);
+            Assert.AreEqual(8, sim.LeftBase.AttackRange);
+            Assert.AreEqual(8, sim.RightBase.AttackRange);
+            Assert.AreEqual(70, sim.RightBase.AttackDamage);
+            Assert.AreEqual(.25f, sim.LeftBase.AttackInterval);
+            Assert.IsTrue(match.leftFaction.roster.Concat(match.rightFaction.roster).All(unit => unit.attackRange < sim.LeftBase.AttackRange));
             Assert.AreEqual(JsonUtility.ToJson(first.plinkoConfig), JsonUtility.ToJson(match.plinkoConfig));
             var family = (SiracusaSkillSO)match.rightFaction.factionSkill;
             foreach (var u in match.leftFaction.roster.Concat(match.rightFaction.roster).Append(family.cleaner))
@@ -112,6 +118,7 @@ namespace ArknightsPlinko.Tests.EditMode
                 foreach (var unit in first.leftFaction.roster) original.EnqueueSpawn(Left, unit);
                 original.Tick(.02f);
                 Assert.IsFalse(original.SingleLine);
+                Assert.AreEqual(9, original.LeftBase.AttackRange);
                 Assert.Greater(original.Units.Select(u => u.VisualYOffset).Distinct().Count(), 1);
             }
         }
@@ -501,6 +508,74 @@ namespace ArknightsPlinko.Tests.EditMode
             Step(14);
             Assert.AreEqual(reserve.MaxHp - wolf.Power, reserve.CurrentHp);
             Assert.AreEqual(HitEffectKind.WolfSecond, hits.Last().HitKind);
+        }
+
+        [Test]
+        public void IgniterAlreadyAimingAtTheTowerDoesNotShootANewArrival()
+        {
+            var unit = Put(Left, 2, sim.LaneLength - 6f);
+            Call("StartWindup", unit, AttackMode.Normal, 0, true);
+            Put(Right, 1, sim.LaneLength - 2, 1000);
+            Call("ExecuteUnitAttack", unit, 1f);
+            var shot = sim.Projectiles.Single(p => p.SourceUnitId == unit.UnitId);
+            Assert.IsTrue(shot.TargetsBase);
+            Assert.AreEqual(unit.Power, shot.Damage);
+        }
+
+        [TestCase(false, 1)]
+        [TestCase(true, 1)]
+        [TestCase(true, 2)]
+        public void TowerCanUseASpareProjectileButNeverAddsAnExtraShot(bool leader, int enemies)
+        {
+            var side = leader ? Left : Right;
+            float x = leader ? sim.LaneLength - 4.8f : 5f;
+            var unit = Put(side, leader ? 4 : 2, x);
+            for (int i = 0; i < enemies; ++i)
+                Put(leader ? Right : Left, 1, leader ? sim.LaneLength - 1.4f : 1.4f, 5000);
+            Call("StartWindup", unit, AttackMode.Normal, sim.Units.Last().UnitId, false);
+            Call("ExecuteUnitAttack", unit, 1f);
+            var shots = sim.Projectiles.Where(p => p.SourceUnitId == unit.UnitId).ToList();
+            Assert.AreEqual(2, shots.Count);
+            Assert.AreEqual(enemies, shots.Count(p => !p.TargetsBase));
+            if (enemies == 1) Assert.AreEqual(leader ? fire.secondaryDamage : unit.Power, shots.Single(p => p.TargetsBase).Damage);
+        }
+
+        [Test]
+        public void AVolleyOutsideTowerRangeUsesOnlyUnitTargets()
+        {
+            var leader = Put(Left, 4, sim.LaneLength - match.leftFaction.roster[3].attackRange - 1f);
+            var target = Put(Right, 1, sim.LaneLength - 4, 1500);
+            Call("StartWindup", leader, AttackMode.Normal, target.UnitId, false);
+            Call("ExecuteUnitAttack", leader, 1f);
+            var shot = sim.Projectiles.Single(p => p.SourceUnitId == leader.UnitId);
+            Assert.AreEqual(target.UnitId, shot.TargetUnitId);
+            Assert.AreEqual(leader.Power, shot.Damage);
+        }
+
+        [Test]
+        public void ASecondClawCanStrikeTheTowerWhenTheLastDefenderFalls()
+        {
+            var target = Put(Left, 1, 2, 85);
+            var wolf = Put(Right, 4, 4);
+            wolf.BeginWindup(target.UnitId);
+            Call("StrikeWolf", wolf, false);
+            Assert.IsFalse(target.IsAlive);
+            Assert.AreEqual(sim.LeftBase.MaxHp, sim.LeftBase.CurrentHp);
+            Call("StrikeWolf", wolf, true);
+            Assert.AreEqual(sim.LeftBase.MaxHp - wolf.Power, sim.LeftBase.CurrentHp);
+        }
+
+        [Test]
+        public void DominionMustBeInsideSplashRangeAndHaveAFreeTargetToReachTheTower()
+        {
+            var host = Put(Right, 3, sim.LaneLength - 1, 4000);
+            void Burst(float x, int cap) => Call("Blast", Left, x, fire.explosionRadius, cap, fire.damage, fire.burn,
+                HitEffectKind.Dominion, host);
+            Burst(sim.LaneLength - fire.explosionRadius - .1f, fire.targets);
+            Burst(host.X, 1);
+            Assert.AreEqual(sim.RightBase.MaxHp, sim.RightBase.CurrentHp);
+            Burst(host.X, fire.targets);
+            Assert.AreEqual(sim.RightBase.MaxHp - 200, sim.RightBase.CurrentHp);
         }
 
         [Test]

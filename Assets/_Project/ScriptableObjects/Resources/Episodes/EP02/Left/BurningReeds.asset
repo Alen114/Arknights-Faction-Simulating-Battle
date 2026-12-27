@@ -25,9 +25,9 @@ MonoBehaviour:
   spreadTime: 1
   smallWidth: 2
   smallDuration: 3
-  igniteInterval: 6
+  igniteInterval: 3
   proximity: 1.5
-  guardReduction: 0.15
+  guardReduction: 0.5
   deathDamage: 45
   deathRadius: 1.5
   normalLimit: 200
@@ -39,7 +39,7 @@ MonoBehaviour:
   guardBurn: 60
   igniterBurn: 50
   deathBurn: 60
-  castRange: 5
+  castRange: 5.8
   sealDuration: 2
   explosionRadius: 1.5
   damage: 200

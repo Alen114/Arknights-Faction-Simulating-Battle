@@ -138,25 +138,26 @@ namespace ArknightsPlinko.Battle
         {
             wolf.SecondStrike = false;
             var kind = second ? HitEffectKind.WolfSecond : HitEffectKind.ArtsBurst;
-            if (wolf.LockedTargetIsBase)
-            {
-                ApplyHitToBase(wolf.Side == FactionSide.Left ? RightBase : LeftBase, wolf.Power, kind, wolf.Definition.unitId);
-            }
-            else
+            bool hitTower = wolf.LockedTargetIsBase &&
+                Mathf.Abs(EnemyBaseX(wolf.Side) - wolf.X) <= wolf.Reach + RangedImpactReachGrace;
+            if (!hitTower)
             {
                 var target = FindAliveUnitById(wolf.LockedTargetUnitId);
                 if (target == null || !target.Targetable || Mathf.Abs(target.X - wolf.X) > wolf.Reach + RangedImpactReachGrace)
                 {
-                    if (!TryAcquireTargetForWindup(wolf, out int next, out bool tower) || tower)
+                    if (!TryAcquireTargetForWindup(wolf, out int next, out hitTower))
                     {
                         wolf.SecondStrike = !second;
                         return !second;
                     }
-                    target = FindAliveUnitById(next);
-                    if (!second) wolf.Relock(next);
+                    target = hitTower ? null : FindAliveUnitById(next);
+                    if (!second && !hitTower) wolf.Relock(next);
                 }
-                ApplyHitToUnit(target, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
+                if (target != null)
+                    ApplyHitToUnit(target, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
             }
+            if (hitTower)
+                ApplyHitToBase(wolf.Side == FactionSide.Left ? RightBase : LeftBase, wolf.Power, kind, wolf.Definition.unitId);
             if (second) _bus.Publish(new TerraEvent(TerraCue.WolfStrike, wolf.Side, wolf.X, wolf.VisualYOffset));
             wolf.SecondStrike = !second;
             return true;

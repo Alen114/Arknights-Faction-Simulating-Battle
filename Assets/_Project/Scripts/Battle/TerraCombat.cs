@@ -150,6 +150,7 @@ namespace ArknightsPlinko.Battle
                         var f = Fire(side);
                         _bus.Publish(new TerraEvent(TerraCue.Detonate, side, u.X, u.VisualYOffset, u.UnitId));
                         Blast(side, u.X, f.explosionRadius, f.targets, f.damage, f.burn, HitEffectKind.Dominion, u);
+                        if (IsEnded) return;
                     }
                 }
                 if (!u.CanFight || u.IsDrone || u.IsBlade) continue;

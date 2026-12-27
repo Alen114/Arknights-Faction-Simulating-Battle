@@ -130,6 +130,14 @@ namespace ArknightsPlinko.Battle
                 ApplyHitToUnit(target, damage, 0, kind, -target.ForwardDirection);
                 AddBurn(target, Fire(side), burn);
             }
+            // Dominion can catch the tower at the host's feet. No tower debuff,
+            // elemental build-up or extra target beyond the ordinary splash budget.
+            if (kind == HitEffectKind.Dominion && _area.Count < limit)
+            {
+                var tower = side == FactionSide.Left ? RightBase : LeftBase;
+                if (Mathf.Abs(tower.X - x) <= radius)
+                    ApplyHitToBase(tower, damage, kind);
+            }
         }
     }
 }

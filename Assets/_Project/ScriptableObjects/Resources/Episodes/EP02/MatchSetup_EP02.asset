@@ -20,5 +20,6 @@ MonoBehaviour:
   laneLength: 40
   maxUnitsPerSide: 120
   secondBossUnlockAtSeconds: 450
+  towerRangeOverride: 8
   useFixedSeed: 0
   randomSeed: 20261219
