@@ -182,7 +182,7 @@ namespace ArknightsPlinko.Visual.Spine38
             }
         }
 
-        private bool _secondForm, _ember, _unload;
+        private bool _secondForm, _ember, _emberBlocked, _unload;
         private bool _returning;
         private bool _summon, _drone;
         private bool _enraged, _kindled;
@@ -222,12 +222,25 @@ namespace ArknightsPlinko.Visual.Spine38
                 _skeletonAnim.AnimationState.ClearTracks();
                 _skeletonAnim.Skeleton.SetToSetupPose();
                 _returning = false;
-                if (_ember) TrySetAnimation("Move_2", true);
+                if (_ember)
+                {
+                    _emberBlocked = unit.EmberBlocked;
+                    string loop = _emberBlocked ? "Idle_2" : "Move_2";
+                    if (_skeletonAnim.Skeleton.Data.FindAnimation("Start") != null &&
+                        _skeletonAnim.Skeleton.Data.FindAnimation(loop) != null && TrySetAnimation("Start", false))
+                        _skeletonAnim.AnimationState.AddAnimation(0, loop, true, 0f);
+                    else TrySetAnimation(loop, true);
+                }
                 else if (unit.IsAlive) TrySetAnimation(_map.moveAnimation, true);
             }
+            if (_ember && !_returning && unit.IsAlive && !unit.EmberRising && _emberBlocked != unit.EmberBlocked &&
+                _skeletonAnim.AnimationState.GetCurrent(0)?.Animation?.Name != "Start")
+            {
+                _emberBlocked = unit.EmberBlocked;
+                TrySetAnimation(_emberBlocked ? "Idle_2" : "Move_2", true);
+            }
             // Finish the rise at the simulation deadline, before an immediate attack can replace it.
-            if (_ember && !_returning && unit.IsAlive &&
-                unit.EmberRemaining <= (unit.Ability == UnitAbility.FlameGuard ? 1.2f : 1f))
+            if (!_returning && unit.EmberRising)
                 _returning = TrySetAnimation("Revive", false);
             _tint = unit.Hidden && !unit.IsCleaner && !unit.IsEmber ? new Color(0.65f, 0.78f, 1f, 0.33f) :
                 unit.Enraged ? new Color(1f, 0.72f, 0.65f) : Color.white;

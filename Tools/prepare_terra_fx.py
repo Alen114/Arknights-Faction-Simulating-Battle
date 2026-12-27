@@ -53,6 +53,11 @@ if args.extras:
         'EnemyFX/enemy_wlfmster': (
             'b_buff_01_02 b_buff_01_03 b_buff_01_04 b_buff_01_05 b_buff_03 '
             'b_buff_02 b_buff_02_02 b_skill_loop_start b_skill_loop_start_02'),
+        # Body/Attack casts both layers on the same event. RebornToDefault
+        # uses revive_3 and revive_4 together for the Flame Soldier.
+        'EnemyFX/enemy_duskld': 'attack_start_02',
+        'EnemyFX/enemy_duskls': 'revive_4',
+        'EnemyFX/enemy_1290': 'attack_01',
     }
 prefabs = {}
 for key, names in selected.items():

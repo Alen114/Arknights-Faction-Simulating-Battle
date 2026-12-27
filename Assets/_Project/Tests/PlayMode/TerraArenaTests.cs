@@ -221,7 +221,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                 .Invoke(sim, new object[] { unit, 5000f, 0f, HitEffectKind.MeleeSlash, 1, null, null });
             yield return null;
             yield return null;
-            Assert.IsTrue(unit.Hidden && unit.IsEmber);
+            Assert.IsTrue(unit.Hidden && unit.IsEmber && !unit.EmberBlocked);
             var root = GameObject.Find("SpineUnit_" + unit.Definition.unitId).transform;
             Assert.IsNotNull(root.Find("common_invisible"));
             Assert.IsNull(root.Find("enemy_sgkill_buff"));
@@ -233,7 +233,45 @@ namespace ArknightsPlinko.Tests.PlayMode
             yield return null;
             yield return null;
             Assert.IsFalse(unit.Hidden);
+            Assert.IsTrue(unit.EmberBlocked);
             Assert.IsTrue(root.Find("common_invisible") == null);
+        }
+
+        [UnityTest]
+        public IEnumerator ExtinguishedAshCancelsBothLayersOfTheRise()
+        {
+            if (!Resources.Load<GameObject>("TerraExtras/enemy_duskls_revive_4"))
+                Assert.Ignore("Local EP02 supplemental effects have not been imported.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            var sim = game.Simulation;
+            game.ManualSpawnUnit(FactionSide.Left, 0);
+            sim.Tick(.02f);
+            var unit = sim.Units.First();
+            unit.MoveForward(1, 7, sim.LaneLength);
+            var apply = typeof(BattleSimulation).GetMethod("ApplyHitToUnit",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            void Hit() => apply.Invoke(sim, new object[] { unit, 5000f, 0f, HitEffectKind.MeleeSlash, 1, null, null });
+            Hit();
+            yield return null;
+            yield return null;
+            Assert.NotNull(GameObject.Find("enemy_duskls_idle_2"));
+            Assert.IsNull(GameObject.Find("enemy_duskls_revive_4"));
+            for (int i = 0; i < 200 && !unit.EmberRising; i++) sim.Tick(.02f);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(unit.EmberRising);
+            Assert.NotNull(GameObject.Find("enemy_duskls_revive_3"));
+            Assert.NotNull(GameObject.Find("enemy_duskls_revive_4"));
+            for (int i = 0; i < 5; i++) Hit();
+            Assert.IsFalse(unit.EmberRising);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(GameObject.Find("enemy_duskls_revive_3") == null);
+            Assert.IsTrue(GameObject.Find("enemy_duskls_revive_4") == null);
+            Assert.IsFalse(unit.Returned);
         }
 
         [UnityTest]

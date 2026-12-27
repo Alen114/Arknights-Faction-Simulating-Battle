@@ -27,6 +27,9 @@ namespace ArknightsPlinko.Battle
         public bool IsEmber { get; private set; }
         public bool Returned { get; private set; }
         public float EmberRemaining => EmberTime;
+        public bool EmberBlocked { get; internal set; }
+        public bool EmberRising => IsEmber && IsAlive && EmberRemaining <=
+            (Ability == UnitAbility.FlameGuard ? 1.2f : 1f);
         public bool NearFlame { get; internal set; }
         public bool InHostileFire { get; internal set; }
         public bool Sealed => SealTime > 0;
@@ -75,6 +78,7 @@ namespace ArknightsPlinko.Battle
         internal void ReturnFromEmber(float fraction)
         {
             IsEmber = false;
+            EmberBlocked = false;
             Hidden = false;
             RevealDelay = 0f;
             Returned = true;
@@ -102,6 +106,7 @@ namespace ArknightsPlinko.Battle
         {
             bool blocked = NearOpponent(u, rules.detectionRange)
                 || Mathf.Abs(EnemyBaseX(u.Side) - u.X) <= rules.detectionRange;
+            u.EmberBlocked = blocked;
             u.RevealDelay = blocked ? rules.emberRestoreDelay : Countdown(u.RevealDelay, dt);
             u.Hidden = !blocked && u.RevealDelay <= 0f;
             return blocked;

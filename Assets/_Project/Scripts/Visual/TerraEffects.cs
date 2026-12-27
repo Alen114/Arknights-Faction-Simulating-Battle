@@ -340,13 +340,13 @@ namespace ArknightsPlinko.Visual
                 Leader + (marked ? "attack_start_03_02" : "attack_start_02_02"), "C_Weapon_01", scale, dir);
             if (starting && (u.Mode == AttackMode.Dominion || u.Mode == AttackMode.Kindle))
                 Flash(Leader + (ignite ? "skill_03_start_01" : "skill_01_start_01"), feet, 1.45f, ignite ? 1.7f : scale * .88f, dir, e);
-            if (!attacking || e.LeaderReleaseCycle == u.AttackCycleId) return;
+            if (!attacking || e.ReleaseCycle == u.AttackCycleId) return;
             if (spear && !marked && time >= .9f)
                 Flash(Leader + "attack_start_02_01", feet, .86f, 1.85f, dir, e);
             else if (u.Mode == AttackMode.Normal && !winding)
                 Flash(Leader + "attack_start_01", feet, .75f, scale * .88f, dir, e);
             else return;
-            e.LeaderReleaseCycle = u.AttackCycleId;
+            e.ReleaseCycle = u.AttackCycleId;
         }
 
         // Keep the wolf's constant coat of smoke above its body but behind the
@@ -411,6 +411,58 @@ namespace ArknightsPlinko.Visual
             }
         }
 
+        private void SyncFlameTroop(UnitViewEntry e, BattleUnitState u, bool alive)
+        {
+            bool guard = u.Ability == UnitAbility.FlameGuard;
+            int dir = u.ForwardDirection;
+            string prefix = guard ? "enemy_duskld_" : "enemy_duskls_";
+            float scale = e.VisualScale / .27f;
+            bool ember = u.IsAlive && u.IsEmber;
+            FollowTerraBone(ref e.AuraFx, e, ember && !u.EmberRising, prefix + "idle_2",
+                guard ? "C_wow" : "C_What", scale * (guard ? .49f : .56f), dir);
+            if (guard)
+            {
+                LoopFx(ref e.BuffFx, e, alive && u.NearFlame, prefix + "shield", 0, scale, dir);
+                bool attacking = alive && u.Phase != UnitActionPhase.Move;
+                float time = u.Phase == UnitActionPhase.Windup ? u.PhaseTimer : u.WindupSeconds + u.PhaseTimer;
+                FollowTerraBone(ref e.SpearFx, e, attacking && time < 1.4f,
+                    prefix + "attack_start_02", "F_Weapon", scale, dir);
+            }
+            else
+            {
+                FollowTerraBone(ref e.BuffFx, e, alive && u.NearFlame,
+                    prefix + "weapon_buff", "C_Weapon", scale, dir);
+                if (ember && !e.Ember) Flash(prefix + "revive_2", e.LastWorldPos, 1f, scale, dir, e);
+            }
+            e.Ember = ember;
+            // RebornToDefault has two simultaneous layers. Start both with the
+            // Revive animation, and let the owner cancel them when ash is extinguished.
+            if (u.EmberRising && !e.EmberRising)
+            {
+                Flash(prefix + (guard ? "revive_1" : "revive_3"), e.LastWorldPos, 1.05f, scale, dir, e);
+                Flash(prefix + (guard ? "revive_2" : "revive_4"), e.LastWorldPos, .85f, scale, dir, e);
+            }
+            e.EmberRising = u.EmberRising;
+        }
+
+        private void SyncCasterRelease(UnitViewEntry e, BattleUnitState u, Vector3 hand)
+        {
+            if (u.Phase == UnitActionPhase.Move || e.ReleaseCycle == u.AttackCycleId) return;
+            bool igniter = u.Ability == UnitAbility.Igniter;
+            int dir = u.ForwardDirection;
+            float scale = e.VisualScale / .27f * .82f;
+            // Root-space prefabs already contain local emitter offsets. Center
+            // their flashes on the actual Spine muzzle without adding that offset twice.
+            if (igniter && e.LastAttackCycle != u.AttackCycleId)
+                Flash(Igniter + "attack_start", hand - new Vector3(.252f * dir, .513f) * scale, .7f, scale, dir, e);
+            float delay = igniter ? .6f : .4f;
+            if (u.Phase == UnitActionPhase.Windup && u.PhaseTimer < delay) return;
+            Vector3 center = igniter ? new Vector3(.269f * dir, .47f) : new Vector3(.352f * dir, .588f);
+            Flash(igniter ? Igniter + "attack_01" : "enemy_sgmag_attack_start",
+                hand - center * scale, .78f, scale, dir, e);
+            e.ReleaseCycle = u.AttackCycleId;
+        }
+
         private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u)
         {
             if (u.Ability < UnitAbility.FlameSoldier) return;
@@ -431,19 +483,10 @@ namespace ArknightsPlinko.Visual
                 Wolf + "b_buff_02_02", 0, e.IsBoss ? 1.86f : 1.38f);
             LoopFx(ref e.BurnFx, e, alive && u.Recovery > 0, "common_firedamage_debuff", .2f, .82f);
             if (e.HpFrame != null) SyncGauge(e, u);
-            bool guard = u.Ability == UnitAbility.FlameGuard;
-            if (guard || u.Ability == UnitAbility.FlameSoldier)
-            {
-                string prefix = guard ? "enemy_duskld_" : "enemy_duskls_";
-                LoopFx(ref e.AuraFx, e, u.IsAlive && u.IsEmber, prefix + "idle_2", .32f, 1f, dir);
-                LoopFx(ref e.BuffFx, e, alive && u.NearFlame, prefix + (guard ? "shield" : "weapon_buff"), .7f, 1, dir);
-                if (u.IsAlive && e.Ember != u.IsEmber)
-                {
-                    e.Ember = u.IsEmber;
-                    Flash(prefix + (u.IsEmber ? (guard ? "revive_1" : "revive_2") : (guard ? "revive_2" : "revive_3")),
-                        feet, 1.1f, 1.15f, dir);
-                }
-            }
+            if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.FlameSoldier)
+                SyncFlameTroop(e, u, alive);
+            if (alive && (u.Ability == UnitAbility.Igniter || u.Ability == UnitAbility.FamilyCaster))
+                SyncCasterRelease(e, u, weapon);
             if (u.Ability == UnitAbility.Eblana) SyncLeader(e, u, alive, weapon);
             if (u.Ability == UnitAbility.Igniter)
                 LoopFx(ref e.BuffFx, e, alive && u.MarkedForNewLife, Leader + "buff_01", .08f, 1.28f, dir);
@@ -460,11 +503,14 @@ namespace ArknightsPlinko.Visual
             string start = null;
             switch (u.Ability)
             {
-                case UnitAbility.FlameSoldier: start = "enemy_duskls_attack_start"; break;
-                case UnitAbility.FlameGuard: start = "enemy_duskld_attack_start_01"; break;
-                case UnitAbility.Igniter: start = Igniter + "attack_start"; break;
+                case UnitAbility.FlameSoldier:
+                case UnitAbility.FlameGuard:
+                    // Retain the full blade attachment; keep the wide sweep
+                    // between the common floor and the health plates.
+                    Flash(u.Ability == UnitAbility.FlameGuard ? "enemy_duskld_attack_start_01" : "enemy_duskls_attack_start",
+                        feet + new Vector3(.21f * dir, .78f), 1.36f, e.VisualScale / .27f * .61f, dir, e);
+                    break;
                 case UnitAbility.FamilyCar: start = "enemy_sgcar_attack"; break;
-                case UnitAbility.FamilyCaster: start = "enemy_sgmag_attack_start"; break;
                 case UnitAbility.Cleaner:
                     // spark already sits at (.453, .74) in the original prefab.
                     Flash("enemy_sgkill_attack_01_start", feet, .75f, e.VisualScale / .26f, dir, e);

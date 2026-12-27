@@ -23,10 +23,11 @@
 - 普通与精英的灼燃上限 200，Boss 400。爆发统一造成 400 点固定伤害，护盾优先，恢复期 10 秒。只在已有血条的左侧显示进度环。小兵同样结算爆发。
 - 叙拉古只靠技能槽攒血债。第 10 颗球派出灭迹人，首次对兵起手开始 8 秒清算。全队限两人，清算同时只生效一人。清算时优先恐惧目标、领袖、引火者，弩箭按目标编号和实际落点结算。清算者承受的普攻等直接伤害降低 15%，普通兵与轿车对兵伤害增加 15%。隐匿在近身、进入敌方火带、开始打塔时解除，脱离条件 1 秒后恢复。
 - 扎罗恐惧最多 3 人，攻速降低 35%，每秒流失 50、80、110 生命，扎罗损失 300 生命或死亡则提前结束。扎罗生命降到 60% 后，远古威慑降低 3.8 格内敌人 20% 攻速，与恐惧或第二只狼取最强。两名 Boss 均为单命。
+- 全部单位在同一条脚线上，站位避让只改显示。施法者向后错开，避开狼头和面罩，手动拖镜不受限。火灰的成形、受阻、移动、复生、消散依次使用本体的 Start、Idle_2、Move_2、Revive 和 Die_2。计次受击保留音画，不再连续显示 1 点飘字。
 
 ## 素材交接
 
-- 增补效果从 TerraExtras 载入。运行 `python -B -X utf8 Tools/prepare_terra_fx.py --extras` 后，在 Tools → Arknights Plinko → Rebuild local EP02 supplemental effects 重建。补充集和旧版原生资源目录均只保留在本机。
+- 增补效果从 TerraExtras 载入。运行 `python -B -X utf8 Tools/prepare_terra_fx.py --extras` 后，在 Tools → Arknights Plinko → Rebuild local EP02 supplemental effects 重建。补充集有 27 组效果，包括灭迹人两种面罩眼光、领袖强化挂件和枪击、扎罗爪光与威慑、逐火护卫的武器层、战士返场轮廓和引火者出手光。补充集和旧版原生资源目录均只保留在本机。
 
 - 九个原生 Spine 模型与头像在本机 Assets/_Project/Art/SpineEnemies。扎罗用 B_Attack 两个出手事件，恐惧沿用原施法时间，表现为 B_Skill_Begin → B_Skill_Loop 第一段 → B_Skill_End，领袖两形态各接入 Attack、Combat、Skill_1、Skill_2。Skill_b_3 取第 237 帧到点燃后的片段，仍在原第 276 帧生效。逐火兵保留 Move_2 和 Revive，轿车用 Die_1、Die_2 区分是否载员下车。
 - 60 个原生效果预制体、169 个材质、33 个网格存于独立的 ArknightsNative/TerraFX。需重建时在工程根运行 `python -B -X utf8 Tools/prepare_terra_fx.py`，再用 Unity 的 Tools → Arknights Plinko → Rebuild local Dublinn and Siracusa effects。本期用独立的 TerraParticles 着色器。按材质引用核对贴图，尤其是 smoke_47、flow_69、mask_12 与 enemy_dsuply_01。四张存在同名资源，勿用默认的同名映射覆盖。部分扰动、溶解和挂点与客户端有差异。扎罗的攻击动画有两处原蓝图未保留的节点路径，无法挂接的曲线已跳过。

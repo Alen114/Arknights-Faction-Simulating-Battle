@@ -40,11 +40,11 @@ namespace ArknightsPlinko.Visual
             public SpriteRenderer ShieldFill;
             public GameObject SealFx, TerrorFx, AuraFx, BuffFx, BurnFx, OfferingTrail;
             public SpriteRenderer Gauge;
-            public bool Ember, NativeExit;
+            public bool Ember, EmberRising, NativeExit;
             public int WolfSwipeCycle = -1;
             public int WolfFollowCycle = -1;
             public GameObject LeftPawFx, RightPawFx, ForearmFx, ChestFx, MenaceFx;
-            public int LeaderReleaseCycle = -1;
+            public int ReleaseCycle = -1;
             public GameObject EyeFx, TailFx, WaistFx, WeaponFx, SpearFx, FingerFx, FingerGlowFx;
             public SpriteRenderer Fracture;
             public SpriteRenderer Bind;
