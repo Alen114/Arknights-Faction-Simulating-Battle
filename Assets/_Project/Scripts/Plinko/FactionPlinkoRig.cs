@@ -63,6 +63,7 @@ namespace ArknightsPlinko.Plinko
         private const int ReinforcementCost = 12;
         private int _reinforcementBalls;
         private readonly int[] _unitSlotCharges = new int[4];
+        private System.Func<FactionSide, bool> _canDeployBoss;
         private readonly Stack<GameObject> _burstPool = new Stack<GameObject>();
         private readonly List<SplitBurstRing> _activeBursts = new List<SplitBurstRing>();
         private readonly Stack<GameObject> _returnOrbPool = new Stack<GameObject>();
@@ -149,8 +150,10 @@ namespace ArknightsPlinko.Plinko
             return transform.TransformPoint(new Vector3(-2.90f * m, PlinkoBoardGenerator.UpperCenterY + PlinkoBoardGenerator.UpperHeight * 0.5f - 0.28f, 0f));
         }
 
-        public void Initialize(FactionSide side, FactionDefinitionSO faction, PlinkoBoardConfigSO config, MatchEventBus bus, DeterministicRng rng)
+        public void Initialize(FactionSide side, FactionDefinitionSO faction, PlinkoBoardConfigSO config, MatchEventBus bus,
+            DeterministicRng rng, System.Func<FactionSide, bool> canDeployBoss = null)
         {
+            _canDeployBoss = canDeployBoss;
             _side = side;
             _faction = faction;
             _config = config;
@@ -368,6 +371,13 @@ namespace ArknightsPlinko.Plinko
 
             float dt = Time.fixedDeltaTime;
             _elapsedSeconds += dt;
+            if (_canDeployBoss != null && _unitSlotCharges[3] >= _faction.roster[3].plinkoBallCost &&
+                _canDeployBoss(_side))
+            {
+                _unitSlotCharges[3] = 0;
+                RequestDeployment(3);
+                PublishSlotCharge(3);
+            }
             if (_splitBurstFireCooldown > 0f) _splitBurstFireCooldown = Mathf.Max(0f, _splitBurstFireCooldown - dt);
             UpdateCannonVisualAngles();
             UpdateReturnOrbs(dt);
@@ -563,9 +573,17 @@ namespace ArknightsPlinko.Plinko
                 return;
             }
 
+            CreditUnitSlot(idx);
+            PublishSupplyState();
+        }
+
+        private void CreditUnitSlot(int idx)
+        {
             UnitDefinitionSO unitDef = _faction.roster[idx];
-            _unitSlotCharges[idx]++;
-            if (_unitSlotCharges[idx] >= unitDef.plinkoBallCost)
+            // A full T4 slot holds one reserve. Further hits still count towards infantry.
+            int cost = unitDef.plinkoBallCost;
+            _unitSlotCharges[idx] = Mathf.Min(_unitSlotCharges[idx] + 1, cost);
+            if (_unitSlotCharges[idx] >= cost && (idx != 3 || _canDeployBoss == null || _canDeployBoss(_side)))
             {
                 _unitSlotCharges[idx] = 0;
                 RequestDeployment(idx);
@@ -582,7 +600,6 @@ namespace ArknightsPlinko.Plinko
                 }
                 PublishReinforcementCharge();
             }
-            PublishSupplyState();
         }
 
         private void PublishReinforcementCharge()

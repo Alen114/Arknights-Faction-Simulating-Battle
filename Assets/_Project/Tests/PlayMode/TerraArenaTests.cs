@@ -138,6 +138,42 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator FullBossSlotStoresOneReserveAndKeepsFeedingInfantry()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var rig = (Plinko.FactionPlinkoRig)typeof(MatchController).GetField("leftPlinkoRig", flags).GetValue(game);
+            var credit = rig.GetType().GetMethod("CreditUnitSlot", flags);
+            int current = -1;
+            game.EventBus.Subscribe<UnitChargeChangedEvent>(e =>
+            {
+                if (e.Side == FactionSide.Left && e.SlotIndex == 3) current = e.CurrentBalls;
+            });
+            int cost = setup.leftFaction.roster[3].plinkoBallCost;
+            for (int i = 0; i < 3 * cost; i++) credit.Invoke(rig, new object[] {3});
+            game.ManualSpawnUnit(FactionSide.Left, 3);
+            var sim = game.Simulation;
+            sim.Tick(.02f);
+            var first = sim.Units.Single(u => u.Definition.tier == 4);
+            Assert.AreEqual(3 * cost / 12, sim.Units.Count(u => u.Definition.tier == 1));
+            Assert.AreEqual(cost, current);
+            typeof(BattleSimulation).GetMethod("ApplyHitToUnit", flags).Invoke(sim,
+                new object[] {first, 100000f, 0f, HitEffectKind.MeleeSlash, 1, null, null});
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.AreEqual(0, current);
+            Assert.AreNotEqual(first, sim.Units.Single(u => u.IsAlive && u.Definition.tier == 4));
+            game.RestartMatch();
+            yield return new WaitForFixedUpdate();
+            Assert.IsFalse(game.Simulation.Units.Any());
+            Assert.IsTrue(game.Simulation.CanDeployBoss(FactionSide.Left));
+        }
+
+        [UnityTest]
         public IEnumerator EpisodePickerLoadsNineSpinesThenReturnsToUnchangedFirstMatch()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

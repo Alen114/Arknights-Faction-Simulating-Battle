@@ -475,7 +475,8 @@ namespace ArknightsPlinko.UI
                     ResizeSlotBar(_cards[isLeft ? 0 : 1].SlotProgress[evt.SlotIndex], !isLeft,
                         Mathf.Clamp01((float)evt.CurrentBalls / Mathf.Max(1, evt.CostBalls)));
             }
-            arr[evt.SlotIndex].text = evt.CurrentBalls + " / " + evt.CostBalls;
+            arr[evt.SlotIndex].text = evt.SlotIndex == 3 && evt.CurrentBalls >= evt.CostBalls && evt.CostBalls > 0
+                ? "待命" : evt.CurrentBalls + " / " + evt.CostBalls;
 
             int[] prevArr = isLeft ? _lastLeftSlotBalls : _lastRightSlotBalls;
             float[] pulseArr = isLeft ? _leftSlotPulses : _rightSlotPulses;

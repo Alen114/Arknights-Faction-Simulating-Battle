@@ -171,12 +171,14 @@ namespace ArknightsPlinko.UI
 
             if (leftPlinkoRig != null)
             {
-                leftPlinkoRig.Initialize(FactionSide.Left, setup.leftFaction, setup.plinkoConfig, _bus, new DeterministicRng(seed + 101));
+                leftPlinkoRig.Initialize(FactionSide.Left, setup.leftFaction, setup.plinkoConfig, _bus,
+                    new DeterministicRng(seed + 101), Simulation.CanDeployBoss);
                 leftPlinkoRig.SetRunning(true);
             }
             if (rightPlinkoRig != null)
             {
-                rightPlinkoRig.Initialize(FactionSide.Right, setup.rightFaction, setup.plinkoConfig, _bus, new DeterministicRng(seed + 202));
+                rightPlinkoRig.Initialize(FactionSide.Right, setup.rightFaction, setup.plinkoConfig, _bus,
+                    new DeterministicRng(seed + 202), Simulation.CanDeployBoss);
                 rightPlinkoRig.SetRunning(true);
             }
 

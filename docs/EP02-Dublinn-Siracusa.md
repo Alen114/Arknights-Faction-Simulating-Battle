@@ -5,7 +5,7 @@
 ## 打开和调参
 
 1. 在 ArenaMain 点 Play，初始仍是 EP01。Game 视图按 H，在期次下拉框选择「EP02　深池逐火部队 VS 叙拉古家族」，点「加载对局」。再按 H 收起面板。
-2. [本期对局](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/MatchSetup_EP02.asset) 使用独立的左右阵营、技能、九份单位与动作映射，以及本期弹珠盘。默认随机种子。上层弹道、解锁、增援、塔和 40 格战场沿用第一期。T1 至 T4 成本为 1、4、9、18 球。
+2. [本期对局](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/MatchSetup_EP02.asset) 使用独立的左右阵营、技能、九份单位与动作映射，以及本期弹珠盘。默认随机种子。上层弹道、解锁、增援、塔和 40 格战场沿用第一期。T1 至 T4 深池耗球 1 / 4 / 9 / 24，叙拉古耗球 1 / 4 / 11 / 27。前 7 分 30 秒每边只允许一位在场首领，之后上限两位。首领满员时可存一份待命，之后落入的球仍计入 T1 增援。名额空出自动出兵。时点由本期 secondBossUnlockAtSeconds 控制，其他期默认 0 不启用。
 3. 普攻、生命、移速和射程改本期 Left 或 Right 里的 Unit 资产。深池技能及全队灼燃参数在 [BurningReeds](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/Left/BurningReeds.asset)，叙拉古技能及灭迹人引用在 [BloodDebt](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/Right/BloodDebt.asset)。两边独立复制，按 H 可用本期阵营与其他期混搭。
 
 | 档位 | 深池 · dublinn | 叙拉古 · siracusa |

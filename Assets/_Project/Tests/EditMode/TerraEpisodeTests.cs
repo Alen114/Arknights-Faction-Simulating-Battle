@@ -95,6 +95,45 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
+        public void BossSlotsIncludePendingOrdersAndUnlockPerTeamOnTheBattleClock()
+        {
+            Assert.AreEqual(1, sim.BossLimit);
+            Assert.AreEqual(450f, match.secondBossUnlockAtSeconds);
+            Step(22498);
+            var leader = match.leftFaction.roster[3];
+            var wolf = match.rightFaction.roster[3];
+            sim.EnqueueSpawn(Left, leader);
+            Assert.IsFalse(sim.CanDeployBoss(Left));
+            Assert.IsTrue(sim.CanDeployBoss(Right));
+            sim.EnqueueSpawn(Left, leader);
+            sim.EnqueueSpawn(Right, wolf);
+            sim.EnqueueSpawn(Left, match.leftFaction.roster[0]);
+            Step(1);
+            Assert.AreEqual(1, sim.BossLimit);
+            Assert.AreEqual(3, sim.Units.Count, "Rejecting an extra boss must not hold infantry behind it.");
+            Step(1);
+            Assert.AreEqual(2, sim.BossLimit);
+            for (int i = 0; i < 8; i++)
+            {
+                sim.EnqueueSpawn(Left, leader);
+                sim.EnqueueSpawn(Right, wolf);
+            }
+            Step(1);
+            Assert.AreEqual(2, sim.Units.Count(u => u.Definition == leader));
+            Assert.AreEqual(2, sim.Units.Count(u => u.Definition == wolf));
+            Hit(sim.Units.First(u => u.Definition == leader), 100000);
+            Assert.IsTrue(sim.CanDeployBoss(Left));
+            Assert.IsFalse(sim.CanDeployBoss(Right));
+            sim.EnqueueSpawn(Left, leader);
+            Assert.IsFalse(sim.CanDeployBoss(Left));
+            Step(1);
+            Assert.AreEqual(2, sim.Units.Count(u => u.IsAlive && u.Definition == leader));
+            using (var first = new BattleSimulation(Resources.Load<MatchSetupSO>("Episodes/EP01/MatchSetup_EP01"),
+                new MatchEventBus(), new DeterministicRng(10)))
+                Assert.AreEqual(int.MaxValue, first.BossLimit);
+        }
+
+        [Test]
         public void DominanceDealsTwoHundredAndChecksEachMeterIndependently()
         {
             var a = Put(Right, 3, 20, 1400);

@@ -20,7 +20,7 @@ MonoBehaviour:
   summon: {fileID: 0}
   skullSettings: {fileID: 0}
   bloodKnightSettings: {fileID: 0}
-  plinkoBallCost: 9
+  plinkoBallCost: 11
   unlockAtSeconds: 120
   maxHp: 1000
   initialShield: 0

@@ -45,6 +45,7 @@ namespace ArknightsPlinko.Battle
 
         private int _nextUnitId = 1;
         private int _nextProjectileId = 1;
+        private double _battleSeconds;
 
         public IReadOnlyList<BattleUnitState> Units => _units;
         public IReadOnlyList<ProjectileState> Projectiles => _projectiles;
@@ -88,9 +89,28 @@ namespace ArknightsPlinko.Battle
             _bus.Unsubscribe<UnitSpawnRequestedEvent>(HandleUnitSpawnRequested);
         }
 
+        public int BossLimit => _setup.secondBossUnlockAtSeconds <= 0f ? int.MaxValue :
+            (_battleSeconds + .0001 >= _setup.secondBossUnlockAtSeconds ? 2 : 1);
+
+        public bool CanDeployBoss(FactionSide side)
+        {
+            if (IsEnded) return false;
+            int free = BossLimit;
+            if (free == int.MaxValue) return true;
+            foreach (var unit in _units)
+                if (unit.Side == side && unit.IsAlive && unit.Definition.archetype == UnitArchetype.Boss && --free == 0)
+                    return false;
+            // Physics, a filled reserve and the manual controls may all request a spawn in one tick.
+            foreach (var pending in side == FactionSide.Left ? _leftSpawnQueue : _rightSpawnQueue)
+                if (pending.Definition.archetype == UnitArchetype.Boss && --free == 0)
+                    return false;
+            return true;
+        }
+
         public void EnqueueSpawn(FactionSide side, UnitDefinitionSO def, float? customWindupSeconds = null)
         {
             if (IsEnded || def == null) return;
+            if (def.archetype == UnitArchetype.Boss && !CanDeployBoss(side)) return;
             PendingSpawn item = new PendingSpawn { Side = side, Definition = def, CustomWindupSeconds = customWindupSeconds };
             if (side == FactionSide.Left) _leftSpawnQueue.Enqueue(item);
             else _rightSpawnQueue.Enqueue(item);
@@ -99,6 +119,7 @@ namespace ArknightsPlinko.Battle
         public void Tick(float dt)
         {
             if (IsEnded || dt <= 0f) return;
+            _battleSeconds += dt;
 
             LeftSkill.Tick(dt);
             RightSkill.Tick(dt);

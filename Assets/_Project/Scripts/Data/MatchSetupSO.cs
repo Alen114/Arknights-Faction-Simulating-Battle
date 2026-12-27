@@ -17,6 +17,8 @@ namespace ArknightsPlinko.Data
 
         [Min(10f)] public float laneLength = 40f;
         [Min(10)] public int maxUnitsPerSide = 120;
+        [Tooltip("0 沿用不限额规则。大于 0 时，每侧首领上限从 1 名在指定战斗秒数后增至 2 名。")]
+        [Min(0)] public float secondBossUnlockAtSeconds;
 
         [Header("确定性随机（方便复盘调平衡）")]
         public bool useFixedSeed = false;
