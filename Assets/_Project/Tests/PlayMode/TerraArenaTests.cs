@@ -548,6 +548,40 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator EachThirdSlotReportsItsOwnCostAndStillFundsInfantry()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                bool left = side == FactionSide.Left;
+                int cost = left ? 10 : 11;
+                var rig = (Plinko.FactionPlinkoRig)typeof(MatchController)
+                    .GetField(left ? "leftPlinkoRig" : "rightPlinkoRig", flags).GetValue(game);
+                var credit = rig.GetType().GetMethod("CreditUnitSlot", flags);
+                UnitChargeChangedEvent last = default;
+                game.EventBus.Subscribe<UnitChargeChangedEvent>(e =>
+                {
+                    if (e.Side == side && e.SlotIndex == 2) last = e;
+                });
+                for (int ball = 1; ball <= 12; ball++)
+                {
+                    credit.Invoke(rig, new object[] { 2 });
+                    game.Simulation.Tick(.02f);
+                    Assert.AreEqual(cost, last.CostBalls);
+                    Assert.AreEqual(ball % cost, last.CurrentBalls);
+                    var allies = game.Simulation.Units.Where(u => u.Side == side);
+                    Assert.AreEqual(ball / cost, allies.Count(u => u.Definition.tier == 3));
+                    Assert.AreEqual(ball / 12, allies.Count(u => u.Definition.tier == 1));
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator FullBossSlotStoresOneReserveAndKeepsFeedingInfantry()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
