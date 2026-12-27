@@ -84,11 +84,19 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(0, first.towerRangeOverride);
             Assert.AreEqual(8, sim.LeftBase.AttackRange);
             Assert.AreEqual(8, sim.RightBase.AttackRange);
-            Assert.AreEqual(70, sim.RightBase.AttackDamage);
+            Assert.AreEqual(0, first.towerDamageOverride);
+            Assert.AreEqual(55, sim.LeftBase.AttackDamage);
+            Assert.AreEqual(55, sim.RightBase.AttackDamage);
+            using (var original = new BattleSimulation(first, new MatchEventBus(), new DeterministicRng(120)))
+            {
+                Assert.AreEqual(70, original.LeftBase.AttackDamage);
+                Assert.AreEqual(70, original.RightBase.AttackDamage);
+            }
             Assert.AreEqual(.25f, sim.LeftBase.AttackInterval);
             Assert.IsTrue(match.leftFaction.roster.Concat(match.rightFaction.roster).All(unit => unit.attackRange < sim.LeftBase.AttackRange));
             Assert.AreEqual(JsonUtility.ToJson(first.plinkoConfig), JsonUtility.ToJson(match.plinkoConfig));
             var family = (SiracusaSkillSO)match.rightFaction.factionSkill;
+            Assert.AreEqual(105, family.cleaner.attackDamage);
             foreach (var u in match.leftFaction.roster.Concat(match.rightFaction.roster).Append(family.cleaner))
             {
                 Assert.NotNull(u.iconSprite, u.unitId);

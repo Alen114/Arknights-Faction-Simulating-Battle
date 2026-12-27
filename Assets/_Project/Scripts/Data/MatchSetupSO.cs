@@ -21,6 +21,8 @@ namespace ArknightsPlinko.Data
         [Min(0)] public float secondBossUnlockAtSeconds;
         [Tooltip("两侧留声机的攻防覆盖半径。0 沿用原始设定。")]
         [Min(0)] public float towerRangeOverride;
+        [Tooltip("两侧留声机的单发伤害。0 沿用原始设定。")]
+        [Min(0)] public float towerDamageOverride;
 
         [Header("确定性随机（方便复盘调平衡）")]
         public bool useFixedSeed = false;

@@ -24,7 +24,7 @@ MonoBehaviour:
   unlockAtSeconds: 120
   maxHp: 950
   initialShield: 0
-  attackDamage: 95
+  attackDamage: 105
   attackInterval: 1.65
   attackWindupRatio: 0.24242425
   attackRange: 7

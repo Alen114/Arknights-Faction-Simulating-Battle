@@ -66,8 +66,9 @@ namespace ArknightsPlinko.Battle
             _rng = rng;
 
             float coverage = setup.towerRangeOverride > 0 ? setup.towerRangeOverride : BaseTowerState.DefaultAttackRange;
-            LeftBase = new BaseTowerState(FactionSide.Left, 0f, setup.leftFaction.baseMaxHp, coverage);
-            RightBase = new BaseTowerState(FactionSide.Right, setup.laneLength, setup.rightFaction.baseMaxHp, coverage);
+            float power = setup.towerDamageOverride > 0 ? setup.towerDamageOverride : BaseTowerState.DefaultAttackDamage;
+            LeftBase = new BaseTowerState(FactionSide.Left, 0f, setup.leftFaction.baseMaxHp, coverage, attackDamage: power);
+            RightBase = new BaseTowerState(FactionSide.Right, setup.laneLength, setup.rightFaction.baseMaxHp, coverage, attackDamage: power);
             LeftSkill = new FactionSkillController(FactionSide.Left, setup.leftFaction.factionSkill, bus);
             RightSkill = new FactionSkillController(FactionSide.Right, setup.rightFaction.factionSkill, bus);
 

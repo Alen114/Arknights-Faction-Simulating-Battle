@@ -21,5 +21,6 @@ MonoBehaviour:
   maxUnitsPerSide: 120
   secondBossUnlockAtSeconds: 600
   towerRangeOverride: 8
+  towerDamageOverride: 55
   useFixedSeed: 0
   randomSeed: 20261219
