@@ -349,14 +349,15 @@ namespace ArknightsPlinko.Visual.Spine38
             {
                 _skeletonAnim.AnimationState.TimeScale = 1f;
                 // A_Die_End gets the knight back on his feet. Forced defeat must end on the fall.
-                string clip = _unload || _ember ? "Die_2" : _secondForm ? "B_Die" : _map.dieAnimation;
+                string clip = _unload || _ember || _kindled ? "Die_2" : _secondForm ? "B_Die" : _map.dieAnimation;
                 if (clip == "A_Die_End") clip = "A_Die_Start";
                 dieAnim = _skeletonAnim.Skeleton.Data.FindAnimation(clip);
             }
 
             if (dieAnim != null && _skeletonAnim.AnimationState != null)
             {
-                _dieClipDuration = _summon ? 0.42f : Mathf.Clamp(dieAnim.Duration, 0.42f, 0.92f);
+                // The leader's final fall has a four-second bone track for the weapon and flames.
+                _dieClipDuration = _kindled ? dieAnim.Duration : _summon ? 0.42f : Mathf.Clamp(dieAnim.Duration, 0.42f, 0.92f);
                 if (_summon) _skeletonAnim.AnimationState.TimeScale = dieAnim.Duration / _dieClipDuration;
                 _skeletonAnim.AnimationState.SetAnimation(0, dieAnim, false);
             }

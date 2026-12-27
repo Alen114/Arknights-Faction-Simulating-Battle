@@ -27,11 +27,11 @@
 
 ## 素材交接
 
-- 增补效果从 TerraExtras 载入。运行 `python -B -X utf8 Tools/prepare_terra_fx.py --extras` 后，在 Tools → Arknights Plinko → Rebuild local EP02 supplemental effects 重建。补充集有 27 组效果，包括灭迹人两种面罩眼光、领袖强化挂件和枪击、扎罗爪光与威慑、逐火护卫的武器层、战士返场轮廓和引火者出手光。补充集和旧版原生资源目录均只保留在本机。
+- 增补效果从 TerraExtras 载入。运行 `python -B -X utf8 Tools/prepare_terra_fx.py --extras` 后，在 Tools → Arknights Plinko → Rebuild local EP02 supplemental effects 重建。补充集有 31 组效果，包括灭迹人两种面罩眼光、领袖强化挂件、枪击与四层退场、扎罗爪光与威慑、逐火护卫的武器层、战士返场轮廓和引火者出手光。补充集和旧版原生资源目录均只保留在本机。
 
-- 九个原生 Spine 模型与头像在本机 Assets/_Project/Art/SpineEnemies。扎罗用 B_Attack 两个出手事件，恐惧沿用原施法时间，表现为 B_Skill_Begin → B_Skill_Loop 第一段 → B_Skill_End，领袖两形态各接入 Attack、Combat、Skill_1、Skill_2。Skill_b_3 取第 237 帧到点燃后的片段，仍在原第 276 帧生效。逐火兵保留 Move_2 和 Revive，轿车用 Die_1、Die_2 区分是否载员下车。
+- 九个原生 Spine 模型与头像在本机 Assets/_Project/Art/SpineEnemies。扎罗用 B_Attack 两个出手事件，恐惧沿用原施法时间，表现为 B_Skill_Begin → B_Skill_Loop 第一段 → B_Skill_End，领袖两形态各接入 Attack、Combat、Skill_1、Skill_2。转形后阵亡按原始 Die_2 播放 4 秒，强化后的眼光、尾焰、腰焰和武器各自跟骨收束。击倒立即释放名额。Skill_b_3 取第 237 帧到点燃后的片段，仍在原第 276 帧生效。逐火兵保留 Move_2 和 Revive，轿车用 Die_1、Die_2 区分是否载员下车。
 - 60 个原生效果预制体、169 个材质、33 个网格存于独立的 ArknightsNative/TerraFX。需重建时在工程根运行 `python -B -X utf8 Tools/prepare_terra_fx.py`，再用 Unity 的 Tools → Arknights Plinko → Rebuild local Dublinn and Siracusa effects。本期用独立的 TerraParticles 着色器。按材质引用核对贴图，尤其是 smoke_47、flow_69、mask_12 与 enemy_dsuply_01。四张存在同名资源，勿用默认的同名映射覆盖。部分扰动、溶解和挂点与客户端有差异。扎罗的攻击动画有两处原蓝图未保留的节点路径，无法挂接的曲线已跳过。
-- 地火保留原生火苗与余火粒子，去掉俯视地块的方形背景和边缘网格。侧视火带按格合并重叠区域，熄灭时保留最后一批粒子。主宰将引爆点移到目标躯干，移除十字地格的方块底图。远程发射点跟随 Muzzle 或 C_Muzzle，引火者补回弹体 projectile_crossbow_new。第二期原生死亡动作完毕后短淡出。
+- 地火保留原生火苗与余火粒子，去掉俯视地块的方形背景和边缘网格。侧视火带按格合并重叠区域，熄灭时保留最后一批粒子。主宰将引爆点移到目标躯干，移除十字地格的方块底图。远程发射点跟随 Muzzle 或 C_Muzzle，引火者补回弹体 projectile_crossbow_new。第二期原生死亡动作末段短淡出。
 - 元素条使用 BattleCommon 中 panel_enemy_boss_info/ep_slider 的敌方底图、着色层、内圈、进度和两个破裂精灵。灼燃色取自原预制体的 #E3531A，恢复期灰色、爆条提示持续 0.32 秒为本项目适配。重建精灵、弹体和粒子的命令与上述步骤相同。
 
 ## 音画核对

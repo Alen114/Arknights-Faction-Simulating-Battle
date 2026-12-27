@@ -60,7 +60,13 @@ if args.extras:
         'EnemyFX/enemy_1290': 'attack_01',
     }
 prefabs = {}
-for key, names in selected.items():
+groups = list(selected.items())
+if args.extras:
+    # The death prefab immediately starts these four effects on the same
+    # mounts as AtkUp. Append last to preserve the earlier material IDs.
+    groups.append(('EnemyFX/enemy_ncrmcr', 'c2_buff_eye_end_01 c2_buff_tail_end_01 '
+                                          'c2_buff_waist_end_01 c2_buff_weapon_end_01'))
+for key, names in groups:
     group = fx.load(key + '.json')['prefabs']
     prefix = key.split('/')[1].replace('enemy_1290', 'enemy_1290_duflm') + '_' if key.startswith('EnemyFX/') else ''
     for part in names.split():

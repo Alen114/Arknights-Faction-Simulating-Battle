@@ -286,6 +286,52 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator KindledLeaderFinishesTheFourExitTracksAfterLeavingTheRoster()
+        {
+            const string prefix = "enemy_ncrmcr_c2_buff_";
+            if (!Resources.Load<GameObject>("TerraExtras/" + prefix + "weapon_end_01"))
+                Assert.Ignore("Local EP02 supplemental effects have not been imported.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            var sim = game.Simulation;
+            game.ManualSpawnUnit(FactionSide.Left, 3);
+            game.ManualSpawnUnit(FactionSide.Right, 2);
+            sim.Tick(.02f);
+            var leader = sim.Units.Single(a => a.Ability == UnitAbility.Eblana);
+            var car = sim.Units.Single(a => a.Ability == UnitAbility.FamilyCar);
+            leader.MoveForward(1, 18 / leader.Definition.moveSpeed, sim.LaneLength);
+            car.MoveForward(1, 18 / car.Definition.moveSpeed, sim.LaneLength);
+            leader.ApplyDamage(leader.MaxHp * .6f);
+            sim.Tick(.02f);
+            Assert.IsTrue(leader.Kindled);
+            yield return null;
+            yield return null;
+            var root = GameObject.Find("SpineUnit_enemy_1536_ncrmcr").transform;
+            Assert.NotNull(root.Find(prefix + "eye_01"));
+            leader.ApplyDamage(leader.MaxHp);
+            Assert.IsTrue(sim.CanDeployBoss(FactionSide.Left));
+            yield return null;
+            yield return null;
+            Assert.Greater(root.GetComponent<IUnitVisual>().DieClipDuration, 3.9f);
+            foreach (var slot in new[] { "eye", "tail", "waist", "weapon" })
+            {
+                Assert.IsNull(root.Find(prefix + slot + "_01"));
+                Assert.NotNull(root.Find(prefix + slot + "_end_01"));
+            }
+            for (int i = 0; i < 120; ++i) sim.Tick(.02f);
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            view.SyncFromSimulation(.1f);
+            Assert.IsFalse(sim.Units.Contains(leader));
+            Assert.NotNull(root.Find(prefix + "weapon_end_01"));
+            for (int i = 0; i < 45; ++i) view.SyncFromSimulation(.1f);
+            yield return null;
+            Assert.IsTrue(root == null);
+            Assert.IsNull(GameObject.Find(prefix + "weapon_end_01"));
+        }
+
+        [UnityTest]
         public IEnumerator ExtinguishedAshCancelsBothLayersOfTheRise()
         {
             if (!Resources.Load<GameObject>("TerraExtras/enemy_duskls_revive_4"))

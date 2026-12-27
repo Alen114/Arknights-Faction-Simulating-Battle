@@ -305,6 +305,22 @@ namespace ArknightsPlinko.Visual
             }
         }
 
+        // enemy_ncrmcr_die_01 dispatches four effects together. The unit may
+        // leave the simulation while the Spine animation still moves these bones.
+        private void SyncLeaderExit(UnitViewEntry e)
+        {
+            float scale = e.VisualScale / .27f;
+            int dir = e.LeaderExitDirection;
+            FollowTerraBone(ref e.EyeFx, e, e.DeathElapsed <= 3f,
+                Leader + "c2_buff_eye_end_01", "F_L_Eye_1", scale, dir, false);
+            FollowTerraBone(ref e.TailFx, e, e.DeathElapsed <= 40f / 30f,
+                Leader + "c2_buff_tail_end_01", "F_Tail_A", scale, dir, false);
+            FollowTerraBone(ref e.WaistFx, e, e.DeathElapsed <= 26f / 30f,
+                Leader + "c2_buff_waist_end_01", "F_Waist_01", scale * .62f, dir, false);
+            FollowTerraBone(ref e.WeaponFx, e, e.DeathElapsed <= 85f / 30f,
+                Leader + "c2_buff_weapon_end_01", "C_Weapon_01", scale, dir);
+        }
+
         private void SyncLeader(UnitViewEntry e, BattleUnitState u, bool alive, Vector3 weapon)
         {
             int dir = u.ForwardDirection;
@@ -487,7 +503,7 @@ namespace ArknightsPlinko.Visual
                 SyncFlameTroop(e, u, alive);
             if (alive && (u.Ability == UnitAbility.Igniter || u.Ability == UnitAbility.FamilyCaster))
                 SyncCasterRelease(e, u, weapon);
-            if (u.Ability == UnitAbility.Eblana) SyncLeader(e, u, alive, weapon);
+            if (u.Ability == UnitAbility.Eblana && !e.IsDying) SyncLeader(e, u, alive, weapon);
             if (u.Ability == UnitAbility.Igniter)
                 LoopFx(ref e.BuffFx, e, alive && u.MarkedForNewLife, Leader + "buff_01", .08f, 1.28f, dir);
             if (u.IsCleaner) SyncCleaner(e, u, alive);
@@ -497,7 +513,11 @@ namespace ArknightsPlinko.Visual
             {
                 if (u.Ability == UnitAbility.FamilyCar && !u.CarEngaged) Flash("enemy_sgcar_die_1", feet, 1.3f, 1.2f, dir);
                 if (u.Ability == UnitAbility.FamilySoldier) Flash("enemy_sgman_die_01", feet, .9f, 1f, dir);
-                if (u.Ability == UnitAbility.Eblana) Flash(Leader + "die_01", feet, 1.6f, 1.45f, dir);
+                if (u.Ability == UnitAbility.Eblana)
+                {
+                    if (u.Kindled) e.LeaderExitDirection = dir;
+                    Flash(Leader + "die_01", feet, 1.6f, 1.45f, dir);
+                }
             }
             if (!alive || u.AttackCycleId == e.LastAttackCycle || u.Phase == UnitActionPhase.Move) return;
             string start = null;

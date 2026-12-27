@@ -41,6 +41,7 @@ namespace ArknightsPlinko.Visual
             public GameObject SealFx, TerrorFx, AuraFx, BuffFx, BurnFx, OfferingTrail;
             public SpriteRenderer Gauge;
             public bool Ember, EmberRising, NativeExit;
+            public int LeaderExitDirection;
             public int WolfSwipeCycle = -1;
             public int WolfFollowCycle = -1;
             public GameObject LeftPawFx, RightPawFx, ForearmFx, ChestFx, MenaceFx;
@@ -1423,6 +1424,7 @@ namespace ArknightsPlinko.Visual
             // The shared red dissolve and second shard burst obscure both in a crowd.
             if (entry.NativeExit)
             {
+                if (entry.LeaderExitDirection != 0) SyncLeaderExit(entry);
                 float fade = Mathf.SmoothStep(1f, 0f, (entry.DeathElapsed - dieEnd + .07f) / .24f);
                 entry.Visual.SetDeathVisualProgress(0, 0, fade);
                 if (entry.GroundShadow != null)
