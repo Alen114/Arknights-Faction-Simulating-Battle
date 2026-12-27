@@ -127,8 +127,8 @@ namespace ArknightsPlinko.Tests.EditMode
         public void BossSlotsIncludePendingOrdersAndUnlockPerTeamOnTheBattleClock()
         {
             Assert.AreEqual(1, sim.BossLimit);
-            Assert.AreEqual(450f, match.secondBossUnlockAtSeconds);
-            Step(22498);
+            Assert.AreEqual(600f, match.secondBossUnlockAtSeconds);
+            Step(Mathf.RoundToInt(match.secondBossUnlockAtSeconds / .02f) - 2);
             var leader = match.leftFaction.roster[3];
             var wolf = match.rightFaction.roster[3];
             sim.EnqueueSpawn(Left, leader);

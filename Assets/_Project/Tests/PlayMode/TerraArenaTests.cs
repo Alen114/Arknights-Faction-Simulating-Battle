@@ -39,7 +39,7 @@ namespace ArknightsPlinko.Tests.PlayMode
             Assert.IsTrue(game.StartMatch(second));
             Assert.Less(cam.orthographicSize, size);
             var sim = game.Simulation;
-            sim.Tick(451f);
+            sim.Tick(second.secondBossUnlockAtSeconds + 1f);
             for (int i = 0; i < 3; i++)
             {
                 game.ManualSpawnUnit(FactionSide.Left, 3);

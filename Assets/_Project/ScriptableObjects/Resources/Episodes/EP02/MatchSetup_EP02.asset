@@ -19,7 +19,7 @@ MonoBehaviour:
   plinkoConfig: {fileID: 11400000, guid: 89197ac7c3c206b409d9f33b82438e45, type: 2}
   laneLength: 40
   maxUnitsPerSide: 120
-  secondBossUnlockAtSeconds: 450
+  secondBossUnlockAtSeconds: 600
   towerRangeOverride: 8
   useFixedSeed: 0
   randomSeed: 20261219
