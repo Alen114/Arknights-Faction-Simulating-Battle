@@ -22,21 +22,21 @@ MonoBehaviour:
   bloodKnightSettings: {fileID: 0}
   plinkoBallCost: 9
   unlockAtSeconds: 120
-  maxHp: 800
+  maxHp: 950
   initialShield: 0
-  attackDamage: 75
-  attackInterval: 1.8
-  attackWindupRatio: 0.22222224
-  attackRange: 5.5
+  attackDamage: 95
+  attackInterval: 1.65
+  attackWindupRatio: 0.24242425
+  attackRange: 6.5
   maxTargets: 1
   moveSpeed: 2
   knockbackForce: 0.4
   knockbackResist: 0.1
-  projectileSpeed: 19
+  projectileSpeed: 26
   projectileKind: 4
   projectileArcHeight: 0.42
   projectileSplashRadius: 0
-  visualScale: 0.51
+  visualScale: 0.61
   placeholderColor: {r: 1, g: 1, b: 1, a: 1}
   iconSprite: {fileID: 21300000, guid: 6d8227662fd502945a1759bda508be3b, type: 3}
   spineAnimationMap: {fileID: 11400000, guid: 5727058e5f69ad8499a44d577fedb56e, type: 2}

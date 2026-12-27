@@ -83,6 +83,8 @@ namespace ArknightsPlinko.Battle
                 else if (own != null && gap <= own.proximity &&
                     (u.Ability == UnitAbility.FlameSoldier || u.Ability == UnitAbility.FlameGuard)) u.NearFlame = true;
             }
+            // Being lit is independent of the post-burst elemental recovery timer.
+            u.InHostileFire = exposed;
             if (u.Recovery > 0)
             {
                 u.Recovery = Countdown(u.Recovery, dt);

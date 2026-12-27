@@ -289,10 +289,79 @@ namespace ArknightsPlinko.Tests.EditMode
             Put(Left, 3, first.X - 4, 8000);
             Step(25);
             Assert.IsTrue(first.Executing);
-            Assert.AreEqual(120f, sim.Projectiles.First(p => p.SourceUnitId == first.UnitId).Damage);
+            Assert.AreEqual(180f, sim.Projectiles.First(p => p.SourceUnitId == first.UnitId).Damage);
             Charge(Right); Charge(Right); Step(120);
             Assert.AreEqual(2, sim.Units.Count(u => u.IsCleaner));
             Assert.AreEqual(1, sim.Units.Count(u => u.Executing));
+            Assert.AreEqual(0, sim.RightSkill.CurrentCharge);
+        }
+
+        [Test]
+        public void CleanerPicksTheLeaderThroughAFrontRankAndKeepsTheVictimAtImpact()
+        {
+            var front = Put(Left, 3, 21, 5000);
+            var leader = Put(Left, 4, 20.94f);
+            Charge(Right);
+            var killer = sim.Units.Single(u => u.IsCleaner);
+            killer.MoveForward(1, (killer.X - 25) / killer.Definition.moveSpeed, sim.LaneLength);
+            Step(2);
+            Assert.IsTrue(killer.Executing && killer.Hidden);
+            Assert.AreEqual(leader.UnitId, killer.LockedTargetUnitId);
+            Step(21);
+            var shot = sim.Projectiles.Single(p => p.SourceUnitId == killer.UnitId);
+            Assert.IsTrue(shot.IsExecution);
+            Assert.AreEqual(leader.UnitId, shot.TargetUnitId);
+            Step(12);
+            Assert.AreEqual(leader.MaxHp - 180, leader.CurrentHp);
+            Assert.AreEqual(front.MaxHp, front.CurrentHp);
+            Assert.AreEqual(HitEffectKind.Execution, hits.Last().HitKind);
+            Hit(killer, 100);
+            Assert.AreEqual(killer.MaxHp - 85, killer.CurrentHp);
+            Call("AddBurn", killer, fire, fire.normalLimit);
+            Assert.AreEqual(killer.MaxHp - 485, killer.CurrentHp);
+        }
+
+        [Test]
+        public void BlockingOrActualFlameRevealsCleanerThenStealthRestoresAfterOneSecond()
+        {
+            Charge(Right);
+            var killer = sim.Units.Single(u => u.IsCleaner);
+            killer.MoveForward(1, (killer.X - 25) / killer.Definition.moveSpeed, sim.LaneLength);
+            var blocker = Put(Left, 3, 23.5f, 5000);
+            Step(1);
+            Assert.IsFalse(killer.Hidden);
+            Hit(blocker, 10000);
+            Step(49);
+            Assert.IsFalse(killer.Hidden);
+            Step(2);
+            Assert.IsTrue(killer.Hidden);
+            Call("AddBurn", killer, fire, fire.normalLimit);
+            Call("SmallFire", Left, killer.X);
+            Step(1);
+            Assert.IsTrue(killer.InHostileFire && killer.Recovery > 0);
+            Assert.IsFalse(killer.Hidden);
+            Step(200);
+            Assert.IsTrue(killer.Hidden && !killer.InHostileFire);
+        }
+
+        [Test]
+        public void OnlyOnePaidExecutionAtATimeAndTheSecondWindowWaits()
+        {
+            Put(Left, 3, 20, 50000);
+            Charge(Right);
+            var first = sim.Units.Single(u => u.IsCleaner);
+            first.MoveForward(1, 7.5f, sim.LaneLength);
+            Step(10);
+            Charge(Right);
+            var second = sim.Units.Last(u => u.IsCleaner);
+            second.MoveForward(1, 7.5f, sim.LaneLength);
+            Step(45);
+            Assert.IsTrue(first.Executing && !second.Executing);
+            Assert.IsTrue(sim.RightSkill.IsActive);
+            Step(365);
+            Assert.IsFalse(first.Executing);
+            Step(80);
+            Assert.IsTrue(second.Executing);
             Assert.AreEqual(0, sim.RightSkill.CurrentCharge);
         }
 

@@ -14,6 +14,7 @@ namespace ArknightsPlinko.Battle
         public readonly FactionSide Side;
         public readonly AttackMode Mode;
         public readonly bool SecondForm;
+        public readonly bool Executing;
 
         public CombatActionEvent(CombatAction action, BattleUnitState unit)
         {
@@ -22,6 +23,7 @@ namespace ArknightsPlinko.Battle
             Side = unit.Side;
             Mode = unit.Mode;
             SecondForm = unit.SecondForm || unit.Kindled;
+            Executing = unit.Executing && !unit.LockedTargetIsBase;
         }
     }
 
@@ -281,6 +283,7 @@ namespace ArknightsPlinko.Battle
                 mode = unit.CloseCombat ? AttackMode.Slam : AttackMode.Grenade;
             }
             if (unit.IsCleaner && !tower && unit.CleanerReady) BeginExecution(unit);
+            if (unit.Executing && !tower) id = ExecutionTarget(unit)?.UnitId ?? id;
             if (unit.Ability == UnitAbility.Eblana && !tower &&
                 Mathf.Abs(FindAliveUnitById(id).X - unit.X) <= Fire(unit.Side).spearReach)
                 mode = AttackMode.LeaderMelee;

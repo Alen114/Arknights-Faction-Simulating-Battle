@@ -9,7 +9,7 @@ namespace ArknightsPlinko.UI
     // Owned by MatchController. The match owns the event bus and clears it on restart.
     internal sealed class BattleAudio
     {
-        private enum Group { Troop, Boss, Skill, UI }
+        private enum Group { Troop, Specialist, Boss, Skill, UI }
 
         private sealed class Cue
         {
@@ -106,6 +106,8 @@ namespace ArknightsPlinko.UI
         private readonly Cue CarWreck = new Cue("e_imp_carcrush_1", .050f, .86f, Group.Troop, 0f, .88f);
         private readonly Cue CleanerShot = new Cue("e_atk_crossbow_d", .109f, .33f, Group.Troop, .044f);
         private readonly Cue CleanerHit = new Cue("e_imp_crossbow_d", .080f, .23f, Group.Troop, .038f, .34f);
+        private readonly Cue ExecutionShot = new Cue("e_atk_crossbow_d", .115f, .31f, Group.Specialist, .044f);
+        private readonly Cue ExecutionHit = new Cue("e_imp_crossbow_d", .089f, .21f, Group.Specialist, .038f, .34f);
 
         private sealed class Voice
         {
@@ -250,7 +252,7 @@ namespace ArknightsPlinko.UI
                 Play(MagicCast, e.Side, windup: e.Definition.attackInterval * e.Definition.attackWindupRatio);
                 return;
             }
-            if (e.Definition.ability == UnitAbility.Cleaner) { Play(CleanerShot, e.Side); return; }
+            if (e.Definition.ability == UnitAbility.Cleaner) { Play(e.Executing ? ExecutionShot : CleanerShot, e.Side); return; }
             if (e.Definition.ability == UnitAbility.FamilyCar) { Play(CarStart, e.Side); return; }
             if (e.Definition.ability == UnitAbility.BloodKnight)
             {
@@ -270,6 +272,7 @@ namespace ArknightsPlinko.UI
             switch (kind)
             {
                 case HitEffectKind.Scorch: Play(Scorch, side); return;
+                case HitEffectKind.Execution: Play(ExecutionHit, side, true); return;
                 case HitEffectKind.WolfSecond: Play(WolfSecond, side); return;
                 case HitEffectKind.LeaderSpear: Play(SpearHit, side, true); return;
                 case HitEffectKind.LeaderSweep:
@@ -349,7 +352,7 @@ namespace ArknightsPlinko.UI
             if (cue.Priority == Group.Troop)
                 _nextTroop = now + (Time.timeScale > 1f ? .095f : .055f);
             else if (cue.Priority != Group.UI || cue == Victory)
-                _duckUntil = Mathf.Max(_duckUntil, now + (cue.Priority == Group.Boss ? .32f : .8f));
+                _duckUntil = Mathf.Max(_duckUntil, now + (cue.Priority == Group.Specialist ? .17f : cue.Priority == Group.Boss ? .32f : .8f));
 
             v.Source.Stop();
             v.Sound = cue;
@@ -359,7 +362,8 @@ namespace ArknightsPlinko.UI
             if (contact && cue == ArrowHit)
                 offset = .038f;
             // Faster playback shortens the animation lead-in but must not pitch-shift the sound.
-            if (cue == CleanerShot && Time.timeScale > 1f) offset = .445f - .400f / Time.timeScale;
+            if ((cue == CleanerShot || cue == ExecutionShot) && Time.timeScale > 1f)
+                offset = .445f - .400f / Time.timeScale;
             if (cue == MagicCast) offset = Mathf.Max(0, .555f - windup / Mathf.Max(.01f, Time.timeScale));
             // A pooled voice may have just played a trimmed, longer effect.
             // Reset its cursor even for an untrimmed impact, before Play seeks.

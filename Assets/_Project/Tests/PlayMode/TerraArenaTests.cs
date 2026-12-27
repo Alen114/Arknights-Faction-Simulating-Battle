@@ -108,6 +108,8 @@ namespace ArknightsPlinko.Tests.PlayMode
             var root = GameObject.Find("SpineUnit_enemy_1283_sgkill").transform;
             Assert.IsTrue(cleaner.Hidden);
             Assert.NotNull(root.Find("enemy_sgkill_buff"));
+            Assert.NotNull(root.Find("HpBar"));
+            Assert.Greater(root.Find("HpBar").localPosition.y, 3.3f, "The cleaner needs clearance above the moving mask.");
             Assert.IsNull(root.Find("common_invisible"));
             Assert.NotNull(root.Find("enemy_sgkill_eye_01"));
             Assert.IsNull(root.Find("enemy_sgkill_eye_02"));

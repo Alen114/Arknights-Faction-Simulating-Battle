@@ -28,19 +28,53 @@ namespace ArknightsPlinko.Battle
         private void UpdateCleaner(BattleUnitState u, float dt)
         {
             u.ExecutionTime = Countdown(u.ExecutionTime, dt);
-            if (u.LockedTargetIsBase || Mathf.Abs(EnemyBaseX(u.Side) - u.X) <= u.Reach ||
-                NearOpponent(u, Family(u.Side).revealRange)) u.Revealed = true;
-            u.Hidden = !u.Revealed;
+            var rules = Family(u.Side);
+            bool lit = u.InHostileFire || u.LockedTargetIsBase || Mathf.Abs(EnemyBaseX(u.Side) - u.X) <= u.Reach ||
+                NearOpponent(u, rules.revealRange);
+            if (lit) u.RevealDelay = rules.restoreDelay;
+            u.Hidden = !lit && u.RevealDelay <= .0001f;
         }
 
         private void BeginExecution(BattleUnitState unit)
         {
-            foreach (var other in _units)
-                if (other.IsCleaner && other.Side == unit.Side) other.ExecutionTime = 0;
+            // The next paid cleaner waits instead of cutting short another one's window.
+            if (Skill(unit.Side).IsActive) return;
             unit.CleanerReady = false;
             unit.ExecutionTime = Family(unit.Side).baseDurationSeconds;
             Skill(unit.Side).SetWindow(unit.ExecutionTime);
             _bus.Publish(new TerraEvent(TerraCue.Execution, unit.Side, unit.X, unit.VisualYOffset));
+        }
+
+        private static int ExecutionPriority(BattleUnitState unit)
+        {
+            if (unit.IsEmber) return 0;
+            if (unit.Frightened) return 6;
+            if (unit.Ability == UnitAbility.Eblana) return 5;
+            if (unit.Ability == UnitAbility.Igniter) return 4;
+            return Mathf.Min(3, unit.Definition.tier);
+        }
+
+        private BattleUnitState ExecutionTarget(BattleUnitState cleaner)
+        {
+            BattleUnitState best = null;
+            foreach (var enemy in _units)
+            {
+                if (enemy.Side == cleaner.Side || !CanSelect(cleaner, enemy) || enemy.IsInvincible) continue;
+                float dist = (enemy.X - cleaner.X) * cleaner.ForwardDirection;
+                if (dist < -MeleeBackDetectMargin || dist > cleaner.Reach) continue;
+                int rank = ExecutionPriority(enemy);
+                if (best == null || rank > ExecutionPriority(best) ||
+                    (rank == ExecutionPriority(best) && enemy.CurrentHp < best.CurrentHp))
+                    best = enemy;
+            }
+            return best;
+        }
+
+        private float FamilySupport(BattleUnitState attacker)
+        {
+            if (attacker.Ability != UnitAbility.FamilySoldier && attacker.Ability != UnitAbility.FamilyCaster &&
+                attacker.Ability != UnitAbility.FamilyCar) return 1f;
+            return Skill(attacker.Side).IsActive ? 1f + Family(attacker.Side).familyAttackBonus : 1f;
         }
 
         private bool CastTerror(BattleUnitState caster)

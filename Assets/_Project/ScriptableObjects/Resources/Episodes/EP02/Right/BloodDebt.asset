@@ -25,8 +25,11 @@ MonoBehaviour:
   cleanerLimit: 2
   passengers: 3
   revealRange: 2
-  executionDamage: 120
-  executionInterval: 1.25
+  restoreDelay: 1
+  executionDamage: 180
+  executionInterval: 1.08
+  executionReduction: 0.15
+  familyAttackBonus: 0.15
   terrorRange: 5
   terrorCooldown: 14
   breakDamage: 300

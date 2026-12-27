@@ -8,7 +8,9 @@ namespace ArknightsPlinko.Data
         [Header("血债账款 · 清算持续时间用 baseDurationSeconds")]
         public UnitDefinitionSO cleaner;
         public int cleanerLimit = 2, passengers = 3;
-        public float revealRange = 2, executionDamage = 120, executionInterval = 1.25f;
+        public float revealRange = 2, restoreDelay = 1, executionDamage = 180, executionInterval = 1.08f;
+        [Range(0, .5f)] public float executionReduction = .15f;
+        [Range(0, .5f)] public float familyAttackBonus = .15f;
         [Header("溶血骇惧")]
         public float terrorRange = 5, terrorCooldown = 14, breakDamage = 300, attackSlow = .35f;
         public int terrorTargets = 3;

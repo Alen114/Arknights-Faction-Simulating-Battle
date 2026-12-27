@@ -17,6 +17,7 @@ namespace ArknightsPlinko.Battle
         public bool AppliesFracture => Fracture != null;
         internal SkullParameters Fracture { get; set; }
         public bool IsBloodShot { get; internal set; }
+        public bool IsExecution { get; internal set; }
         public bool IsSponsorShot { get; internal set; }
         public int ProjectileId { get; }
         public FactionSide Side { get; }

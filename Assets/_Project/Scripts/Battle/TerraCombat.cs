@@ -27,6 +27,7 @@ namespace ArknightsPlinko.Battle
         public bool Returned { get; private set; }
         public float EmberRemaining => EmberTime;
         public bool NearFlame { get; internal set; }
+        public bool InHostileFire { get; internal set; }
         public bool Sealed => SealTime > 0;
         public bool Frightened => FearCaster != null;
         public float MenaceRadius { get; internal set; }
@@ -45,7 +46,7 @@ namespace ArknightsPlinko.Battle
         internal float FlameTime, SealTime, SealProtection, CastDelay, ShieldTime, LostLife, EmberTime, Detection;
         internal float FearTime, FearStart, FearSlow, ExecutionTime, IgnitionDelay;
         internal int FearIndex;
-        internal bool Sacrificed, SecondStrike, CleanerReady, Revealed;
+        internal bool Sacrificed, SecondStrike, CleanerReady;
         internal BattleUnitState FearCaster;
         internal void CooldownSecondsForExecution(float interval) => CooldownSeconds = Mathf.Max(.05f, interval - WindupSeconds);
 
@@ -66,7 +67,7 @@ namespace ArknightsPlinko.Battle
             ResetToMoveAfterWhiff();
             Stun = Bleed = Mark = Burn = Recovery = FlameTime = 0f;
             FearCaster = null;
-            Hidden = NearFlame = false;
+            Hidden = NearFlame = InHostileFire = false;
         }
 
         internal void ReturnFromEmber(float fraction)
@@ -182,7 +183,7 @@ namespace ArknightsPlinko.Battle
                 u.FearCaster = null;
                 u.MenaceRadius = 0f;
                 u.MenaceSlow = 0f;
-                u.NearFlame = false;
+                u.NearFlame = u.InHostileFire = false;
             }
         }
 

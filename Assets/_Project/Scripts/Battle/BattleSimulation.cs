@@ -369,12 +369,13 @@ namespace ArknightsPlinko.Battle
 
             if (_targetScratch.Count > 0)
             {
+                if (IsTerraMatch) damage *= FamilySupport(attacker);
                 if (isRanged)
                 {
                     for (int i = 0; i < _targetScratch.Count; i++)
                     {
                         BattleUnitState t = _targetScratch[i];
-                        float jitter = _rng.NextFloat(-0.14f, 0.14f);
+                        float jitter = attacker.IsCleaner && attacker.Executing ? 0 : _rng.NextFloat(-0.14f, 0.14f);
                         float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
                         float hit = attacker.IsCleaner && attacker.Executing ? Family(attacker.Side).executionDamage :
                             attacker.Ability == UnitAbility.Eblana && i > 0 ? Fire(attacker.Side).secondaryDamage *
@@ -480,6 +481,7 @@ namespace ArknightsPlinko.Battle
                 SourceDefinitionId = attacker.Definition.unitId,
                 Fracture = attacker.Mode == AttackMode.Grenade ? attacker.Skull : null,
                 IsBloodShot = attacker.SecondForm,
+                IsExecution = attacker.Executing && !targetsBase,
                 IsSponsorShot = attacker.Mode == AttackMode.Sponsor
             });
             _bus.Publish(new CombatActionEvent(CombatAction.Launch, attacker));
@@ -508,6 +510,7 @@ namespace ArknightsPlinko.Battle
         private static HitEffectKind ResolveProjectileHitKind(ProjectileState proj)
         {
             if (proj.IsTowerArtsShot) return HitEffectKind.TowerArts;
+            if (proj.IsExecution) return HitEffectKind.Execution;
             if (proj.IsBloodShot) return HitEffectKind.BloodShot;
             switch (proj.VisualKind)
             {
@@ -527,6 +530,18 @@ namespace ArknightsPlinko.Battle
             float backMargin = isRanged ? MeleeBackDetectMargin : MeleeImpactBackGrace;
             float reachGrace = isRanged ? RangedImpactReachGrace : MeleeImpactReachGrace;
             bool knightSweep = attacker.IsKnight && !isRanged;
+            if (attacker.Executing && !attacker.LockedTargetIsBase)
+            {
+                var chosen = FindAliveUnitById(attacker.LockedTargetUnitId);
+                if (chosen == null || !CanSelect(attacker, chosen) || chosen.IsInvincible || chosen.IsEmber ||
+                    Mathf.Abs(chosen.X - attacker.X) > range + RangedImpactReachGrace)
+                    chosen = ExecutionTarget(attacker);
+                if (chosen != null)
+                {
+                    output.Add(chosen);
+                    return;
+                }
+            }
             float impactRange = knightSweep ? range : attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : range + reachGrace;
             if (knightSweep) backMargin = 0f;
 
@@ -679,10 +694,12 @@ namespace ArknightsPlinko.Battle
                     {
                         // Two independent shots must not both hit the same stacked target.
                         BattleUnitState victim;
-                        if (proj.Source != null && (proj.Source.Ability == UnitAbility.Eblana || proj.Source.Ability == UnitAbility.FamilyCaster))
+                        if (proj.Source != null && (proj.Source.Ability == UnitAbility.Eblana ||
+                            proj.Source.Ability == UnitAbility.FamilyCaster || proj.Source.IsCleaner))
                         {
                             victim = FindAliveUnitById(proj.TargetUnitId);
-                            if (victim != null && (victim.IsEmber || Mathf.Abs(victim.X - proj.TargetX) > proj.HitRadius)) victim = null;
+                            if (victim != null && (victim.IsEmber && (!proj.Source.IsCleaner || !CanSelect(proj.Source, victim)) ||
+                                Mathf.Abs(victim.X - proj.TargetX) > proj.HitRadius)) victim = null;
                         }
                         else victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius, proj);
                         if (victim != null && victim.Targetable)
@@ -692,7 +709,7 @@ namespace ArknightsPlinko.Battle
                                 IgniteImpact(proj.Source, victim, proj.TargetX);
                             hitAny = true;
                         }
-                        else if (enemyBase.IsAlive && Mathf.Abs(enemyBase.X - proj.TargetX) <= 0.45f)
+                        else if (!proj.IsExecution && enemyBase.IsAlive && Mathf.Abs(enemyBase.X - proj.TargetX) <= 0.45f)
                         {
                             ApplyHitToBase(enemyBase, proj.Damage, hitKind, proj.SourceDefinitionId);
                             hitAny = true;
@@ -738,6 +755,8 @@ namespace ArknightsPlinko.Battle
             {
                 if (victim.NearFlame && victim.Ability == UnitAbility.FlameGuard)
                     damage *= 1f - Fire(victim.Side).guardReduction;
+                if (victim.IsCleaner && victim.Executing)
+                    damage *= 1f - Family(victim.Side).executionReduction;
                 if (victim.Mark > 0f) damage *= victim.MarkMultiplier;
                 if (guard)
                     damage *= victim.SecondForm ? victim.Knight.secondGuardMultiplier : victim.Knight.firstGuardMultiplier;

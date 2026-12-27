@@ -1796,7 +1796,7 @@ namespace ArknightsPlinko.Visual
             shadowGo.layer = BattleBackgroundLayer;
             SpriteRenderer shadowSr = shadowGo.AddComponent<SpriteRenderer>();
             shadowSr.sprite = shadowSp;
-            shadowSr.enabled = !u.IsSummon;
+            shadowSr.enabled = u.IsCleaner || !u.IsSummon;
             if (u.IsBlade && _bladeTrail != null && !_bossFx.ContainsKey(BladeFx + "move_01")) AttachBladeTrail(root);
             shadowSr.color = new Color(1f, 1f, 1f, isBoss ? 0.64f : 0.56f);
             shadowSr.sortingOrder = 14;
@@ -1809,13 +1809,14 @@ namespace ArknightsPlinko.Visual
                 1f);
             shadowGo.transform.localScale = shadowScale;
 
-            bool showHealth = isBoss || (u.Definition != null && u.Definition.tier == 3 && !u.IsSummon);
+            bool showHealth = isBoss || u.IsCleaner || (u.Definition != null && u.Definition.tier == 3 && !u.IsSummon);
             float hpBarY = usesSpine && (u.IsSkull || u.IsKnight || u.Ability == UnitAbility.Eblana || u.Ability == UnitAbility.Zaaro) ? 4.72f * unitScale :
                 usesSpine ? Mathf.Max(2.90f, 3.85f * unitScale) : 1.50f * unitScale;
             if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.Eblana) hpBarY += .29f;
             if (u.Ability == UnitAbility.FamilyCar) hpBarY -= .31f;
-            float barWidth = isBoss ? 2.54f : 1.38f;
-            float barHeight = isBoss ? .14f : .086f;
+            if (u.IsCleaner) hpBarY = 4.66f * unitScale;
+            float barWidth = isBoss ? 2.54f : u.IsCleaner ? 1.78f : 1.38f;
+            float barHeight = isBoss ? .14f : u.IsCleaner ? .102f : .086f;
             SpriteRenderer hpFrame = null, hpWell = null, hpTrail = null, hpFill = null;
             SpriteRenderer shieldFill = null;
             if (showHealth)

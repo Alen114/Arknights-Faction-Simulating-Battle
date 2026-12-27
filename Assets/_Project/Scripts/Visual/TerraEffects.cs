@@ -166,6 +166,7 @@ namespace ArknightsPlinko.Visual
             switch (kind)
             {
                 case HitEffectKind.Scorch: return Flash("common_firedamage_hit", pos, .92f, 1.16f, dir);
+                case HitEffectKind.Execution: return Flash("enemy_sgkill_attack_01_hit", pos, .76f, 1.66f, dir);
                 case HitEffectKind.Dominion: return Flash(Leader + "skill_01_hit_01", pos, .85f, 1.1f, dir);
                 case HitEffectKind.Ignition: return Flash(Igniter + "die_hit_01", pos, .8f, 1, dir);
                 case HitEffectKind.Terror: return Flash(Wolf + "a_skill_end_buff_hit", pos - Vector3.up * .86f, .85f, 1.32f, dir);
@@ -225,7 +226,7 @@ namespace ArknightsPlinko.Visual
             }
             pos += offset * (1f - shot.FlightProgress);
             root.transform.position = pos;
-            var fx = CreateFx(key, root.transform, pos, 1.16f, 1);
+            var fx = CreateFx(key, root.transform, pos, shot.IsExecution ? 1.75f : 1.16f, 1);
             if (fx == null) return false;
             if (shot.SourceDefinitionId == "enemy_1290_duflm" && _igniterBolt != null)
             {
@@ -443,7 +444,10 @@ namespace ArknightsPlinko.Visual
                 case UnitAbility.Igniter: start = Igniter + "attack_start"; break;
                 case UnitAbility.FamilyCar: start = "enemy_sgcar_attack"; break;
                 case UnitAbility.FamilyCaster: start = "enemy_sgmag_attack_start"; break;
-                case UnitAbility.Cleaner: start = "enemy_sgkill_attack_01_start"; break;
+                case UnitAbility.Cleaner:
+                    // spark already sits at (.453, .74) in the original prefab.
+                    Flash("enemy_sgkill_attack_01_start", feet, .75f, e.VisualScale / .26f, dir, e);
+                    break;
                 case UnitAbility.Zaaro:
                     if (u.Mode == AttackMode.Terror)
                         Flash(Wolf + "a_skill_end_start_02", feet + Vector3.up * 1.6f, .9f, 1.3f, dir, e, "A_Eye");
