@@ -26,8 +26,14 @@ namespace ArknightsPlinko.Visual
         private static int RenderOrder(BattleUnitState u) =>
             !u.IsAlive ? 310 : u.IsCleaner ? 414 : u.Definition.tier == 4 ? 405 : 340 + Priority(u) * 11;
 
-        private float VisibleFront(BattleUnitState u) =>
-            u.X * u.ForwardDirection + Mathf.Clamp(DisplayOffset(u.UnitId) * u.ForwardDirection, -.94f, .34f);
+        private float OrderKey(BattleUnitState u)
+        {
+            // A rank allowed to step forward must never promote itself on the
+            // next frame merely because the layout just placed it in front.
+            float position = u.X * u.ForwardDirection;
+            if (Priority(u) != 5) return position;
+            return position + Mathf.Clamp(DisplayOffset(u.UnitId) * u.ForwardDirection, -.94f, 0f);
+        }
 
         private int CompareFront(BattleUnitState a, BattleUnitState b)
         {
@@ -35,9 +41,10 @@ namespace ArknightsPlinko.Visual
             if (side != 0) return side;
             int rank = Priority(b) - Priority(a);
             if (rank != 0) return rank;
+            if (a.IsCleaner && b.IsCleaner && a.Executing != b.Executing) return a.Executing ? -1 : 1;
             // Retain the previous order when tiny differences in attack timing move
             // one boss past the other by only a fraction of a tile.
-            int front = VisibleFront(b).CompareTo(VisibleFront(a));
+            int front = OrderKey(b).CompareTo(OrderKey(a));
             return front != 0 ? front : a.UnitId.CompareTo(b.UnitId);
         }
 
@@ -66,7 +73,7 @@ namespace ArknightsPlinko.Visual
             {
                 var u = _formation[i];
                 int rank = Priority(u);
-                int limit = rank == 5 ? 15 : rank == 4 ? 21 : rank == 2 ? 11 : rank == 3 ? 9 : 6;
+                int limit = rank == 5 ? 15 : rank == 4 ? 21 : rank == 2 ? 24 : rank == 3 ? 9 : 6;
                 int front = rank == 4 ? 6 : rank == 2 ? 3 : rank == 5 ? 0 : 1;
                 float best = float.PositiveInfinity, x = u.X;
                 for (int step = 0; step <= limit + front; ++step)
@@ -79,10 +86,19 @@ namespace ArknightsPlinko.Visual
                     {
                         var other = _formation[j];
                         if (other.Side != u.Side || cost >= best) break;
-                        float distance = Mathf.Abs(candidate - _formationX[other.UnitId]);
+                        float anchor = _formationX[other.UnitId];
+                        // Zaaro's head is well ahead of his pivot. A mask placed
+                        // between two pivots can completely hide the second red eye.
+                        bool avoidHead = rank == 4 && other.Ability == UnitAbility.Zaaro;
+                        if (avoidHead) anchor += other.ForwardDirection * 1.38f;
+                        float distance = Mathf.Abs(candidate - anchor);
                         if (distance > 2.45f) continue;
-                        float spacing = Separation(rank, Priority(other));
-                        if (distance < spacing) cost += 1f - distance / spacing;
+                        float spacing = avoidHead ? 1.58f : Separation(rank, Priority(other));
+                        if (distance >= spacing) continue;
+                        float overlap = 1f - distance / spacing;
+                        // Spread several similar silhouettes across the available
+                        // width instead of hiding one directly behind another.
+                        cost += rank == 1 || rank == 2 ? 2f * overlap * overlap : overlap;
                     }
                     if (cost >= best) continue;
                     best = cost;

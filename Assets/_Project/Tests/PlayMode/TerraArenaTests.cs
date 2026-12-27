@@ -5,6 +5,7 @@ using ArknightsPlinko.Battle;
 using ArknightsPlinko.Core;
 using ArknightsPlinko.Data;
 using ArknightsPlinko.UI;
+using ArknightsPlinko.Visual;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -63,6 +64,46 @@ namespace ArknightsPlinko.Tests.PlayMode
             yield return null;
             Assert.AreEqual(size, cam.orthographicSize, .001f);
             Assert.AreEqual(y, cam.transform.position.y, .001f);
+        }
+
+        [UnityTest]
+        public IEnumerator StationaryBacklineHoldsItsSlotsWithoutMovingTheCombatants()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            var sim = game.Simulation;
+            for (int i = 0; i < 8; i++)
+            {
+                game.ManualSpawnUnit(FactionSide.Left, 1);
+                game.ManualSpawnUnit(FactionSide.Right, 1);
+            }
+            sim.Tick(.02f);
+            Assert.AreEqual(16, sim.Units.Count);
+            foreach (var u in sim.Units) u.MoveForward(1, 12 / u.Definition.moveSpeed, sim.LaneLength);
+            var physical = sim.Units.Select(u => u.X).ToArray();
+            view.SyncFromSimulation(.033f);
+            var shifts = sim.Units.Select(u => view.DisplayOffset(u.UnitId)).ToArray();
+            foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                var row = sim.Units.Where(u => u.Side == side)
+                    .Select(u => u.X + view.DisplayOffset(u.UnitId)).OrderBy(x => x).ToArray();
+                Assert.Greater(row.Last() - row.First(), 3.4f);
+                for (int i = 1; i < row.Length; i++) Assert.Greater(row[i] - row[i - 1], .26f);
+            }
+            for (int frame = 0; frame < 60; ++frame)
+            {
+                view.SyncFromSimulation(.033f);
+                for (int i = 0; i < sim.Units.Count; ++i)
+                {
+                    var u = sim.Units[i];
+                    Assert.AreEqual(physical[i], u.X);
+                    Assert.AreEqual(0f, u.VisualYOffset);
+                    Assert.AreEqual(shifts[i], view.DisplayOffset(u.UnitId), .001f);
+                }
+            }
         }
 
         [UnityTest]
