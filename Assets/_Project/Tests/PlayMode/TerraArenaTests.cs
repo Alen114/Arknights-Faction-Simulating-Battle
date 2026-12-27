@@ -501,6 +501,53 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TowerSweepLeavesThePaidBossInReserveUntilTheWaveEnds()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                Assert.IsTrue(game.StartMatch(setup));
+                var sim = game.Simulation;
+                bool left = side == FactionSide.Left;
+                var rig = (Plinko.FactionPlinkoRig)typeof(MatchController)
+                    .GetField(left ? "leftPlinkoRig" : "rightPlinkoRig", flags).GetValue(game);
+                var credit = rig.GetType().GetMethod("CreditUnitSlot", flags);
+                var advance = rig.GetType().GetMethod("FixedUpdate", flags);
+                int cost = (left ? setup.leftFaction : setup.rightFaction).roster[3].plinkoBallCost;
+                int charge = -1, count = 0;
+                game.EventBus.Subscribe<UnitChargeChangedEvent>(e =>
+                {
+                    if (e.Side == side && e.SlotIndex == 3) charge = e.CurrentBalls;
+                });
+                game.EventBus.Subscribe<UnitSpawnedEvent>(e => { if (e.Definition.tier == 4) ++count; });
+                for (int i = 0; i < 2 * cost; i++) credit.Invoke(rig, new object[] { 3 });
+                sim.Tick(.02f);
+                var first = sim.Units.Single(u => u.Definition.tier == 4);
+                first.MoveForward(1f, sim.LaneLength * 2f / first.Definition.moveSpeed, sim.LaneLength);
+                typeof(BattleSimulation).GetMethod("ApplyHitToBase", flags).Invoke(sim,
+                    new object[] { left ? sim.RightBase : sim.LeftBase, 3000f, HitEffectKind.MeleeSlash, null });
+                Assert.IsFalse(first.IsAlive);
+                for (int i = 0; i < 95; i++)
+                {
+                    advance.Invoke(rig, null);
+                    sim.Tick(.02f);
+                    if (i != 84) continue;
+                    Assert.AreEqual(cost, charge);
+                    Assert.AreEqual(1, count);
+                }
+                Assert.AreEqual(0, charge);
+                Assert.AreEqual(2, count);
+                var next = sim.Units.Single(u => u.Definition.tier == 4 && u.IsAlive);
+                Assert.AreNotSame(first, next);
+                Assert.AreEqual(next.MaxHp, next.CurrentHp);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator FullBossSlotStoresOneReserveAndKeepsFeedingInfantry()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

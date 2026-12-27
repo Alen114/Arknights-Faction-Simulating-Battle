@@ -95,9 +95,17 @@ namespace ArknightsPlinko.Battle
         public int BossLimit => _setup.secondBossUnlockAtSeconds <= 0f ? int.MaxValue :
             (_battleSeconds + .0001 >= _setup.secondBossUnlockAtSeconds ? 2 : 1);
 
+        private bool HoldBossForTowerSweep(FactionSide side)
+        {
+            if (_setup.episodeNumber != 2) return false;
+            foreach (var wave in _purgeWaves)
+                if (wave.DefendingSide != side) return true;
+            return false;
+        }
+
         public bool CanDeployBoss(FactionSide side)
         {
-            if (IsEnded) return false;
+            if (IsEnded || HoldBossForTowerSweep(side)) return false;
             int free = BossLimit;
             if (free == int.MaxValue) return true;
             foreach (var unit in _units)
@@ -258,10 +266,20 @@ namespace ArknightsPlinko.Battle
 
         private void DrainSpawnQueue(FactionSide side, Queue<PendingSpawn> queue)
         {
+            if (queue.Count == 0) return;
             int aliveCount = CountAliveUnits(side);
-            while (queue.Count > 0 && aliveCount < _setup.maxUnitsPerSide)
+            int held = 0;
+            while (queue.Count > held && aliveCount < _setup.maxUnitsPerSide)
             {
                 PendingSpawn req = queue.Dequeue();
+                // A paid order can predate the wave, e.g. at the unit cap. Pass
+                // infantry through and visit each held order only once this tick.
+                if (req.Definition.archetype == UnitArchetype.Boss && HoldBossForTowerSweep(side))
+                {
+                    queue.Enqueue(req);
+                    held++;
+                    continue;
+                }
                 float startX = side == FactionSide.Left ? 0.25f : (_setup.laneLength - 0.25f);
                 float yOffset = _rng.NextFloat(-0.6f, 0.6f);
                 if (SingleLine) yOffset = 0f; // Keep the existing spread RNG sequence for shots.

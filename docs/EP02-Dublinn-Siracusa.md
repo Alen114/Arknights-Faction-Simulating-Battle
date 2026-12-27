@@ -18,7 +18,7 @@
 ## 打开和调参
 
 1. 在 ArenaMain 点 Play，初始仍是 EP01。Game 视图按 H，在期次下拉框选择「EP02　深池逐火部队 VS 叙拉古家族」，点「加载对局」。再按 H 收起面板。
-2. [本期对局](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/MatchSetup_EP02.asset) 使用独立的左右阵营、技能、九份单位与动作映射，以及本期弹珠盘。默认随机种子。上层弹道、解锁、增援和 40 格战场沿用第一期。两塔普通攻击与治疗半径同为 8 格，每 0.25 秒一发，每发 55 伤害。其余期默认 9 格、每发 70。可在本期配置调整 towerRangeOverride 和 towerDamageOverride。T1 至 T4 深池耗球 1 / 4 / 9 / 23，叙拉古耗球 1 / 4 / 11 / 25。前 10 分钟每边只允许一位在场首领，之后上限两位。首领满员时可存一份待命，之后落入的球仍计入 T1 增援。名额空出自动出兵。时点由本期 secondBossUnlockAtSeconds 控制，其他期默认 0 不启用。
+2. [本期对局](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/MatchSetup_EP02.asset) 使用独立的左右阵营、技能、九份单位与动作映射，以及本期弹珠盘。默认随机种子。上层弹道、解锁、增援和 40 格战场沿用第一期。两塔普通攻击与治疗半径同为 8 格，每 0.25 秒一发，每发 55 伤害。其余期默认 9 格、每发 70。可在本期配置调整 towerRangeOverride 和 towerDamageOverride。T1 至 T4 深池耗球 1 / 4 / 9 / 23，叙拉古耗球 1 / 4 / 11 / 25。前 10 分钟每边只允许一位在场首领，之后上限两位。首领满员时可存一份待命，之后落入的球仍计入 T1 增援。名额空出自动出兵。敌方塔的清场波尚在场时，满槽和已排队的 T4 等波结束再进场，已出场的首领照常被秒杀。普通兵与己方塔不受待命规则影响。时点由本期 secondBossUnlockAtSeconds 控制，其他期默认 0 不启用。
 3. 普攻、生命、移速和射程改本期 Left 或 Right 里的 Unit 资产。深池技能及全队灼燃参数在 [BurningReeds](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/Left/BurningReeds.asset)，叙拉古技能及灭迹人引用在 [BloodDebt](../Assets/_Project/ScriptableObjects/Resources/Episodes/EP02/Right/BloodDebt.asset)。两边独立复制，按 H 可用本期阵营与其他期混搭。
 
 | 档位 | 深池 · dublinn | 叙拉古 · siracusa |
@@ -71,8 +71,8 @@
 
 - 编辑模式测试见 [TerraEpisodeTests](../Assets/_Project/Tests/EditMode/TerraEpisodeTests.cs)，包括控制中断、双目标分开结算、爆条冷却和余烬。
 - 播放模式测试见 [TerraArenaTests](../Assets/_Project/Tests/PlayMode/TerraArenaTests.cs)，覆盖加载第二期、九名角色同场、灼燃环、重开与恢复第一期。
-- 本轮隔离副本通过 103 项编辑测试和 34 项播放测试。第一期三组相同落点共 144452 步，单位、技能、弹道与塔血等回放记录和旧版逐字节相同。第一期场景、配置和素材共 1620 份文件的校验值未变。
-- 56 组弹珠落点重放中，深池 32 胜，叙拉古 23 胜，另有一组在 26 分钟输入耗尽时仍未分胜负。观测超过 25 分钟的对局由 15 场减至 2 场。游戏没有额外加时或强制胜负。独立六场自动对局各赢三场，仍需留意深池在部分种子中过早压塔的情况。测试记录不能作为胜率结论。原生素材为本机依赖，不随代码仓库分发。
+- 本轮隔离副本通过 106 项编辑测试和 35 项播放测试。第一期三组相同落点共 144452 步，单位、技能、弹道与塔血等回放记录和旧版逐字节相同。第一期场景、配置和素材共 1620 份文件的校验值未变。
+- 前 56 组弹珠落点重放中，深池 34 胜，叙拉古 21 胜，另有一组在 26 分钟输入耗尽时仍未分胜负。观测超过 25 分钟的对局由 15 场减至 3 场。游戏没有额外加时或强制胜负。开放待命保护前的六场独立自动对局各赢三场，仍需留意深池在部分种子中过早压塔的情况。测试记录不能作为胜率结论。原生素材为本机依赖，不随代码仓库分发。
 
 ## 早期实机复盘
 

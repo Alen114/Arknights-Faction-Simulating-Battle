@@ -131,6 +131,46 @@ namespace ArknightsPlinko.Tests.EditMode
             }
         }
 
+        [TestCase(Left)]
+        [TestCase(Right)]
+        public void EnemyTowerSweepHoldsQueuedBossButLetsInfantryThrough(FactionSide attacking)
+        {
+            var roster = (attacking == Left ? match.leftFaction : match.rightFaction).roster;
+            var defending = attacking == Left ? Right : Left;
+            sim.EnqueueSpawn(attacking, roster[3]);
+            sim.EnqueueSpawn(attacking, roster[0]);
+            Call("ApplyHitToBase", attacking == Left ? sim.RightBase : sim.LeftBase,
+                3000f, HitEffectKind.MeleeSlash, null);
+            int orders = 0;
+            bus.Subscribe<UnitSpawnedEvent>(e => { if (e.Definition == roster[3]) ++orders; });
+            Step(1);
+            Assert.AreEqual(0, orders);
+            Assert.AreSame(roster[0], sim.Units.Single().Definition);
+            Assert.IsTrue(sim.CanDeployBoss(defending));
+            Assert.IsFalse(sim.CanDeployBoss(attacking));
+            Step(84);
+            Assert.AreEqual(0, orders);
+            Assert.IsTrue(hits.Any(h => h.HitKind == HitEffectKind.TowerPurge));
+            Step(8);
+            Assert.AreEqual(1, orders);
+            var boss = sim.Units.Single(u => u.Definition == roster[3]);
+            Assert.AreEqual(boss.MaxHp, boss.CurrentHp);
+            Assert.IsFalse(sim.CanDeployBoss(attacking));
+        }
+
+        [Test]
+        public void SimultaneousTowerSweepsHoldBothSidesOnlyUntilTheyPass()
+        {
+            Call("ApplyHitToBase", sim.LeftBase, 3000f, HitEffectKind.MeleeSlash, null);
+            Call("ApplyHitToBase", sim.RightBase, 3000f, HitEffectKind.MeleeSlash, null);
+            Step(84);
+            Assert.IsFalse(sim.CanDeployBoss(Left));
+            Assert.IsFalse(sim.CanDeployBoss(Right));
+            Step(5);
+            Assert.IsTrue(sim.CanDeployBoss(Left));
+            Assert.IsTrue(sim.CanDeployBoss(Right));
+        }
+
         [Test]
         public void BossSlotsIncludePendingOrdersAndUnlockPerTeamOnTheBattleClock()
         {
