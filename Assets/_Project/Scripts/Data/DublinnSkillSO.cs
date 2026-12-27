@@ -24,7 +24,8 @@ namespace ArknightsPlinko.Data
         public int sacrifices = 2;
         [Header("余烬")]
         public float soldierDelay = 4, guardDelay = 5, emberSpeed = .45f, detectionRange = 2, reviveHp = .5f;
-        public int soldierHits = 2, guardHits = 4;
+        public float emberRestoreDelay = 3f;
+        public int soldierHits = 5, guardHits = 10;
 
         public override FactionSkillActivationResult EvaluateActivation(float percent)
             => new FactionSkillActivationResult(baseDurationSeconds, 1, 1);

@@ -216,11 +216,14 @@ namespace ArknightsPlinko.Tests.EditMode
             var soldier = Put(Left, 1, 20);
             Hit(soldier);
             Assert.IsTrue(soldier.IsEmber);
-            Hit(soldier); Assert.IsTrue(soldier.IsAlive);
+            Assert.AreEqual(5f, soldier.CurrentHp);
+            for (int i = 0; i < 4; i++) Hit(soldier);
+            Assert.IsTrue(soldier.IsAlive);
             Hit(soldier); Assert.IsFalse(soldier.IsAlive);
             var guard = Put(Left, 3, 20);
             Hit(guard);
-            Hit(guard); Hit(guard); Hit(guard);
+            Assert.AreEqual(10f, guard.CurrentHp);
+            for (int i = 0; i < 9; i++) Hit(guard);
             Step(249); Assert.IsTrue(guard.IsEmber);
             Assert.AreEqual(0, guard.VisualYOffset);
             Step(1); Assert.IsTrue(guard.Returned);
@@ -228,6 +231,45 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(500f, guard.CurrentHp);
             Hit(guard);
             Assert.IsFalse(guard.IsAlive);
+        }
+
+        [Test]
+        public void AshLosesStealthOnContactAndRegainsItAfterThreeSeconds()
+        {
+            var ash = Put(Left, 3, 18);
+            Hit(ash);
+            Assert.IsTrue(ash.Hidden);
+            Assert.IsFalse(ash.Targetable);
+            var blocker = Put(Right, 1, 19, 2000);
+            float contact = ash.X;
+            Step(12);
+            Assert.AreEqual(contact, ash.X, .001f);
+            Assert.IsTrue(ash.Targetable);
+            Hit(blocker);
+            Step(149);
+            Assert.IsTrue(ash.Targetable);
+            Assert.Greater(ash.X, contact);
+            Step(1);
+            Assert.IsTrue(ash.Hidden);
+            Step(100);
+            Assert.IsTrue(ash.Returned && ash.Targetable);
+            Assert.IsFalse(ash.Hidden);
+        }
+
+        [Test]
+        public void AFrontlinerLetsTheFamilyCasterHitExposedAsh()
+        {
+            var ash = Put(Left, 3, 18);
+            Hit(ash);
+            Put(Right, 2, 24);
+            Step(36);
+            Assert.IsTrue(ash.Hidden);
+            Assert.AreEqual(10, ash.CurrentHp);
+            Put(Right, 1, 19, 2000);
+            Step(80);
+            Assert.IsFalse(ash.Hidden);
+            Assert.IsTrue(hits.Any(h => h.UnitId == ash.UnitId &&
+                h.SourceDefinitionId == match.rightFaction.roster[1].unitId && h.DamageDealt == 1));
         }
 
         [Test]

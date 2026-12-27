@@ -59,7 +59,7 @@ namespace ArknightsPlinko.Battle
             BattleUnitState best = null;
             foreach (var enemy in _units)
             {
-                if (enemy.Side == cleaner.Side || !CanSelect(cleaner, enemy) || enemy.IsInvincible) continue;
+                if (enemy.Side == cleaner.Side || !enemy.Targetable || enemy.IsInvincible) continue;
                 float dist = (enemy.X - cleaner.X) * cleaner.ForwardDirection;
                 if (dist < -MeleeBackDetectMargin || dist > cleaner.Reach) continue;
                 int rank = ExecutionPriority(enemy);
@@ -145,7 +145,7 @@ namespace ArknightsPlinko.Battle
             else
             {
                 var target = FindAliveUnitById(wolf.LockedTargetUnitId);
-                if (target == null || !CanSelect(wolf, target) || Mathf.Abs(target.X - wolf.X) > wolf.Reach + RangedImpactReachGrace)
+                if (target == null || !target.Targetable || Mathf.Abs(target.X - wolf.X) > wolf.Reach + RangedImpactReachGrace)
                 {
                     if (!TryAcquireTargetForWindup(wolf, out int next, out bool tower) || tower)
                     {

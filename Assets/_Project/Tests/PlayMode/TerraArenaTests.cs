@@ -130,6 +130,38 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator UnblockedAshShowsTheCommonInvisibleEffectUntilContact()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            var sim = game.Simulation;
+            game.ManualSpawnUnit(FactionSide.Left, 0);
+            sim.Tick(.02f);
+            var unit = sim.Units.First();
+            unit.MoveForward(1, 9f, sim.LaneLength);
+            typeof(BattleSimulation).GetMethod("ApplyHitToUnit",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(sim, new object[] { unit, 5000f, 0f, HitEffectKind.MeleeSlash, 1, null, null });
+            yield return null;
+            yield return null;
+            Assert.IsTrue(unit.Hidden && unit.IsEmber);
+            var root = GameObject.Find("SpineUnit_" + unit.Definition.unitId).transform;
+            Assert.IsNotNull(root.Find("common_invisible"));
+            Assert.IsNull(root.Find("enemy_sgkill_buff"));
+            game.ManualSpawnUnit(FactionSide.Right, 0);
+            sim.Tick(.02f);
+            var enemy = sim.Units.Last();
+            enemy.MoveForward(1, (enemy.X - unit.X - 1.5f) / enemy.Definition.moveSpeed, sim.LaneLength);
+            sim.Tick(.02f);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(unit.Hidden);
+            Assert.IsTrue(root.Find("common_invisible") == null);
+        }
+
+        [UnityTest]
         public IEnumerator CleanerUsesTheNativeVeilAndSwitchesEyesAtExecution()
         {
             if (!Resources.Load<GameObject>("TerraFX/enemy_sgkill_buff"))

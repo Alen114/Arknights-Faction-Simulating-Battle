@@ -229,7 +229,7 @@ namespace ArknightsPlinko.Visual.Spine38
             if (_ember && !_returning && unit.IsAlive &&
                 unit.EmberRemaining <= (unit.Ability == UnitAbility.FlameGuard ? 1.2f : 1f))
                 _returning = TrySetAnimation("Revive", false);
-            _tint = unit.Hidden && !unit.IsCleaner ? new Color(0.65f, 0.78f, 1f, 0.33f) :
+            _tint = unit.Hidden && !unit.IsCleaner && !unit.IsEmber ? new Color(0.65f, 0.78f, 1f, 0.33f) :
                 unit.Enraged ? new Color(1f, 0.72f, 0.65f) : Color.white;
             if (_hitReactTimer <= 0f) _skeletonAnim.Skeleton.SetColor(_tint);
             bool attacking = unit.Phase == UnitActionPhase.Windup || unit.Phase == UnitActionPhase.Cooldown;

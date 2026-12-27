@@ -64,5 +64,6 @@ MonoBehaviour:
   emberSpeed: 0.45
   detectionRange: 2
   reviveHp: 0.5
-  soldierHits: 2
-  guardHits: 4
+  emberRestoreDelay: 3
+  soldierHits: 5
+  guardHits: 10

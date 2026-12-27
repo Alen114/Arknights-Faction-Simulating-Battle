@@ -159,8 +159,8 @@ namespace ArknightsPlinko.Visual
             // superimpose the Reunion concealment mesh or blue fallback veil.
             if (!unit.IsCleaner)
                 LoopFx(ref entry.StealthFx, entry, unit.CanFight && unit.Hidden, "common_invisible",
-                    0f, entry.IsBoss ? 2.25f : 1.65f);
-            if (!unit.IsCleaner && _veil != null && unit.Hidden && entry.Veil == null && entry.StealthFx == null)
+                    0f, unit.IsEmber ? .72f : entry.IsBoss ? 2.25f : 1.65f);
+            if (!unit.IsCleaner && !unit.IsEmber && _veil != null && unit.Hidden && entry.Veil == null && entry.StealthFx == null)
             {
                 float size = entry.IsBoss ? 3.55f : 2.4f;
                 entry.Veil = StatusSprite(entry, "Stealth", _veil, size * 0.48f, size, size);

@@ -44,7 +44,7 @@ namespace ArknightsPlinko.Battle
         public float BurnLimit { get; internal set; }
         public float Recovery { get; internal set; }
         public float RecoveryDuration { get; internal set; }
-        internal float FlameTime, SealTime, SealProtection, CastDelay, ShieldTime, LostLife, EmberTime, Detection;
+        internal float FlameTime, SealTime, SealProtection, CastDelay, ShieldTime, LostLife, EmberTime;
         internal float FearTime, FearStart, FearSlow, ExecutionTime, IgnitionDelay;
         internal int FearIndex;
         internal bool Sacrificed, SecondStrike, CleanerReady;
@@ -63,17 +63,20 @@ namespace ArknightsPlinko.Battle
             IsEmber = true;
             CurrentHp = guard ? rules.guardHits : rules.soldierHits;
             EmberTime = guard ? rules.guardDelay : rules.soldierDelay;
-            Detection = rules.detectionRange;
+            RevealDelay = 0f;
             Phase = UnitActionPhase.Move;
             ResetToMoveAfterWhiff();
             Stun = Bleed = Mark = Burn = Recovery = FlameTime = 0f;
             FearCaster = null;
-            Hidden = NearFlame = InHostileFire = false;
+            Hidden = true;
+            NearFlame = InHostileFire = false;
         }
 
         internal void ReturnFromEmber(float fraction)
         {
             IsEmber = false;
+            Hidden = false;
+            RevealDelay = 0f;
             Returned = true;
             CurrentHp = MaxHp * fraction;
             ResetToMoveAfterWhiff();
@@ -93,8 +96,16 @@ namespace ArknightsPlinko.Battle
         private static FactionSide Other(FactionSide side) => side == FactionSide.Left ? FactionSide.Right : FactionSide.Left;
         private UnitDefinitionSO Infantry(FactionSide side) => (side == FactionSide.Left ? _setup.leftFaction : _setup.rightFaction).roster[0];
 
-        private static bool CanSelect(BattleUnitState a, BattleUnitState b) =>
-            b.Targetable && (!b.IsEmber || Mathf.Abs(a.X - b.X) <= b.Detection);
+        // Both Prop/Invisible components disable concealment on contact. Once a
+        // frontliner reveals the ash, supporting fire can also hit it.
+        private bool UpdateEmberStealth(BattleUnitState u, DublinnSkillSO rules, float dt)
+        {
+            bool blocked = NearOpponent(u, rules.detectionRange)
+                || Mathf.Abs(EnemyBaseX(u.Side) - u.X) <= rules.detectionRange;
+            u.RevealDelay = blocked ? rules.emberRestoreDelay : Countdown(u.RevealDelay, dt);
+            u.Hidden = !blocked && u.RevealDelay <= 0f;
+            return blocked;
+        }
 
         private BattleUnitState AddAt(FactionSide side, UnitDefinitionSO def, float x, float y)
         {
@@ -147,7 +158,8 @@ namespace ArknightsPlinko.Battle
                 if (u.IsEmber)
                 {
                     var rule = Fire(u.Side);
-                    u.Slide(EnemyBaseX(u.Side), dt * rule.emberSpeed / Mathf.Max(.01f, u.Definition.moveSpeed));
+                    if (!UpdateEmberStealth(u, rule, dt))
+                        u.Slide(EnemyBaseX(u.Side), dt * rule.emberSpeed / Mathf.Max(.01f, u.Definition.moveSpeed));
                     u.EmberTime = Countdown(u.EmberTime, dt);
                     if (u.EmberTime <= 0f)
                     {
@@ -203,7 +215,9 @@ namespace ArknightsPlinko.Battle
             if (u.Ability == UnitAbility.FlameSoldier || u.Ability == UnitAbility.FlameGuard)
             {
                 if (u.Returned) return false;
-                u.IntoEmber(Fire(u.Side));
+                var fire = Fire(u.Side);
+                u.IntoEmber(fire);
+                UpdateEmberStealth(u, fire, 0f);
                 _bus.Publish(new TerraEvent(TerraCue.EmberBorn, u.Side, u.X, u.VisualYOffset));
                 return true;
             }
@@ -371,7 +385,7 @@ namespace ArknightsPlinko.Battle
             _area.Clear();
             foreach (var enemy in _units)
             {
-                if (enemy.Side == caster.Side || !CanSelect(caster, enemy)) continue;
+                if (enemy.Side == caster.Side || !enemy.Targetable) continue;
                 float distance = (enemy.X - caster.X) * caster.ForwardDirection;
                 if (distance >= -MeleeImpactBackGrace && distance <= rules.spearReach + .35f) _area.Add(enemy);
             }

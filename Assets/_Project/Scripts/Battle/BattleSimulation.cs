@@ -168,7 +168,7 @@ namespace ArknightsPlinko.Battle
             for (int i = 0; canFire && i < _units.Count; i++)
             {
                 BattleUnitState u = _units[i];
-                if (u.Side == tower.Side || !u.Targetable || u.IsEmber && Mathf.Abs(tower.X - u.X) > u.Detection) continue;
+                if (u.Side == tower.Side || !u.Targetable) continue;
                 float dist = Mathf.Abs(u.X - tower.X);
                 if (dist > tower.AttackRange) continue;
 
@@ -321,7 +321,7 @@ namespace ArknightsPlinko.Battle
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState candidate = _units[i];
-                if (candidate.Side == attacker.Side || !CanSelect(attacker, candidate)) continue;
+                if (candidate.Side == attacker.Side || !candidate.Targetable) continue;
                 float signedDist = (candidate.X - attacker.X) * attacker.ForwardDirection;
                 if (signedDist >= -MeleeBackDetectMargin && signedDist <= range)
                 {
@@ -535,7 +535,7 @@ namespace ArknightsPlinko.Battle
             if (attacker.Executing && !attacker.LockedTargetIsBase)
             {
                 var chosen = FindAliveUnitById(attacker.LockedTargetUnitId);
-                if (chosen == null || !CanSelect(attacker, chosen) || chosen.IsInvincible || chosen.IsEmber ||
+                if (chosen == null || !chosen.Targetable || chosen.IsInvincible || chosen.IsEmber ||
                     Mathf.Abs(chosen.X - attacker.X) > range + RangedImpactReachGrace)
                     chosen = ExecutionTarget(attacker);
                 if (chosen != null)
@@ -550,7 +550,7 @@ namespace ArknightsPlinko.Battle
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState c = _units[i];
-                if (c.Side == attacker.Side || !CanSelect(attacker, c)) continue;
+                if (c.Side == attacker.Side || !c.Targetable) continue;
                 float signedDist = (c.X - attacker.X) * attacker.ForwardDirection;
                 if (signedDist >= -backMargin && signedDist <= impactRange)
                 {
@@ -563,7 +563,7 @@ namespace ArknightsPlinko.Battle
             if (attacker.LockedTargetUnitId > 0)
             {
                 BattleUnitState locked = FindAliveUnitById(attacker.LockedTargetUnitId);
-                if (locked != null && CanSelect(attacker, locked) && locked.Side != attacker.Side && !output.Contains(locked))
+                if (locked != null && locked.Targetable && locked.Side != attacker.Side && !output.Contains(locked))
                 {
                     float lockedGrace = isRanged ? RangedImpactReachGrace : MeleeLockedTargetMaxGrace;
                     if (Mathf.Abs(locked.X - attacker.X) <= (attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : range + lockedGrace))
@@ -700,10 +700,9 @@ namespace ArknightsPlinko.Battle
                             proj.Source.Ability == UnitAbility.FamilyCaster || proj.Source.IsCleaner))
                         {
                             victim = FindAliveUnitById(proj.TargetUnitId);
-                            if (victim != null && (victim.IsEmber && (!proj.Source.IsCleaner || !CanSelect(proj.Source, victim)) ||
-                                Mathf.Abs(victim.X - proj.TargetX) > proj.HitRadius)) victim = null;
+                            if (victim != null && Mathf.Abs(victim.X - proj.TargetX) > proj.HitRadius) victim = null;
                         }
-                        else victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius, proj);
+                        else victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
                         if (victim != null && victim.Targetable)
                         {
                             ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
@@ -882,7 +881,7 @@ namespace ArknightsPlinko.Battle
             return null;
         }
 
-        private BattleUnitState FindNearestEnemyNearX(FactionSide attackerSide, float x, float radius, ProjectileState shot = null)
+        private BattleUnitState FindNearestEnemyNearX(FactionSide attackerSide, float x, float radius)
         {
             BattleUnitState best = null;
             float bestDist = radius;
@@ -890,7 +889,6 @@ namespace ArknightsPlinko.Battle
             {
                 BattleUnitState u = _units[i];
                 if (u.Side == attackerSide || !u.Targetable) continue;
-                if (u.IsEmber && (shot == null || Mathf.Abs(shot.StartX - u.X) > u.Detection)) continue;
                 float d = Mathf.Abs(u.X - x);
                 if (d <= bestDist)
                 {
