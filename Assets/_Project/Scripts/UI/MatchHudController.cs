@@ -209,6 +209,7 @@ namespace ArknightsPlinko.UI
 
             if (_showcase != null)
             {
+                FitPortraitContrast(setup.episodeNumber == 2);
                 BindCard(setup.leftFaction, false, setup.episodeNumber == 2);
                 BindCard(setup.rightFaction, true, setup.episodeNumber == 2);
                 SetClock(0);

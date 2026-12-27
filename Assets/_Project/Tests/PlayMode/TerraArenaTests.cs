@@ -158,7 +158,12 @@ namespace ArknightsPlinko.Tests.PlayMode
             var right = (RectTransform)hud.Find("RightHudCard/InnerFill/ActiveSkill");
             var oldMin = right.anchorMin;
             var oldMax = right.anchorMax;
+            var top = hud.Find("CenterVsPanel/InnerFill");
+            var code = top.Find("RightSubTag").GetComponent<TMPro.TMP_Text>();
+            var oldCodeColor = code.color;
             Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            Assert.IsTrue(top.Find("PortraitBacklight").gameObject.activeSelf);
+            Assert.AreEqual("SIRACUSA", code.text);
             foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
             {
                 var banner = side == FactionSide.Left ? left : right;
@@ -175,6 +180,9 @@ namespace ArknightsPlinko.Tests.PlayMode
             }
             Assert.IsTrue(game.StartMatch(first));
             Assert.IsFalse(left.gameObject.activeSelf || right.gameObject.activeSelf);
+            Assert.IsFalse(top.Find("PortraitBacklight").gameObject.activeSelf);
+            Assert.AreEqual(oldCodeColor, code.color);
+            Assert.AreEqual(13f, code.fontSize);
             Assert.AreEqual(oldMin, right.anchorMin);
             Assert.AreEqual(oldMax, right.anchorMax);
             Assert.IsFalse(right.Find("Status/Effect").GetComponent<TMPro.TMP_Text>().enableAutoSizing);

@@ -12,6 +12,8 @@ namespace ArknightsPlinko.UI
     public sealed partial class MatchHudController
     {
         private BossShowcase _showcase;
+        private Image _portraitBacklight;
+        private RawImage _portraitShade;
         private TextMeshProUGUI _clock, _interval;
         private int _shownSecond = -1;
         private readonly ScoreCard[] _cards = new ScoreCard[2];
@@ -251,6 +253,32 @@ namespace ArknightsPlinko.UI
             }
         }
 
+        private void FitPortraitContrast(bool ep02)
+        {
+            if (ep02 && _portraitBacklight == null)
+            {
+                // Keep the native idle materials and light only the dot pattern behind them.
+                var center = _cards[0].Code.transform.parent;
+                _portraitBacklight = Graphic<Image>(center, "PortraitBacklight");
+                _portraitBacklight.color = new Color32(197, 211, 220, 53);
+                _portraitBacklight.transform.SetAsFirstSibling();
+
+                var fade = center.Find("PortraitFade").GetComponent<Image>();
+                if (fade.sprite != null)
+                {
+                    // Only use the plain outer gradient of Veil; the VS panel in its center
+                    // would double the sloping border and darken the wolf's eyes.
+                    _portraitShade = Graphic<RawImage>(center, "NameFade");
+                    _portraitShade.texture = fade.sprite.texture;
+                    _portraitShade.uvRect = new Rect(.10f, 0f, .12f, 1f);
+                    Place(_portraitShade.transform, 0f, .31f, 1f, .69f);
+                    _portraitShade.transform.SetSiblingIndex(fade.transform.GetSiblingIndex() + 1);
+                }
+            }
+            if (_portraitBacklight != null) _portraitBacklight.gameObject.SetActive(ep02);
+            if (_portraitShade != null) _portraitShade.gameObject.SetActive(ep02);
+        }
+
         private void BindCard(FactionDefinitionSO faction, bool right, bool inline)
         {
             if (_showcase == null || faction == null) return;
@@ -258,7 +286,9 @@ namespace ArknightsPlinko.UI
             var title = right ? rightFactionTitle : leftFactionTitle;
             if (faction.factionId == "reunion_main") title.text = "整合运动";
             card.Code.text = (faction.factionId ?? "").Split('_')[0].ToUpperInvariant();
-            card.Code.color = card.Charge.color = card.Banner.color = card.Fill.color = Accent(faction);
+            card.Charge.color = card.Banner.color = card.Fill.color = Accent(faction);
+            card.Code.fontSize = inline ? 14f : 13f;
+            card.Code.color = inline ? Color.Lerp(Accent(faction), Color.white, .33f) : Accent(faction);
             foreach (var progress in card.SlotProgress)
             {
                 progress.GetComponent<Image>().color = Accent(faction);
