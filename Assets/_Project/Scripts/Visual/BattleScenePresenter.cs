@@ -144,6 +144,7 @@ namespace ArknightsPlinko.Visual
             public Transform[] EnergyMotes;
             public SpriteRenderer[] EnergyMoteRenderers;
             public float[] EnergyMotePhases;
+            public SpriteRenderer HpFrameRenderer;
             public SpriteRenderer HpTrailRenderer;
             public SpriteRenderer HpFillRenderer;
             public GameObject PurgeNotchObj;
@@ -1252,12 +1253,26 @@ namespace ArknightsPlinko.Visual
             return go;
         }
 
+        private void ReserveTowerMeter(GramophoneTowerRig tower)
+        {
+            // Use the fixed frame. The fill narrows towards the left as the tower loses HP.
+            if (tower == null || tower.HpFrameRenderer == null) return;
+            Bounds b = tower.HpFrameRenderer.bounds;
+            const float gap = .04f;
+            _barBounds.Add(Rect.MinMaxRect(b.min.x - gap, b.min.y - gap, b.max.x + gap, b.max.y + gap));
+        }
+
         private void SyncUnits(float dt)
         {
             _seenScratch.Clear();
             _barBounds.Clear();
             IReadOnlyList<BattleUnitState> units = _sim.Units;
-            if (_sim.SingleLine) PlanFormation(units, dt);
+            if (_sim.SingleLine)
+            {
+                ReserveTowerMeter(_leftTower);
+                ReserveTowerMeter(_rightTower);
+                PlanFormation(units, dt);
+            }
 
             for (int i = 0; i < units.Count; i++)
             {
@@ -2117,7 +2132,7 @@ namespace ArknightsPlinko.Visual
 
             const float towerBarW = 2.15f;
             const float towerBarY = 3.98f;
-            MeterLayer(root.transform, "TowerHpFrame", towerBarY, towerBarW + FramePadding, TowerBarHeight + FramePadding, BarFrameColor, 509);
+            var hpFrameSr = MeterLayer(root.transform, "TowerHpFrame", towerBarY, towerBarW + FramePadding, TowerBarHeight + FramePadding, BarFrameColor, 509);
             MeterLayer(root.transform, "TowerHpWell", towerBarY, towerBarW, TowerBarHeight, BarWellColor, 510);
             var hpTrailSr = MeterLayer(root.transform, "TowerHpTrail", towerBarY, towerBarW, TowerBarHeight, HpTrailColor, 511);
             var hpFillSr = MeterLayer(root.transform, "TowerHpFill", towerBarY, towerBarW, TowerBarHeight, coreColor, 512);
@@ -2147,6 +2162,7 @@ namespace ArknightsPlinko.Visual
                 EnergyMotes = motes,
                 EnergyMoteRenderers = moteRenderers,
                 EnergyMotePhases = motePhases,
+                HpFrameRenderer = hpFrameSr,
                 HpTrailRenderer = hpTrailSr,
                 HpFillRenderer = hpFillSr,
                 PurgeNotchObj = notch,

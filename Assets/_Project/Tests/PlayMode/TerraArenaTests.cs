@@ -451,6 +451,35 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator CleanerMeterClearsBothTowerFramesAndSettlesAfterLeaving()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            var sim = game.Simulation;
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            for (int i = 0; i < setup.rightFaction.factionSkill.ballsRequired; i++) sim.RightSkill.AddSkillBall();
+            var cleaner = sim.Units.Single(u => u.IsCleaner);
+            view.SyncFromSimulation(.02f);
+            yield return null;
+            var frame = GameObject.Find("SpineUnit_enemy_1283_sgkill").transform.Find("HpFrame").GetComponent<SpriteRenderer>();
+            var towers = view.GetComponentsInChildren<SpriteRenderer>()
+                .Where(s => s.name == "TowerHpFrame").OrderBy(s => s.bounds.center.x).ToArray();
+            Assert.AreEqual(2, towers.Length);
+            float firstHeight = frame.bounds.center.y;
+            Assert.Greater(frame.bounds.min.y, towers[1].bounds.max.y);
+            cleaner.MoveForward(1f, 5f / cleaner.Definition.moveSpeed, sim.LaneLength);
+            for (int i = 0; i < 25; i++) view.SyncFromSimulation(.02f);
+            Assert.Less(frame.bounds.center.y, firstHeight - .05f);
+            cleaner.MoveForward(1f, sim.LaneLength / cleaner.Definition.moveSpeed, sim.LaneLength);
+            view.SyncFromSimulation(.02f);
+            Assert.Greater(frame.bounds.min.y, towers[0].bounds.max.y);
+            Assert.AreEqual(0f, cleaner.VisualYOffset);
+        }
+
+        [UnityTest]
         public IEnumerator CleanerUsesTheNativeVeilAndSwitchesEyesAtExecution()
         {
             if (!Resources.Load<GameObject>("TerraFX/enemy_sgkill_buff"))
