@@ -253,13 +253,20 @@ namespace ArknightsPlinko.UI
             if (damagePopups != null)
             {
                 bool ep02 = _activeSetup.episodeNumber == 2;
-                if (ep02 && evt.DamageDealt == 1f)
+                bool purge = evt.HitKind == HitEffectKind.TowerPurge;
+                if (ep02 && (purge || evt.DamageDealt == 1f))
                 {
-                    // Ember durability counts contacts. Keep its hit spark and sound,
-                    // but do not print a stream of ones over the frontline.
+                    // Ember contacts cost one durability. A tower sweep already shows the
+                    // whole line falling, so reserve its numbers for the key actors.
                     var units = Simulation.Units;
                     for (int i = 0; i < units.Count; i++)
-                        if (units[i].UnitId == evt.UnitId && units[i].IsEmber) return;
+                    {
+                        var victim = units[i];
+                        if (victim.UnitId != evt.UnitId) continue;
+                        if (victim.IsEmber ||
+                            (purge && !victim.IsCleaner && victim.Definition.archetype != UnitArchetype.Boss)) return;
+                        break;
+                    }
                 }
                 damagePopups.Spawn(
                     CombatTextPosition(evt.UnitId, evt.X, evt.VisualYOffset),

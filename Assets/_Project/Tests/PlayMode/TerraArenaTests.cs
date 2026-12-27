@@ -147,6 +147,56 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TowerSweepKeepsAllHitsButLabelsOnlyBossesAndCleanersInEpisodeTwo()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var pool = Object.FindObjectOfType<FloatingDamageTextPool>();
+            var first = game.ActiveSetup;
+            var second = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            var damageBase = typeof(BattleSimulation).GetMethod("ApplyHitToBase",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+            foreach (var setup in new[] { second, first })
+            {
+                Assert.IsTrue(game.StartMatch(setup));
+                var sim = game.Simulation;
+                for (int i = 0; i < 8; i++) game.ManualSpawnUnit(FactionSide.Right, 1);
+                game.ManualSpawnUnit(FactionSide.Right, 0);
+                game.ManualSpawnUnit(FactionSide.Right, 2);
+                game.ManualSpawnUnit(FactionSide.Right, 3);
+                sim.Tick(.02f);
+                if (setup == second)
+                    for (int i = 0; i < setup.rightFaction.factionSkill.ballsRequired; i++) sim.RightSkill.AddSkillBall();
+                var attackers = sim.Units.ToArray();
+                Assert.AreEqual(setup == second ? 12 : 11, attackers.Length);
+                pool.ClearAll();
+                var troop = attackers.First(u => u.Definition.tier == 2);
+                // Even a lethal-looking hit with no attacker ID is not necessarily a purge.
+                foreach (var kind in new[] { HitEffectKind.MeleeSlash, HitEffectKind.TowerArts, HitEffectKind.Scorch })
+                    game.EventBus.Publish(new UnitDamagedEvent(troop.UnitId, troop.Side,
+                        kind == HitEffectKind.Scorch ? 400f : troop.MaxHp, 0, troop.X, troop.VisualYOffset, kind));
+                Assert.AreEqual(3, pool.ActiveCount);
+                pool.ClearAll();
+                foreach (var unit in attackers)
+                    unit.MoveForward(1f, sim.LaneLength * 2f / unit.Definition.moveSpeed, sim.LaneLength);
+                int hits = 0, deaths = 0;
+                game.EventBus.Subscribe<UnitDamagedEvent>(e => ++hits);
+                game.EventBus.Subscribe<UnitDiedEvent>(e => ++deaths);
+                damageBase.Invoke(sim, new object[] { sim.LeftBase, 3000f, HitEffectKind.MeleeSlash, null });
+                Assert.AreEqual(500f, sim.LeftBase.CurrentHp);
+                Assert.AreEqual(attackers.Length, hits);
+                Assert.AreEqual(hits, deaths);
+                Assert.IsTrue(attackers.All(u => !u.IsAlive));
+                Assert.AreEqual(setup == second ? 2 : hits, pool.ActiveCount);
+                if (setup == second)
+                    CollectionAssert.AreEquivalent(new[] { "3050", "950" },
+                        pool.GetComponentsInChildren<TMPro.TextMeshPro>().Select(label => label.text));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator EpisodeTwoEndCardStaysBetweenScoresAndClearsOnRestart()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

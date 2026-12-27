@@ -880,7 +880,9 @@ namespace ArknightsPlinko.Battle
 
                 // Emergency purge bypasses shields, revival and temporary invincibility.
                 DamageResult killRes = u.RemoveImmediately();
-                _bus.Publish(new UnitDamagedEvent(u.UnitId, u.Side, killRes.HpDamage + killRes.ShieldAbsorbed, killRes.ShieldAbsorbed, u.X, u.VisualYOffset));
+                _bus.Publish(new UnitDamagedEvent(u.UnitId, u.Side, killRes.HpDamage + killRes.ShieldAbsorbed,
+                    killRes.ShieldAbsorbed, u.X, u.VisualYOffset,
+                    _setup.episodeNumber == 2 ? HitEffectKind.TowerPurge : HitEffectKind.MeleeSlash));
                 _bus.Publish(new UnitDiedEvent(u.UnitId, u.Side, u.Definition));
             }
 
