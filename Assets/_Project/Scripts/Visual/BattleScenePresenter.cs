@@ -42,6 +42,8 @@ namespace ArknightsPlinko.Visual
             public SpriteRenderer Gauge;
             public bool Ember, NativeExit;
             public int WolfSwipeCycle = -1;
+            public int WolfFollowCycle = -1;
+            public GameObject LeftPawFx, RightPawFx, ForearmFx, ChestFx, MenaceFx;
             public int LeaderReleaseCycle = -1;
             public GameObject EyeFx, TailFx, WaistFx, WeaponFx, SpearFx, FingerFx, FingerGlowFx;
             public SpriteRenderer Fracture;

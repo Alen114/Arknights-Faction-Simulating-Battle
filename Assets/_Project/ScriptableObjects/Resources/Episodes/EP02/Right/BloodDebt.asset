@@ -31,7 +31,10 @@ MonoBehaviour:
   terrorCooldown: 14
   breakDamage: 300
   attackSlow: 0.35
-  terrorTargets: 2
+  terrorTargets: 3
+  menaceAt: 0.6
+  menaceRadius: 3.8
+  menaceSlow: 0.2
   fearLoss:
   - 50
   - 80

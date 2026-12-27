@@ -83,6 +83,12 @@ namespace ArknightsPlinko.Battle
             LockedTargetIsBase = false;
         }
 
+        internal void Relock(int targetUnitId)
+        {
+            LockedTargetUnitId = targetUnitId;
+            LockedTargetIsBase = false;
+        }
+
         public void ResetToMoveAfterWhiff()
         {
             if (!CanFight) return;

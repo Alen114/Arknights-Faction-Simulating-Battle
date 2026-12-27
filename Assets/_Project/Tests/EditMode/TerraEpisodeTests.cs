@@ -160,9 +160,9 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.IsFalse(small.IsAlive);
             Assert.AreEqual(400f, hits.Last().DamageDealt);
             Call("AddBurn", boss, fire, 399f);
-            Assert.AreEqual(2300, boss.CurrentHp);
+            Assert.AreEqual(boss.MaxHp, boss.CurrentHp);
             Call("AddBurn", boss, fire, 1f);
-            Assert.AreEqual(1900, boss.CurrentHp);
+            Assert.AreEqual(boss.MaxHp - 400, boss.CurrentHp);
             Hit(boss);
             var leader = Put(Left, 4, 20);
             Hit(leader);
@@ -328,7 +328,43 @@ namespace ArknightsPlinko.Tests.EditMode
                 Assert.IsFalse(t.Frightened);
                 Assert.AreEqual(expected, hits.Where(e => e.UnitId == t.UnitId && e.HitKind == HitEffectKind.Terror).Sum(e => e.DamageDealt));
             }
-            Assert.AreEqual(2, hits.Count(e => e.SourceDefinitionId == wolf.Definition.unitId && e.HitKind != HitEffectKind.Terror && e.DamageDealt == 110));
+            Assert.AreEqual(2, hits.Count(e => e.SourceDefinitionId == wolf.Definition.unitId && e.HitKind != HitEffectKind.Terror && e.DamageDealt == wolf.Power));
+        }
+
+        [Test]
+        public void MenaceDoesNotCompoundAndAnElementBreakFreesThreeFearTargets()
+        {
+            var troops = Enumerable.Range(0, 4).Select(i => Put(Left, 1, 20f - .1f * i, 4000)).ToList();
+            var outside = Put(Left, 1, 16, 4000);
+            var wolf = Put(Right, 4, 23);
+            Hit(wolf, wolf.MaxHp * .45f);
+            Step(22);
+            Assert.AreEqual(3, troops.Count(t => t.Frightened));
+            Assert.AreEqual(.65f, troops.First(t => t.Frightened).AnimationSpeed, .001f);
+            Assert.AreEqual(.8f, troops.Single(t => !t.Frightened).AnimationSpeed, .001f);
+            Assert.AreEqual(1, outside.AnimationSpeed);
+            Call("AddBurn", wolf, fire, fire.bossLimit);
+            Step(1);
+            Assert.IsFalse(troops.Any(t => t.Frightened));
+            Assert.IsTrue(troops.All(t => Mathf.Approximately(.8f, t.AnimationSpeed)));
+            Hit(wolf, 10000);
+            Step(1);
+            Assert.IsTrue(troops.All(t => t.AnimationSpeed == 1));
+        }
+
+        [Test]
+        public void WolfFollowsThroughOnTheNextInfantrymanWhenFirstHitKills()
+        {
+            var weak = Put(Left, 1, 20, 110);
+            var reserve = Put(Left, 1, 19.4f, 1200);
+            var wolf = Put(Right, 4, 23);
+            typeof(BattleUnitState).GetField("CastDelay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(wolf, 20f);
+            Step(36);
+            Assert.IsFalse(weak.IsAlive);
+            Assert.AreEqual(reserve.MaxHp, reserve.CurrentHp);
+            Step(14);
+            Assert.AreEqual(reserve.MaxHp - wolf.Power, reserve.CurrentHp);
+            Assert.AreEqual(HitEffectKind.WolfSecond, hits.Last().HitKind);
         }
 
         [Test]

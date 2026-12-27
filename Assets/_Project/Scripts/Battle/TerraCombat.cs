@@ -29,6 +29,9 @@ namespace ArknightsPlinko.Battle
         public bool NearFlame { get; internal set; }
         public bool Sealed => SealTime > 0;
         public bool Frightened => FearCaster != null;
+        public float MenaceRadius { get; internal set; }
+        public bool Menacing => MenaceRadius > 0;
+        public float MenaceSlow { get; internal set; }
         public bool CarEngaged { get; internal set; }
         public int SecondRitualTargetId { get; internal set; }
         public bool Kindled { get; internal set; }
@@ -159,6 +162,7 @@ namespace ArknightsPlinko.Battle
                 if (u.Frightened) TickFear(u, dt);
                 if (u.CanFight && !u.IsEmber) TickExposure(u, dt);
             }
+            UpdateMenace();
             for (int i = _fields.Count - 1; i >= 0; --i)
             {
                 var field = _fields[i];
@@ -176,6 +180,8 @@ namespace ArknightsPlinko.Battle
             {
                 u.SealTime = u.ExecutionTime = 0;
                 u.FearCaster = null;
+                u.MenaceRadius = 0f;
+                u.MenaceSlow = 0f;
                 u.NearFlame = false;
             }
         }

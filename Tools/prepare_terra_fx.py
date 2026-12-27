@@ -50,6 +50,9 @@ if args.extras:
             'attack_start_02_01 attack_start_02_02 attack_start_03_02 attack_hit_02_01 attack_hit_02_02 '
             'c2_buff_eye_01 c2_buff_tail_01 c2_buff_waist_01 c2_buff_weapon_01 '
             'skill_03_start_01 skill_03_start_finger_01 skill_03_start_finger_02 skill_03_range_out_01'),
+        'EnemyFX/enemy_wlfmster': (
+            'b_buff_01_02 b_buff_01_03 b_buff_01_04 b_buff_01_05 b_buff_03 '
+            'b_buff_02 b_buff_02_02 b_skill_loop_start b_skill_loop_start_02'),
     }
 prefabs = {}
 for key, names in selected.items():

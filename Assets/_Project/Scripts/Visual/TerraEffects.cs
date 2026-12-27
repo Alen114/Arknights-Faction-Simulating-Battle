@@ -158,7 +158,6 @@ namespace ArknightsPlinko.Visual
                     Flash(Leader + "skill_03_range_out_01", pos + Vector3.up * .04f, .82f, .65f, dir);
                     break;
                 case TerraCue.Car: Flash("enemy_sgcar_die_2", pos, 1.2f, 1.15f, dir); break;
-                case TerraCue.WolfStrike: Flash(Wolf + "b_attack_01_start_02", pos + Vector3.up * .19f, .58f, .85f, dir); break;
             }
         }
 
@@ -169,7 +168,7 @@ namespace ArknightsPlinko.Visual
                 case HitEffectKind.Scorch: return Flash("common_firedamage_hit", pos, .92f, 1.16f, dir);
                 case HitEffectKind.Dominion: return Flash(Leader + "skill_01_hit_01", pos, .85f, 1.1f, dir);
                 case HitEffectKind.Ignition: return Flash(Igniter + "die_hit_01", pos, .8f, 1, dir);
-                case HitEffectKind.Terror: return Flash(Wolf + "a_skill_end_buff_hit", pos, .85f, .9f, dir);
+                case HitEffectKind.Terror: return Flash(Wolf + "a_skill_end_buff_hit", pos - Vector3.up * .86f, .85f, 1.32f, dir);
                 case HitEffectKind.WolfSecond: return Flash(Wolf + "b_attack_01_hit_02", pos, .62f, 1.05f, dir);
                 case HitEffectKind.LeaderSpear: return Flash(Leader + "attack_hit_01", pos, .84f, 1.38f, dir);
                 case HitEffectKind.LeaderSweep: return Flash(Leader + "attack_hit_02_01", pos, .78f, 1.32f, dir);
@@ -347,6 +346,49 @@ namespace ArknightsPlinko.Visual
             e.LeaderReleaseCycle = u.AttackCycleId;
         }
 
+        private void SyncWolf(UnitViewEntry e, BattleUnitState u, bool alive)
+        {
+            int dir = u.ForwardDirection;
+            var feet = e.LastWorldPos;
+            float scale = e.VisualScale / .30f;
+            // The source B_buff_01 is itself a dispatcher. Its five children
+            // live for the same duration and use different attachment points.
+            FollowTerraBone(ref e.LeftPawFx, e, alive, Wolf + "b_buff_01", "B_L_Hand", scale, dir);
+            FollowTerraBone(ref e.RightPawFx, e, alive, Wolf + "b_buff_01_02", "B_R_Hand", scale, dir);
+            FollowTerraBone(ref e.ForearmFx, e, alive, Wolf + "b_buff_01_03", "B_L_Forearm", scale, dir);
+            FollowTerraBone(ref e.ChestFx, e, alive, Wolf + "b_buff_01_04", "B_Chest", scale, dir);
+            FollowTerraBone(ref e.EyeFx, e, alive, Wolf + "b_buff_03", "A_Eye", scale, dir, false);
+            LoopFx(ref e.BuffFx, e, alive, Wolf + "b_buff_01_05", 0f, 1.65f, dir);
+            bool newRing = e.AuraFx == null;
+            LoopFx(ref e.AuraFx, e, alive && u.Menacing, Wolf + "b_buff_02", .04f, 1f, dir);
+            if (newRing && e.AuraFx != null)
+            {
+                // huan has radius .4188 and local scale 3.6. Project the original
+                // top-down disk onto the same ground plane as the unit shadows.
+                e.AuraFx.transform.localScale = new Vector3(u.MenaceRadius / 1.508f, .34f, 1f);
+                foreach (var renderer in e.AuraFx.GetComponentsInChildren<Renderer>())
+                    renderer.sortingOrder = 215;
+            }
+            if (!alive || u.Phase == UnitActionPhase.Move || u.Sealed || u.Stun > 0) return;
+            bool howl = u.Mode == AttackMode.Terror;
+            float time = u.Phase == UnitActionPhase.Windup ? u.PhaseTimer : u.WindupSeconds + u.PhaseTimer;
+            Vector3 origin = feet + (howl ? new Vector3(.86f * dir, 1.27f) : new Vector3(.68f * dir, .54f));
+            // The howl starts with B_Skill_Begin (5 frames), then B_Skill_Loop
+            // emits preset indices 0 and 1 at its frames 0 and 20 respectively.
+            if (time >= (howl ? 5f / 30 : .5f) && e.WolfSwipeCycle != u.AttackCycleId)
+            {
+                e.WolfSwipeCycle = u.AttackCycleId;
+                Flash(Wolf + (howl ? "b_skill_loop_start_02" : "b_attack_01_start"), origin, .85f,
+                    howl ? 1.02f : 1.32f, dir, e);
+            }
+            if (time >= (howl ? 25f / 30 : .8f) && e.WolfFollowCycle != u.AttackCycleId)
+            {
+                e.WolfFollowCycle = u.AttackCycleId;
+                Flash(Wolf + (howl ? "b_skill_loop_start" : "b_attack_01_start_02"), origin, .88f,
+                    howl ? 1.12f : 1.25f, dir, e);
+            }
+        }
+
         private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u)
         {
             if (u.Ability < UnitAbility.FlameSoldier) return;
@@ -362,7 +404,9 @@ namespace ArknightsPlinko.Visual
                 weapon = hand;
             LoopFx(ref e.SealFx, e, alive && u.Sealed, Leader + "skill_01_buff_01", e.IsBoss ? 1.32f : .93f,
                 e.IsBoss ? 2.14f : 1.8f);
-            LoopFx(ref e.TerrorFx, e, alive && u.Frightened, Wolf + "a_skill_end_buff", .7f, 1.15f);
+            LoopFx(ref e.TerrorFx, e, alive && u.Frightened, Wolf + "a_skill_end_buff", 0, e.IsBoss ? 1.96f : 1.52f);
+            LoopFx(ref e.MenaceFx, e, alive && u.MenaceSlow > 0 && !u.Frightened,
+                Wolf + "b_buff_02_02", 0, e.IsBoss ? 1.86f : 1.38f);
             LoopFx(ref e.BurnFx, e, alive && u.Recovery > 0, "common_firedamage_debuff", .2f, .82f);
             if (e.HpFrame != null) SyncGauge(e, u);
             bool guard = u.Ability == UnitAbility.FlameGuard;
@@ -383,21 +427,12 @@ namespace ArknightsPlinko.Visual
                 LoopFx(ref e.BuffFx, e, alive && u.MarkedForNewLife, Leader + "buff_01", .08f, 1.28f, dir);
             if (u.IsCleaner) SyncCleaner(e, u, alive);
             if (u.Ability == UnitAbility.FamilyCar) LoopFx(ref e.AuraFx, e, alive, "enemy_sgcar_light", .55f, 1.1f, dir);
-            if (u.Ability == UnitAbility.Zaaro) LoopFx(ref e.AuraFx, e, alive, Wolf + "b_buff_01", .6f, 1.35f, dir);
+            if (u.Ability == UnitAbility.Zaaro) SyncWolf(e, u, alive);
             if (!u.IsAlive && !e.IsDying)
             {
                 if (u.Ability == UnitAbility.FamilyCar && !u.CarEngaged) Flash("enemy_sgcar_die_1", feet, 1.3f, 1.2f, dir);
                 if (u.Ability == UnitAbility.FamilySoldier) Flash("enemy_sgman_die_01", feet, .9f, 1f, dir);
                 if (u.Ability == UnitAbility.Eblana) Flash(Leader + "die_01", feet, 1.6f, 1.45f, dir);
-            }
-            // Both claw strokes have independent OnAttack keys. The first slash must not
-            // play during the entire 19-frame anticipation, when both paws are still down.
-            if (alive && u.Ability == UnitAbility.Zaaro && u.Mode != AttackMode.Terror &&
-                u.Phase == UnitActionPhase.Windup && !u.Sealed && u.Stun <= 0 &&
-                u.WindupSeconds - u.PhaseTimer <= .1f && e.WolfSwipeCycle != u.AttackCycleId)
-            {
-                e.WolfSwipeCycle = u.AttackCycleId;
-                Flash(Wolf + "b_attack_01_start", feet + Vector3.up * .43f, .58f, .92f, dir, e);
             }
             if (!alive || u.AttackCycleId == e.LastAttackCycle || u.Phase == UnitActionPhase.Move) return;
             string start = null;
@@ -410,7 +445,8 @@ namespace ArknightsPlinko.Visual
                 case UnitAbility.FamilyCaster: start = "enemy_sgmag_attack_start"; break;
                 case UnitAbility.Cleaner: start = "enemy_sgkill_attack_01_start"; break;
                 case UnitAbility.Zaaro:
-                    if (u.Mode == AttackMode.Terror) Flash(Wolf + "a_skill_end_start_02", feet, .9f, 1.3f, dir, e);
+                    if (u.Mode == AttackMode.Terror)
+                        Flash(Wolf + "a_skill_end_start_02", feet + Vector3.up * 1.6f, .9f, 1.3f, dir, e, "A_Eye");
                     if (u.Mode == AttackMode.Terror) start = Wolf + "a_skill_end_start";
                     break;
             }

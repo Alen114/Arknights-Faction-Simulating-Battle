@@ -80,7 +80,26 @@ namespace ArknightsPlinko.Battle
             if (target.FearIndex >= rules.fearLoss.Length || !target.CanFight) target.FearCaster = null;
         }
 
-        // B_Attack has two OnAttack keys at frames 19 and 28, sharing the original target.
+        private void UpdateMenace()
+        {
+            foreach (var unit in _units) unit.MenaceSlow = 0;
+            foreach (var wolf in _units)
+            {
+                if (wolf.Ability != UnitAbility.Zaaro || !wolf.CanFight) continue;
+                var rules = Family(wolf.Side);
+                if (wolf.CurrentHp <= wolf.MaxHp * rules.menaceAt) wolf.MenaceRadius = rules.menaceRadius;
+                if (!wolf.Menacing) continue;
+                foreach (var target in _units)
+                {
+                    if (target.Side == wolf.Side || !target.CanFight || target.IsEmber || target.IsBlade || target.IsDrone ||
+                        Mathf.Abs(target.X - wolf.X) > wolf.MenaceRadius) continue;
+                    target.MenaceSlow = Mathf.Max(target.MenaceSlow, rules.menaceSlow);
+                }
+            }
+        }
+
+        // B_Attack hits on frames 19 and 28. Stay on the first victim while it
+        // is valid. If it fell or escaped, the next claw can catch the next rank.
         private bool StrikeWolf(BattleUnitState wolf, bool second)
         {
             wolf.SecondStrike = false;
@@ -92,7 +111,16 @@ namespace ArknightsPlinko.Battle
             else
             {
                 var target = FindAliveUnitById(wolf.LockedTargetUnitId);
-                if (target == null || !CanSelect(wolf, target) || Mathf.Abs(target.X - wolf.X) > wolf.Reach + RangedImpactReachGrace) return false;
+                if (target == null || !CanSelect(wolf, target) || Mathf.Abs(target.X - wolf.X) > wolf.Reach + RangedImpactReachGrace)
+                {
+                    if (!TryAcquireTargetForWindup(wolf, out int next, out bool tower) || tower)
+                    {
+                        wolf.SecondStrike = !second;
+                        return !second;
+                    }
+                    target = FindAliveUnitById(next);
+                    if (!second) wolf.Relock(next);
+                }
                 ApplyHitToUnit(target, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
             }
             if (second) _bus.Publish(new TerraEvent(TerraCue.WolfStrike, wolf.Side, wolf.X, wolf.VisualYOffset));

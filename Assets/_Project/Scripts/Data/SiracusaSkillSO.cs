@@ -11,7 +11,11 @@ namespace ArknightsPlinko.Data
         public float revealRange = 2, executionDamage = 120, executionInterval = 1.25f;
         [Header("溶血骇惧")]
         public float terrorRange = 5, terrorCooldown = 14, breakDamage = 300, attackSlow = .35f;
-        public int terrorTargets = 2;
+        public int terrorTargets = 3;
+        [Header("远古威慑 · 单命形态")]
+        [Range(0f, 1f)] public float menaceAt = .6f;
+        public float menaceRadius = 3.8f;
+        [Range(0f, .8f)] public float menaceSlow = .2f;
         public float[] fearLoss = { 50, 80, 110 };
         public override FactionSkillActivationResult EvaluateActivation(float percent)
             => new FactionSkillActivationResult(baseDurationSeconds, 1, 1);

@@ -93,7 +93,8 @@ namespace ArknightsPlinko.Battle
                 u.Hidden = skill.IsStealthActive && u.RevealDelay <= 0f;
 
                 if (u.IsCleaner) UpdateCleaner(u, dt);
-                if (u.Frightened) u.AnimationSpeed *= 1f - u.FearSlow;
+                if (u.Frightened || u.MenaceSlow > 0)
+                    u.AnimationSpeed *= 1f - Mathf.Max(u.Frightened ? u.FearSlow : 0, u.MenaceSlow);
                 if (!u.IsKnight) continue;
                 if (u.BindCooldown > 0f) u.BindCooldown = Countdown(u.BindCooldown, dt);
                 if (u.SecondForm && u.Heals < u.Knight.maxHeals && (u.BladeCooldown -= dt) <= 0)
