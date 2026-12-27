@@ -1,5 +1,8 @@
 namespace ArknightsPlinko.Data
 {
+    public enum FactionSkillKind { StatBuff, Stealth, Sponsorship, BurningReeds, BloodDebt }
+    public enum UnitAbility { None, Skullshatterer, BloodKnight, SponsorDrone, BloodBlade, FlameSoldier, Igniter, FlameGuard, Eblana, FamilySoldier, FamilyCaster, FamilyCar, Cleaner, Zaaro }
+
     public enum FactionSide
     {
         Left = 0,
@@ -44,6 +47,11 @@ namespace ArknightsPlinko.Data
         ArrowPierce = 2,
         ArtilleryBlast = 3,
         ArtsBurst = 4,
-        TowerArts = 5
+        TowerArts = 5,
+        BloodStrike,
+        BloodShot,
+        BloodBind,
+        SkullSlam,
+        SponsorDrone, Scorch, Dominion, Terror, Ignition, WolfSecond
     }
 }
