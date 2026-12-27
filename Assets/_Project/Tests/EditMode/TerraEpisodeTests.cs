@@ -378,6 +378,25 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
+        public void TowerDefeatClearsBothEffectTimersWithoutTakingAwayTheNextCharge()
+        {
+            Put(Left, 3, 21, 5000);
+            Charge(Right, 12);
+            var cleaner = sim.Units.Single(u => u.IsCleaner);
+            cleaner.MoveForward(1, (cleaner.X - 25) / cleaner.Definition.moveSpeed, sim.LaneLength);
+            Charge(Left, 13);
+            Step(2);
+            Assert.IsTrue(sim.LeftSkill.IsActive && sim.RightSkill.IsActive);
+            for (int i = 0; i < 2; ++i)
+                Call("ApplyHitToBase", sim.LeftBase, 3000f, HitEffectKind.MeleeSlash, null);
+            Assert.IsTrue(sim.IsEnded);
+            Assert.IsFalse(sim.LeftSkill.IsActive || sim.RightSkill.IsActive || cleaner.Executing);
+            Assert.AreEqual(3, sim.LeftSkill.CurrentCharge);
+            Assert.AreEqual(2, sim.RightSkill.CurrentCharge);
+            Assert.IsEmpty(sim.Fields);
+        }
+
+        [Test]
         public void CleanerPicksTheLeaderThroughAFrontRankAndKeepsTheVictimAtImpact()
         {
             var front = Put(Left, 3, 21, 5000);

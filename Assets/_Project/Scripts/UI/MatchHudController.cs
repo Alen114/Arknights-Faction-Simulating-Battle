@@ -206,6 +206,7 @@ namespace ArknightsPlinko.UI
                 victoryBannerRoot.transform.localScale = Vector3.one;
             }
             if (victoryBannerText != null) victoryBannerText.text = string.Empty;
+            if (_scoreResult != null) _scoreResult.gameObject.SetActive(false);
 
             if (_showcase != null)
             {
@@ -250,7 +251,9 @@ namespace ArknightsPlinko.UI
 
         private void Update()
         {
-            float dt = Time.unscaledDeltaTime;
+            // During fixed-frame export, wall time can be much shorter than a video frame.
+            float dt = _setup != null && _setup.episodeNumber == 2 && Time.captureDeltaTime > 0f
+                ? Time.captureDeltaTime : Time.unscaledDeltaTime;
 
             // Smooth Base HP trail drain + hit pop animation
             TickHpAnimation(ref _leftHpPulse, _leftHpRatio, ref _leftHpTrailRatio, leftBaseHpText, leftBaseHpTrail, false, dt);
@@ -289,6 +292,12 @@ namespace ArknightsPlinko.UI
                 liveMapDot.color = new Color(0.24f, 0.90f, 0.54f, dotA);
             }
 
+            // Let the last damage numbers clear the middle before showing the result.
+            if (_scoreResult != null && _scoreResult.isActiveAndEnabled && _scoreResult.alpha < 1f)
+            {
+                _scoreResultAge += Time.deltaTime;
+                _scoreResult.alpha = Mathf.SmoothStep(0, 1, (_scoreResultAge - .6f) / .22f);
+            }
             // Crisp victory banner entrance
             if (_victoryPopTimer > 0f && victoryBannerRoot != null)
             {
@@ -583,6 +592,11 @@ namespace ArknightsPlinko.UI
 
         private void OnMatchEnded(MatchEndedEvent evt)
         {
+            if (_showcase != null && _setup != null && _setup.episodeNumber == 2)
+            {
+                ShowScoreResult(evt.Winner == FactionSide.Left ? _setup.leftFaction : _setup.rightFaction);
+                return;
+            }
             if (victoryBannerRoot != null)
             {
                 victoryBannerRoot.SetActive(true);

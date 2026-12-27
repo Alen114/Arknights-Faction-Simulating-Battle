@@ -197,6 +197,12 @@ namespace ArknightsPlinko.Battle
             _fields.Clear();
             _aftermath.Clear();
             _waitingFire[0] = _waitingFire[1] = false;
+            // Stop the two effect timers at the same point as their visuals.
+            // SetWindow leaves the next charge and the final score intact.
+            if (LeftSkill.IsActive && (Fire(FactionSide.Left) != null || Family(FactionSide.Left) != null))
+                LeftSkill.SetWindow(0);
+            if (RightSkill.IsActive && (Fire(FactionSide.Right) != null || Family(FactionSide.Right) != null))
+                RightSkill.SetWindow(0);
             foreach (var u in _units)
             {
                 u.SealTime = u.ExecutionTime = 0;

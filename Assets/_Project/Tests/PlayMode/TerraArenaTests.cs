@@ -147,6 +147,38 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator EpisodeTwoEndCardStaysBetweenScoresAndClearsOnRestart()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var hud = Object.FindObjectOfType<MatchHudController>().transform;
+            var first = game.ActiveSetup;
+            var second = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(second));
+            var left = (RectTransform)hud.Find("LeftHudCard");
+            var right = (RectTransform)hud.Find("RightHudCard");
+            foreach (var winner in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                game.EventBus.Publish(new MatchEndedEvent(winner));
+                var result = (RectTransform)hud.Find("ScoreResult");
+                Assert.IsTrue(result.gameObject.activeSelf);
+                Assert.Greater(result.anchorMin.x, left.anchorMax.x);
+                Assert.Less(result.anchorMax.x, right.anchorMin.x);
+                Assert.AreEqual(left.anchorMin.y, result.anchorMin.y, .0001f);
+                var team = winner == FactionSide.Left ? second.leftFaction : second.rightFaction;
+                StringAssert.Contains(team.factionName, result.Find("Winner").GetComponent<TMPro.TMP_Text>().text);
+                Assert.IsFalse(hud.Find("VictoryBanner").gameObject.activeSelf);
+                game.RestartMatch();
+                Assert.IsFalse(result.gameObject.activeSelf);
+            }
+            Assert.IsTrue(game.StartMatch(first));
+            game.EventBus.Publish(new MatchEndedEvent(FactionSide.Right));
+            Assert.IsTrue(hud.Find("VictoryBanner").gameObject.activeSelf);
+            Assert.IsFalse(hud.Find("ScoreResult").gameObject.activeSelf);
+        }
+
+        [UnityTest]
         public IEnumerator SkillCountdownLeavesTheBattleClearAndRestoresEpisodeOne()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

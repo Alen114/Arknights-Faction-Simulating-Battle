@@ -15,6 +15,9 @@ namespace ArknightsPlinko.UI
         private Image _portraitBacklight;
         private RawImage _portraitShade;
         private TextMeshProUGUI _clock, _interval;
+        private CanvasGroup _scoreResult;
+        private float _scoreResultAge;
+        private TextMeshProUGUI _winner;
         private int _shownSecond = -1;
         private readonly ScoreCard[] _cards = new ScoreCard[2];
 
@@ -251,6 +254,37 @@ namespace ArknightsPlinko.UI
                 Place(card.Effect.transform, .30f, 0, .64f, .95f, right);
                 Place(card.Countdown.transform, .055f, 0, .24f, .95f, right);
             }
+        }
+
+        // The center of the score row is deliberately empty during play.
+        // Use it at the end so the native death animations stay in view.
+        private void ShowScoreResult(FactionDefinitionSO faction)
+        {
+            if (_scoreResult == null)
+            {
+                _scoreResult = new GameObject("ScoreResult", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<CanvasGroup>();
+                var root = _scoreResult.transform;
+                root.SetParent(transform, false);
+                Place(root, .3125f, PlinkoLayout.BoardHeight, .375f, .0824f);
+                var plate = Resources.Load<Sprite>("Broadcast/Plate");
+                for (int i = 0; i < 2; i++)
+                {
+                    var half = Graphic<Image>(root, "Plate");
+                    half.sprite = plate;
+                    half.color = new Color(Ink.r, Ink.g, Ink.b);
+                    Place(half.transform, .492f * i, 0, .508f, 1);
+                    half.transform.localScale = new Vector3(i == 0 ? -1 : 1, -1, 1);
+                }
+                _winner = Label(root, "Winner", 38, TextAlignmentOptions.Center, true);
+                Place(_winner.transform, .07f, .02f, .86f, .94f);
+                _winner.enableAutoSizing = true;
+                _winner.fontSizeMin = 18;
+                _winner.fontSizeMax = 38;
+            }
+            var color = ColorUtility.ToHtmlStringRGB(Accent(faction));
+            _winner.text = $"{faction.factionName}   <size=75%><color=#{color}><cspace=4>VICTORY</cspace></color></size>";
+            _scoreResultAge = _scoreResult.alpha = 0;
+            _scoreResult.gameObject.SetActive(true);
         }
 
         private void FitPortraitContrast(bool ep02)
