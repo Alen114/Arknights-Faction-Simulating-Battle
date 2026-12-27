@@ -60,12 +60,16 @@ namespace ArknightsPlinko.Editor
         [MenuItem("Tools/Arknights Plinko/Rebuild local Dublinn and Siracusa effects")]
         public static void BuildTerra() => BuildSet("TerraFX");
 
+        [MenuItem("Tools/Arknights Plinko/Rebuild local EP02 supplemental effects")]
+        public static void BuildTerraExtras() => BuildSet("TerraExtras");
+
         private static void BuildSet(string name)
         {
             string Root = "Assets/_Project/Art/ArknightsNative/" + name + "/";
             string Prefabs = Root + "Resources/" + name + "/";
             if (!File.Exists(Root + "recipe.json"))
-                throw new FileNotFoundException(name == "TerraFX" ? "Run python Tools/prepare_terra_fx.py first." : "Run python Tools/prepare_boss_fx.py first.");
+                throw new FileNotFoundException(name == "TerraExtras" ? "Run python Tools/prepare_terra_fx.py --extras first." :
+                    name == "TerraFX" ? "Run python Tools/prepare_terra_fx.py first." : "Run python Tools/prepare_boss_fx.py first.");
             var recipe = JsonUtility.FromJson<Recipe>(File.ReadAllText(Root + "recipe.json"));
             Directory.CreateDirectory(Prefabs);
             Directory.CreateDirectory(Root + "Materials");
@@ -90,7 +94,7 @@ namespace ArknightsPlinko.Editor
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.SaveAndReimport();
             }
-            bool terra = name == "TerraFX";
+            bool terra = name == "TerraFX" || name == "TerraExtras";
             var shader = Shader.Find(terra ? "ArknightsPlinko/TerraParticles" : "ArknightsPlinko/BossParticles");
             if (shader == null || ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("Invalid boss particle shader.");
             var meshes = new Mesh[recipe.meshes.Length];
@@ -164,6 +168,15 @@ namespace ArknightsPlinko.Editor
             return old;
         }
 
+        private static Mesh TerraPlane()
+        {
+            // 10209 is the 10 x 10 primitive. Plane.fbx resolves to the old
+            // 1 x 1 pPlane1 in 2020.3, shrinking the cleaner's eye to one pixel.
+            var plane = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            try { return plane.GetComponent<MeshFilter>().sharedMesh; }
+            finally { UnityEngine.Object.DestroyImmediate(plane); }
+        }
+
         private static void BuildPrefab(Effect effect, Material[] materials, Mesh[] meshes, string Prefabs, bool terra)
         {
             var objects = new GameObject[effect.nodes.Length];
@@ -183,7 +196,7 @@ namespace ArknightsPlinko.Editor
                     }
                     Mesh mesh = node.mesh >= 0 ? meshes[node.mesh] :
                         node.mesh == -2 ? Resources.GetBuiltinResource<Mesh>("Quad.fbx") :
-                        node.mesh == -3 ? Resources.GetBuiltinResource<Mesh>("Plane.fbx") : null;
+                        node.mesh == -3 ? (terra ? TerraPlane() : Resources.GetBuiltinResource<Mesh>("Plane.fbx")) : null;
                     Renderer renderer;
                     if (!string.IsNullOrEmpty(node.ps))
                     {

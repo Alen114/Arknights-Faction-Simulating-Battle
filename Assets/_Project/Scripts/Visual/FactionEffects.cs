@@ -155,9 +155,12 @@ namespace ArknightsPlinko.Visual
         private void SyncFactionEffects(UnitViewEntry entry, BattleUnitState unit)
         {
             LoopFx(ref entry.InvincibleFx, entry, unit.IsInvincible, "common_invincible_01", .24f, 2.85f);
-            LoopFx(ref entry.StealthFx, entry, unit.CanFight && unit.Hidden, "common_invisible",
-                0f, entry.IsBoss ? 2.25f : 1.65f);
-            if (_veil != null && unit.Hidden && entry.Veil == null && entry.StealthFx == null)
+            // The cleaner has a native override on Talent/Invisible. Do not
+            // superimpose the Reunion concealment mesh or blue fallback veil.
+            if (!unit.IsCleaner)
+                LoopFx(ref entry.StealthFx, entry, unit.CanFight && unit.Hidden, "common_invisible",
+                    0f, entry.IsBoss ? 2.25f : 1.65f);
+            if (!unit.IsCleaner && _veil != null && unit.Hidden && entry.Veil == null && entry.StealthFx == null)
             {
                 float size = entry.IsBoss ? 3.55f : 2.4f;
                 entry.Veil = StatusSprite(entry, "Stealth", _veil, size * 0.48f, size, size);

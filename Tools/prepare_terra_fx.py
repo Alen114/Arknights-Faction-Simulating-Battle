@@ -7,8 +7,9 @@ import prepare_boss_fx as fx
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--project', type=Path, default=Path('.'))
+parser.add_argument('--extras', action='store_true', help='Stage supplemental EP02 effects without rewriting the original 60.')
 args = parser.parse_args()
-dest = args.project / 'Assets/_Project/Art/ArknightsNative/TerraFX'
+dest = args.project / 'Assets/_Project/Art/ArknightsNative' / ('TerraExtras' if args.extras else 'TerraFX')
 fx.textures = dest / 'Textures'
 fx.textures.mkdir(parents=True, exist_ok=True)
 fx.png_map = fx.load('SharedLibrary/texture_png_map.json')
@@ -40,6 +41,10 @@ selected = {
     'EnemyFX/enemy_wlfmster': ('a_skill_end_buff a_skill_end_buff_hit a_skill_end_start a_skill_end_start_02 '
                               'b_attack_01_hit b_attack_01_hit_02 b_attack_01_start b_attack_01_start_02 b_buff_01'),
 }
+if args.extras:
+    # Keep this list append-only. Mesh and material IDs are allocated in first-use order.
+    # enemy_sgkill_passive creates enemy_sgskill_up only under vgctrl_s[aura].
+    selected = {'EnemyFX/enemy_sgkill': 'eye_02 eye_01'}
 prefabs = {}
 for key, names in selected.items():
     group = fx.load(key + '.json')['prefabs']
@@ -70,16 +75,17 @@ for name, p in prefabs.items():
         print(name, repr(e))
         raise
 # Scrolling meshes depend on the original wrap mode; clamping UVs leaves solid blocks.
-bolts = dest / 'Resources/TerraProjectiles'
-bolts.mkdir(parents=True, exist_ok=True)
-shutil.copyfile(fx.local / 'BattleCommon_And_Effects/Common/common__projectile_crossbow_new.png',
-                bolts / 'projectile_crossbow_new.png')
-icons = dest / 'Resources/Scorch'
-icons.mkdir(parents=True, exist_ok=True)
-for name in ('slider_ep_back_enemy', 'slider_ep_color_enemy', 'slider_ep_fill_back_enemy',
-             'slider_ep_fill_enemy', 'sprite_ep_break_spread', 'sprite_ep_break_hint'):
-    source = fx.local / 'BattleUI_Sprites/BattleCommon' / (name + '.png')
-    shutil.copyfile(source, icons / source.name)
+if not args.extras:
+    bolts = dest / 'Resources/TerraProjectiles'
+    bolts.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(fx.local / 'BattleCommon_And_Effects/Common/common__projectile_crossbow_new.png',
+                    bolts / 'projectile_crossbow_new.png')
+    icons = dest / 'Resources/Scorch'
+    icons.mkdir(parents=True, exist_ok=True)
+    for name in ('slider_ep_back_enemy', 'slider_ep_color_enemy', 'slider_ep_fill_back_enemy',
+                 'slider_ep_fill_enemy', 'sprite_ep_break_spread', 'sprite_ep_break_hint'):
+        source = fx.local / 'BattleUI_Sprites/BattleCommon' / (name + '.png')
+        shutil.copyfile(source, icons / source.name)
 wrap = {}
 def texture_settings(bundle):
     for obj in bundle.objects:

@@ -90,6 +90,54 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator CleanerUsesTheNativeVeilAndSwitchesEyesAtExecution()
+        {
+            if (!Resources.Load<GameObject>("TerraFX/enemy_sgkill_buff"))
+                Assert.Ignore("Local EP02 visuals have not been imported.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            var sim = game.Simulation;
+            for (int i = 0; i < setup.rightFaction.factionSkill.ballsRequired; i++) sim.RightSkill.AddSkillBall();
+            var cleaner = sim.Units.Single(u => u.IsCleaner);
+            cleaner.MoveForward(1, 9f, sim.LaneLength);
+            yield return null;
+            yield return null;
+            var root = GameObject.Find("SpineUnit_enemy_1283_sgkill").transform;
+            Assert.IsTrue(cleaner.Hidden);
+            Assert.NotNull(root.Find("enemy_sgkill_buff"));
+            Assert.IsNull(root.Find("common_invisible"));
+            Assert.NotNull(root.Find("enemy_sgkill_eye_01"));
+            Assert.IsNull(root.Find("enemy_sgkill_eye_02"));
+            sim.EnqueueSpawn(FactionSide.Left, setup.leftFaction.roster[2]);
+            sim.Tick(.02f);
+            var guard = sim.Units.First(u => u.Side == FactionSide.Left);
+            guard.MoveForward(1, (cleaner.X - 3f - guard.X) / guard.Definition.moveSpeed, sim.LaneLength);
+            sim.Tick(.02f);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(cleaner.Executing);
+            var eye = root.Find("enemy_sgkill_eye_02");
+            Assert.NotNull(eye);
+            Assert.IsNull(root.Find("enemy_sgkill_eye_01"));
+            Assert.Greater(eye.GetComponentInChildren<MeshFilter>().sharedMesh.bounds.size.x, 9f);
+            Assert.IsTrue(root.GetComponent<ArknightsPlinko.Visual.ICombatVisual>().TryGetAnchor("F_Heads", out var head));
+            Assert.Less(Vector3.Distance(eye.position, head), .08f);
+            guard.MoveForward(1, Mathf.Max(0,cleaner.X - 1f - guard.X) / guard.Definition.moveSpeed, sim.LaneLength);
+            sim.Tick(.02f);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(cleaner.Hidden);
+            Assert.IsNull(root.Find("enemy_sgkill_buff"));
+            Assert.AreSame(eye, root.Find("enemy_sgkill_eye_02"));
+            game.RestartMatch();
+            yield return null;
+            Assert.IsNull(GameObject.Find("enemy_sgkill_eye_02"));
+        }
+
+        [UnityTest]
         public IEnumerator EpisodePickerLoadsNineSpinesThenReturnsToUnchangedFirstMatch()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

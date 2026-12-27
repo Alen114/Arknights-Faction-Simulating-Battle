@@ -5,6 +5,11 @@ using UnityEngine;
 
 namespace ArknightsPlinko.Visual
 {
+    public interface ITerraMount
+    {
+        bool TryGetMount(string boneName, out Vector3 position, out float localAngle);
+    }
+
     public sealed partial class BattleScenePresenter
     {
         private Sprite _igniterBolt;
@@ -19,6 +24,7 @@ namespace ArknightsPlinko.Visual
         private void LoadTerraEffects()
         {
             foreach (var fx in Resources.LoadAll<GameObject>("TerraFX")) _bossFx[fx.name] = fx;
+            foreach (var fx in Resources.LoadAll<GameObject>("TerraExtras")) _bossFx[fx.name] = fx;
             LoadScorchGauge();
             // Use the same soft-edged sprite as the native ember glow. Overlap
             // footprints so the heat reads as one patch even between flame frames.
@@ -149,7 +155,6 @@ namespace ArknightsPlinko.Visual
                 case TerraCue.Ignite: Flash(Igniter + "die_01", pos + Vector3.up * .69f, .84f, 1.06f); break;
                 case TerraCue.Shield: Flash(Leader + "skill_02_start_01", pos, 1.4f, 1.45f, dir); break;
                 case TerraCue.Car: Flash("enemy_sgcar_die_2", pos, 1.2f, 1.15f, dir); break;
-                case TerraCue.Execution: Flash("enemy_sgkill_eye_01", pos + Vector3.up * 1.6f, 1f, 1.25f, dir); break;
                 case TerraCue.WolfStrike: Flash(Wolf + "b_attack_01_start_02", pos + Vector3.up * .19f, .58f, .85f, dir); break;
             }
         }
@@ -252,6 +257,46 @@ namespace ArknightsPlinko.Visual
             trail.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(end.y - start.y, end.x - start.x) * Mathf.Rad2Deg);
         }
 
+        private void FollowTerraBone(ref GameObject effect, UnitViewEntry entry, bool active, string key,
+            string bone, float scale, int dir)
+        {
+            Vector3 anchor = default;
+            float angle = 0;
+            bool visible = active && entry.Visual is ITerraMount visual && visual.TryGetMount(bone, out anchor, out angle);
+            LoopFx(ref effect, entry, visible, key, 0, scale, dir);
+            if (effect != null)
+                effect.transform.SetPositionAndRotation(anchor, Quaternion.Euler(0, dir < 0 ? 180 : 0, angle));
+        }
+
+        private void SyncCleaner(UnitViewEntry entry, BattleUnitState unit, bool alive)
+        {
+            // Graphic scale .26, HitPoint height 1.6, Special0 follows F_Heads.
+            // The template enemy_sgkill_passive upgrades the normal eye while
+            // vgctrl_s[aura] is active. The upgrade already includes the base mesh.
+            float scale = entry.VisualScale / .26f;
+            int dir = unit.ForwardDirection;
+            LoopFx(ref entry.StealthFx, entry, alive && unit.Hidden, "enemy_sgkill_buff",
+                entry.VisualScale * 1.6f, scale, dir);
+            bool upgraded = unit.Executing && _bossFx.ContainsKey("enemy_sgkill_eye_02");
+            FollowTerraBone(ref entry.BuffFx, entry, alive && !upgraded, "enemy_sgkill_eye_01",
+                "F_Heads", scale, dir);
+            bool starting = entry.AuraFx == null;
+            FollowTerraBone(ref entry.AuraFx, entry, alive && upgraded, "enemy_sgkill_eye_02",
+                "F_Heads", scale, dir);
+            if (starting && entry.AuraFx != null)
+            {
+                // The streak sits under Plane01 (scale .01992). Its source uses
+                // Local scaling, so the eye mesh must not also shrink the particles.
+                foreach (var ps in entry.AuraFx.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    if (ps.name != "Particle System") continue;
+                    var main = ps.main;
+                    main.scalingMode = ParticleSystemScalingMode.Local;
+                    ps.transform.localScale = Vector3.one * scale;
+                }
+            }
+        }
+
         private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u)
         {
             if (u.Ability < UnitAbility.FlameSoldier) return;
@@ -291,7 +336,7 @@ namespace ArknightsPlinko.Visual
                 LoopFx(ref e.AuraFx, e, alive && u.CurrentShield > 0, Leader + "skill_02_shield_01", .35f, 1.65f, dir);
                 LoopFx(ref e.BuffFx, e, alive, Leader + "buff_01", .1f, 1.2f, dir);
             }
-            if (u.IsCleaner) LoopFx(ref e.AuraFx, e, alive && u.Executing, "enemy_sgkill_buff", .25f, 1.25f, dir);
+            if (u.IsCleaner) SyncCleaner(e, u, alive);
             if (u.Ability == UnitAbility.FamilyCar) LoopFx(ref e.AuraFx, e, alive, "enemy_sgcar_light", .55f, 1.1f, dir);
             if (u.Ability == UnitAbility.Zaaro) LoopFx(ref e.AuraFx, e, alive, Wolf + "b_buff_01", .6f, 1.35f, dir);
             if (!u.IsAlive && !e.IsDying)
