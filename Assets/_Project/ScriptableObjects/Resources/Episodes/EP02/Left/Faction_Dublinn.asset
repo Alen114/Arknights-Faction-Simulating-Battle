@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af65d07335d081d42bffbc98076705a8, type: 3}
+  m_Name: Faction_Dublinn
+  m_EditorClassIdentifier: 
+  factionId: dublinn
+  factionName: "\u6DF1\u6C60\u9010\u706B\u90E8\u961F"
+  themeColor: {r: 0.8039216, g: 0.54509807, b: 1, a: 1}
+  flagshipSprite: {fileID: 21300000, guid: a38c5ef3b2458a94c9c98a7c945bd086, type: 3}
+  baseMaxHp: 2500
+  roster:
+  - {fileID: 11400000, guid: b730e0a850ff39d4e8da60ca18625bbd, type: 2}
+  - {fileID: 11400000, guid: 448ba8211303fbe4a9cc8295bfcffe87, type: 2}
+  - {fileID: 11400000, guid: bde77835cbd612b4f95fcd1545fbcb9a, type: 2}
+  - {fileID: 11400000, guid: 1425805297e05974f863a96dd1a940db, type: 2}
+  factionSkill: {fileID: 11400000, guid: 2755eba6509e98649b1b8f3eb35d296b, type: 2}

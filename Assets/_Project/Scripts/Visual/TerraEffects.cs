@@ -1,0 +1,333 @@
+using System.Collections.Generic;
+using ArknightsPlinko.Battle;
+using ArknightsPlinko.Data;
+using UnityEngine;
+
+namespace ArknightsPlinko.Visual
+{
+    public sealed partial class BattleScenePresenter
+    {
+        private Sprite _igniterBolt;
+        private Sprite _fireFalloff;
+        private const string Leader = "enemy_ncrmcr_";
+        private const string Wolf = "enemy_wlfmster_";
+        private const string Igniter = "enemy_1290_duflm_";
+        private readonly Dictionary<int, GameObject> _reedTiles = new Dictionary<int, GameObject>();
+        private readonly HashSet<int> _litTiles = new HashSet<int>();
+        private readonly List<int> _coolTiles = new List<int>();
+
+        private void LoadTerraEffects()
+        {
+            foreach (var fx in Resources.LoadAll<GameObject>("TerraFX")) _bossFx[fx.name] = fx;
+            LoadScorchGauge();
+            // Use the same soft-edged sprite as the native ember glow. Overlap
+            // footprints so the heat reads as one patch even between flame frames.
+            if (_fireFalloff == null && _bossFx.TryGetValue("enemy_duskls_idle_2", out var glow))
+            {
+                foreach (var r in glow.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mask = r.sharedMaterial != null ? r.sharedMaterial.mainTexture as Texture2D : null;
+                    if (mask == null || mask.name != "star_02") continue;
+                    _fireFalloff = Sprite.Create(mask, new Rect(0, 0, mask.width, mask.height),
+                        Vector2.one * .5f, mask.width, 0, SpriteMeshType.FullRect);
+                    break;
+                }
+            }
+            var tex = Resources.Load<Texture2D>("TerraProjectiles/projectile_crossbow_new");
+            if (tex != null)
+                _igniterBolt = Sprite.Create(tex, new Rect(1, 1, 64, 64), Vector2.one * .5f, 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        private void ClearTerraEffects()
+        {
+            foreach (var tile in _reedTiles.Values) SafeDestroy(tile);
+            _reedTiles.Clear();
+            if (_igniterBolt != null) SafeDestroy(_igniterBolt);
+            _igniterBolt = null;
+            if (_fireFalloff != null) SafeDestroy(_fireFalloff);
+            _fireFalloff = null;
+            _epBackground = null;
+            _epMaterial = null;
+        }
+
+        private void SyncFires()
+        {
+            // Several overlapping fields still draw a single strip on the ground.
+            _litTiles.Clear();
+            foreach (var fire in _sim.Fields)
+            {
+                int start = Mathf.Max(0, Mathf.CeilToInt(fire.X - fire.Radius - .5f));
+                int end = Mathf.Min(Mathf.CeilToInt(_sim.LaneLength), Mathf.CeilToInt(fire.X + fire.Radius - .5f));
+                for (int i = start; i < end; ++i)
+                {
+                    if (!_litTiles.Add(i) || _reedTiles.ContainsKey(i)) continue;
+                    var pos = new Vector3(_laneOriginX + i + .5f, _laneBaseY + .02f, 0);
+                    var tile = CreateFx(i % 2 == 0 ? "mapeff_reed_fire_02" : "mapeff_reed_fire_04", transform, pos, 1, 1);
+                    if (tile == null) continue;
+                    FitReedFire(tile, i);
+                    _reedTiles.Add(i, tile);
+                }
+            }
+            _coolTiles.Clear();
+            foreach (var tile in _reedTiles)
+            {
+                if (_litTiles.Contains(tile.Key)) continue;
+                foreach (var ps in tile.Value.GetComponentsInChildren<ParticleSystem>())
+                    ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+                var ground = tile.Value.GetComponentInChildren<SpriteRenderer>();
+                if (ground != null) ground.enabled = false;
+                _bursts.Add(new Burst { Root = tile.Value, Remaining = .68f });
+                _coolTiles.Add(tile.Key);
+            }
+            foreach (int i in _coolTiles) _reedTiles.Remove(i);
+        }
+
+        // The source map is viewed from above. Its square floor mask and rotating
+        // tile rims face the audience here. Keep the original flame flipbook and embers.
+        private void FitReedFire(GameObject tile, int cell)
+        {
+            foreach (var mesh in tile.GetComponentsInChildren<MeshRenderer>(true))
+                mesh.enabled = false;
+            if (_fireFalloff != null)
+            {
+                var footprint = new GameObject("ReedHeat") { layer = BattleVfxLayer };
+                footprint.transform.SetParent(tile.transform, false);
+                footprint.transform.localScale = new Vector3(2.65f, .77f, 1);
+                var renderer = footprint.AddComponent<SpriteRenderer>();
+                renderer.sprite = _fireFalloff;
+                renderer.sortingOrder = 12;
+                renderer.color = new Color32(153, 47, 14, 156);
+            }
+            foreach (var ps in tile.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                bool flame = ps.name.StartsWith("fire");
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                ps.randomSeed = (uint)(173 + cell * 113 + (flame ? 3 : 7));
+                var main = ps.main;
+                var shape = ps.shape;
+                var emission = ps.emission;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(.98f, flame ? .12f : .25f, .01f);
+                shape.position = new Vector3(0, flame ? .095f : .2f, 0);
+                if (flame)
+                {
+                    main.startSize3D = true;
+                    main.startSizeX = new ParticleSystem.MinMaxCurve(.52f, .92f);
+                    main.startSizeY = new ParticleSystem.MinMaxCurve(.71f, 1.18f + (cell * 17 % 5) * .11f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(.39f, .67f);
+                    main.startRotation = new ParticleSystem.MinMaxCurve(-.18f, .18f);
+                    var rise = ps.velocityOverLifetime;
+                    rise.enabled = true;
+                    rise.space = ParticleSystemSimulationSpace.World;
+                    rise.x = 0f;
+                    rise.y = .44f;
+                    rise.z = 0f;
+                    emission.rateOverTime = 16 + (cell * 3 % 5);
+                }
+                ps.GetComponent<ParticleSystemRenderer>().sortingOrder = flame ? 220 : 424;
+                ps.Simulate(.33f + (cell * 37 % 13) * .025f, false, true);
+                ps.Play(false);
+            }
+        }
+
+        private void OnTerraEvent(TerraEvent e)
+        {
+            var pos = new Vector3(_laneOriginX + e.X, _laneBaseY + e.Y, 0);
+            int dir = e.Side == FactionSide.Left ? 1 : -1;
+            switch (e.Cue)
+            {
+                case TerraCue.Detonate:
+                    var nova = CreateFx(Leader + "skill_01_range_01", transform, pos + Vector3.up * .9f, .91f, 1);
+                    if (nova == null) break;
+                    // The original marks the impacted grid with a cross of square billboards.
+                    // Preserve its mesh flash, smoke and trails in the side-on arena.
+                    foreach (var layer in nova.GetComponentsInChildren<ParticleSystemRenderer>())
+                        if (layer.name == "bg_01" && layer.renderMode != ParticleSystemRenderMode.Mesh)
+                            layer.enabled = false;
+                    _bursts.Add(new Burst { Root = nova, Remaining = .95f });
+                    break;
+                case TerraCue.Ignite: Flash(Igniter + "die_01", pos + Vector3.up * .69f, .84f, 1.06f); break;
+                case TerraCue.Shield: Flash(Leader + "skill_02_start_01", pos, 1.4f, 1.45f, dir); break;
+                case TerraCue.Car: Flash("enemy_sgcar_die_2", pos, 1.2f, 1.15f, dir); break;
+                case TerraCue.Execution: Flash("enemy_sgkill_eye_01", pos + Vector3.up * 1.6f, 1f, 1.25f, dir); break;
+                case TerraCue.WolfStrike: Flash(Wolf + "b_attack_01_start_02", pos + Vector3.up * .19f, .58f, .85f, dir); break;
+            }
+        }
+
+        private bool TerraImpact(HitEffectKind kind, string source, Vector3 pos, int dir)
+        {
+            switch (kind)
+            {
+                case HitEffectKind.Scorch: return Flash("common_firedamage_hit", pos, .92f, 1.16f, dir);
+                case HitEffectKind.Dominion: return Flash(Leader + "skill_01_hit_01", pos, .85f, 1.1f, dir);
+                case HitEffectKind.Ignition: return Flash(Igniter + "die_hit_01", pos, .8f, 1, dir);
+                case HitEffectKind.Terror: return Flash(Wolf + "a_skill_end_buff_hit", pos, .85f, .9f, dir);
+                case HitEffectKind.WolfSecond: return Flash(Wolf + "b_attack_01_hit_02", pos, .62f, 1.05f, dir);
+            }
+            switch (source)
+            {
+                case "enemy_1288_duskls": return Flash("enemy_duskls_attack_hit", pos, .55f, 1, dir);
+                case "enemy_1290_duflm": return Flash(Igniter + "attack_hit_01", pos, .65f, 1, dir);
+                case "enemy_1292_duskld": return Flash("enemy_duskld_attack_hit", pos, .7f, 1.15f, dir);
+                case "enemy_1536_ncrmcr": return Flash(Leader + "attack_hit_01", pos, 1, 1.15f, dir);
+                case "enemy_1277_sgman": return Flash("enemy_sgman_attack_hit_01", pos, .55f, 1, dir);
+                case "enemy_1280_sgmag": return Flash("enemy_sgmag_attack_hit", pos, .65f, 1, dir);
+                case "enemy_1281_sgcar": return Flash("enemy_sgcar_hit", pos, .65f, 1.25f, dir);
+                case "enemy_1283_sgkill": return Flash("enemy_sgkill_attack_01_hit", pos, .7f, 1.2f, dir);
+                case "enemy_1535_wlfmster": return Flash(Wolf + "b_attack_01_hit", pos, .62f, 1.05f, dir);
+                default: return false;
+            }
+        }
+
+        private static string Muzzle(string id)
+        {
+            switch (id)
+            {
+                case "enemy_1280_sgmag": return "C_Muzzle";
+                case "enemy_1290_duflm":
+                case "enemy_1536_ncrmcr":
+                case "enemy_1283_sgkill": return "Muzzle";
+                default: return null;
+            }
+        }
+
+        private bool TerraTrail(ProjectileState shot, GameObject root, out ProjectileViewEntry entry)
+        {
+            entry = null;
+            string key;
+            switch (shot.SourceDefinitionId)
+            {
+                case "enemy_1290_duflm": key = Igniter + "attack_trail"; break;
+                case "enemy_1536_ncrmcr": key = Leader + "attack_trail_01"; break;
+                case "enemy_1280_sgmag": key = "enemy_sgmag_attack_trail"; break;
+                case "enemy_1283_sgkill": key = "enemy_sgkill_attack_01_trail"; break;
+                default: return false;
+            }
+            var pos = new Vector3(_laneOriginX + shot.X, _laneBaseY + shot.VisualYOffset, 0);
+            // Offset only the rendered start. Follow the existing simulation all the way to impact.
+            var offset = Vector3.zero;
+            if (_unitViews.TryGetValue(shot.SourceUnitId, out var owner) &&
+                owner.Visual is ICombatVisual visual && visual.TryGetAnchor(Muzzle(shot.SourceDefinitionId), out var muzzle))
+            {
+                offset = muzzle - new Vector3(_laneOriginX + shot.StartX, _laneBaseY + shot.StartYOffset, 0);
+                offset.x = Mathf.Clamp(offset.x * shot.Direction, -.2f, Mathf.Abs(shot.TargetX - shot.StartX) * .72f) * shot.Direction;
+                offset.z = 0;
+            }
+            pos += offset * (1f - shot.FlightProgress);
+            root.transform.position = pos;
+            var fx = CreateFx(key, root.transform, pos, 1.16f, 1);
+            if (fx == null) return false;
+            if (shot.SourceDefinitionId == "enemy_1290_duflm" && _igniterBolt != null)
+            {
+                var body = new GameObject("Body") { layer = BattleVfxLayer };
+                body.transform.SetParent(fx.transform, false);
+                var bolt = body.AddComponent<SpriteRenderer>();
+                bolt.sprite = _igniterBolt;
+                bolt.sortingOrder = 484;
+            }
+            entry = new ProjectileViewEntry { Root = root, VisualTransform = fx.transform, FollowsFlightAngle = true, BowOffset = offset };
+            return true;
+        }
+
+        private void RitualTrail(ref GameObject trail, BattleUnitState u, UnitViewEntry e, Vector3 hand, int targetId)
+        {
+            const float flight = .24f;
+            float remaining = u.WindupSeconds - u.PhaseTimer;
+            bool offering = u.Mode == AttackMode.Sacrifice;
+            if (u.Phase != UnitActionPhase.Windup || (!offering && u.Mode != AttackMode.Dominion) ||
+                remaining > flight || !_unitViews.TryGetValue(targetId, out var target) || target.IsDying)
+            {
+                if (trail != null) SafeDestroy(trail);
+                trail = null;
+                return;
+            }
+            Vector3 body = target.LastWorldPos + Vector3.up * .96f;
+            Vector3 start = offering ? body : hand;
+            Vector3 end = offering ? hand : body;
+            if (trail == null)
+                trail = CreateFx(Leader + (offering ? "skill_02_trail_01" : "skill_01_trail_01"),
+                    e.Visual.RootObject.transform, start, 1.18f, 1);
+            if (trail == null) return;
+            trail.transform.position = Vector3.Lerp(start, end, 1f - remaining / flight);
+            trail.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(end.y - start.y, end.x - start.x) * Mathf.Rad2Deg);
+        }
+
+        private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u)
+        {
+            if (u.Ability < UnitAbility.FlameSoldier) return;
+            e.NativeExit = true;
+            bool alive = u.CanFight && !u.IsEmber;
+            if (e.GroundShadow != null && (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.FlameSoldier))
+                e.GroundShadow.enabled = !u.IsEmber && !e.DeathComplete;
+            var feet = e.LastWorldPos;
+            int dir = u.ForwardDirection;
+            var weapon = feet + new Vector3(dir * .45f, 1.18f, 0);
+            string muzzle = Muzzle(u.Definition.unitId);
+            if (muzzle != null && e.Visual is ICombatVisual combat && combat.TryGetAnchor(muzzle, out var hand))
+                weapon = hand;
+            LoopFx(ref e.SealFx, e, alive && u.Sealed, Leader + "skill_01_buff_01", .75f, 1.25f);
+            LoopFx(ref e.TerrorFx, e, alive && u.Frightened, Wolf + "a_skill_end_buff", .7f, 1.15f);
+            LoopFx(ref e.BurnFx, e, alive && u.Recovery > 0, "common_firedamage_debuff", .2f, .82f);
+            if (e.HpFrame != null) SyncGauge(e, u);
+            bool guard = u.Ability == UnitAbility.FlameGuard;
+            if (guard || u.Ability == UnitAbility.FlameSoldier)
+            {
+                string prefix = guard ? "enemy_duskld_" : "enemy_duskls_";
+                LoopFx(ref e.AuraFx, e, u.IsAlive && u.IsEmber, prefix + "idle_2", .32f, 1f, dir);
+                LoopFx(ref e.BuffFx, e, alive && u.NearFlame, prefix + (guard ? "shield" : "weapon_buff"), .7f, 1, dir);
+                if (u.IsAlive && e.Ember != u.IsEmber)
+                {
+                    e.Ember = u.IsEmber;
+                    Flash(prefix + (u.IsEmber ? (guard ? "revive_1" : "revive_2") : (guard ? "revive_2" : "revive_3")),
+                        feet, 1.1f, 1.15f, dir);
+                }
+            }
+            if (u.Ability == UnitAbility.Eblana)
+            {
+                RitualTrail(ref e.CastTrail, u, e, weapon, u.LockedTargetUnitId);
+                RitualTrail(ref e.OfferingTrail, u, e, weapon, u.Mode == AttackMode.Sacrifice ? u.SecondOfferingId : 0);
+                if (alive && e.AuraFx != null && u.CurrentShield <= 0)
+                    Flash(Leader + "skill_02_shield_end_01", feet, 1.1f, 1.65f, dir);
+                LoopFx(ref e.AuraFx, e, alive && u.CurrentShield > 0, Leader + "skill_02_shield_01", .35f, 1.65f, dir);
+                LoopFx(ref e.BuffFx, e, alive, Leader + "buff_01", .1f, 1.2f, dir);
+            }
+            if (u.IsCleaner) LoopFx(ref e.AuraFx, e, alive && u.Executing, "enemy_sgkill_buff", .25f, 1.25f, dir);
+            if (u.Ability == UnitAbility.FamilyCar) LoopFx(ref e.AuraFx, e, alive, "enemy_sgcar_light", .55f, 1.1f, dir);
+            if (u.Ability == UnitAbility.Zaaro) LoopFx(ref e.AuraFx, e, alive, Wolf + "b_buff_01", .6f, 1.35f, dir);
+            if (!u.IsAlive && !e.IsDying)
+            {
+                if (u.Ability == UnitAbility.FamilyCar && !u.CarEngaged) Flash("enemy_sgcar_die_1", feet, 1.3f, 1.2f, dir);
+                if (u.Ability == UnitAbility.FamilySoldier) Flash("enemy_sgman_die_01", feet, .9f, 1f, dir);
+                if (u.Ability == UnitAbility.Eblana) Flash(Leader + "die_01", feet, 1.6f, 1.45f, dir);
+            }
+            // Both claw strokes have independent OnAttack keys. The first slash must not
+            // play during the entire 19-frame anticipation, when both paws are still down.
+            if (alive && u.Ability == UnitAbility.Zaaro && u.Mode != AttackMode.Terror &&
+                u.Phase == UnitActionPhase.Windup && !u.Sealed && u.Stun <= 0 &&
+                u.WindupSeconds - u.PhaseTimer <= .1f && e.WolfSwipeCycle != u.AttackCycleId)
+            {
+                e.WolfSwipeCycle = u.AttackCycleId;
+                Flash(Wolf + "b_attack_01_start", feet + Vector3.up * .43f, .58f, .92f, dir, e);
+            }
+            if (!alive || u.AttackCycleId == e.LastAttackCycle || u.Phase == UnitActionPhase.Move) return;
+            string start = null;
+            switch (u.Ability)
+            {
+                case UnitAbility.FlameSoldier: start = "enemy_duskls_attack_start"; break;
+                case UnitAbility.FlameGuard: start = "enemy_duskld_attack_start_01"; break;
+                case UnitAbility.Igniter: start = Igniter + "attack_start"; break;
+                case UnitAbility.FamilyCar: start = "enemy_sgcar_attack"; break;
+                case UnitAbility.FamilyCaster: start = "enemy_sgmag_attack_start"; break;
+                case UnitAbility.Cleaner: start = "enemy_sgkill_attack_01_start"; break;
+                case UnitAbility.Zaaro:
+                    if (u.Mode == AttackMode.Terror) Flash(Wolf + "a_skill_end_start_02", feet, .9f, 1.3f, dir, e);
+                    if (u.Mode == AttackMode.Terror) start = Wolf + "a_skill_end_start";
+                    break;
+                case UnitAbility.Eblana:
+                    if (u.Mode != AttackMode.Sacrifice) start = Leader + (u.Mode == AttackMode.Dominion ? "skill_01_start_01" : "attack_start_01");
+                    break;
+            }
+            if (start != null) Flash(start, weapon, 1.1f, e.IsBoss ? 1.15f : 1f, dir, e, muzzle);
+        }
+    }
+}

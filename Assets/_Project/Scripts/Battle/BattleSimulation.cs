@@ -6,7 +6,7 @@ using ArknightsPlinko.Data;
 
 namespace ArknightsPlinko.Battle
 {
-    public sealed class BattleSimulation : IDisposable
+    public sealed partial class BattleSimulation : IDisposable
     {
         private struct PendingSpawn
         {
@@ -68,12 +68,22 @@ namespace ArknightsPlinko.Battle
             LeftSkill = new FactionSkillController(FactionSide.Left, setup.leftFaction.factionSkill, bus);
             RightSkill = new FactionSkillController(FactionSide.Right, setup.rightFaction.factionSkill, bus);
 
+            IsTerraMatch = Fire(FactionSide.Left) != null || Fire(FactionSide.Right) != null ||
+                Family(FactionSide.Left) != null || Family(FactionSide.Right) != null;
+            LeftSkill.Requested += RequestTerraSkill;
+            RightSkill.Requested += RequestTerraSkill;
+            LeftSkill.DroneRequested += SummonDrone;
+            RightSkill.DroneRequested += SummonDrone;
             _bus.Subscribe<SkillBallScoredEvent>(HandleSkillBallScored);
             _bus.Subscribe<UnitSpawnRequestedEvent>(HandleUnitSpawnRequested);
         }
 
         public void Dispose()
         {
+            LeftSkill.Requested -= RequestTerraSkill;
+            RightSkill.Requested -= RequestTerraSkill;
+            LeftSkill.DroneRequested -= SummonDrone;
+            RightSkill.DroneRequested -= SummonDrone;
             _bus.Unsubscribe<SkillBallScoredEvent>(HandleSkillBallScored);
             _bus.Unsubscribe<UnitSpawnRequestedEvent>(HandleUnitSpawnRequested);
         }
@@ -97,6 +107,8 @@ namespace ArknightsPlinko.Battle
             DrainSpawnQueue(FactionSide.Right, _rightSpawnQueue);
 
             TickPurgeWaves(dt);
+            if (IsTerraMatch) TickTerra(dt);
+            TickAbilities(dt);
 
             for (int i = 0; i < _units.Count; i++)
             {
@@ -107,6 +119,7 @@ namespace ArknightsPlinko.Battle
                     continue;
                 }
 
+                if (unit.IsDrone || unit.IsBlade || unit.IsEmber || unit.Sealed || !unit.CanFight || unit.Stun > 0f) continue;
                 TickAliveUnit(unit, dt);
                 if (IsEnded) return;
             }
@@ -120,17 +133,20 @@ namespace ArknightsPlinko.Battle
 
         private void TickGramophoneTower(BaseTowerState tower, float dt)
         {
-            if (tower == null || !tower.TickAttackReady(dt)) return;
+            if (tower == null) return;
+            bool canFire = tower.TickAttackReady(dt);
+            bool canHeal = tower.TickHealReady(dt);
+            if (!canFire && !canHeal) return;
 
             // 明日方舟 L-44 留声机标志性索敌：优先锁定射程内【最大生命值最高】的敌方单位
             BattleUnitState bestEnemy = null;
             float bestMaxHp = -1f;
             float bestDist = float.MaxValue;
 
-            for (int i = 0; i < _units.Count; i++)
+            for (int i = 0; canFire && i < _units.Count; i++)
             {
                 BattleUnitState u = _units[i];
-                if (u.Side == tower.Side || !u.IsAlive) continue;
+                if (u.Side == tower.Side || !u.Targetable || u.IsEmber && Mathf.Abs(tower.X - u.X) > u.Detection) continue;
                 float dist = Mathf.Abs(u.X - tower.X);
                 if (dist > tower.AttackRange) continue;
 
@@ -148,10 +164,10 @@ namespace ArknightsPlinko.Battle
             // 同时寻找范围内受伤最重（生命比例最低）的友方单位提供留声机治疗
             BattleUnitState injuredAlly = null;
             float lowestHpRatio = 0.999f;
-            for (int i = 0; i < _units.Count; i++)
+            for (int i = 0; canHeal && i < _units.Count; i++)
             {
                 BattleUnitState u = _units[i];
-                if (u.Side != tower.Side || !u.IsAlive || u.MaxHp <= 0f) continue;
+                if (u.Side != tower.Side || !u.CanFight || u.IsSummon || u.MaxHp <= 0f) continue;
                 if (Mathf.Abs(u.X - tower.X) > tower.AttackRange) continue;
                 float ratio = u.CurrentHp / u.MaxHp;
                 if (ratio < lowestHpRatio)
@@ -163,13 +179,13 @@ namespace ArknightsPlinko.Battle
 
             if (bestEnemy == null && injuredAlly == null) return;
 
-            tower.ResetAttackCooldown();
             bool healed = false;
-            if (injuredAlly != null && tower.HealAmount > 0f)
+            if (injuredAlly != null)
             {
                 float gained = injuredAlly.ApplyHeal(tower.HealAmount);
                 if (gained > 0f)
                 {
+                    tower.ResetHealCooldown();
                     healed = true;
                     _bus.Publish(new UnitHealedEvent(injuredAlly.UnitId, injuredAlly.Side, gained, injuredAlly.X, injuredAlly.VisualYOffset));
                 }
@@ -178,6 +194,7 @@ namespace ArknightsPlinko.Battle
             float targetX = bestEnemy != null ? bestEnemy.X : (injuredAlly != null ? injuredAlly.X : tower.X);
             if (bestEnemy != null)
             {
+                tower.ResetAttackCooldown();
                 // 留声机防御塔保持直线精准锁敌（不走抛物线）
                 _projectiles.Add(new ProjectileState(
                     _nextProjectileId++,
@@ -199,7 +216,7 @@ namespace ArknightsPlinko.Battle
                     0f));
             }
 
-            _bus.Publish(new TowerAttackedEvent(tower.Side, tower.X, targetX, healed));
+            _bus.Publish(new TowerAttackedEvent(tower.Side, tower.X, targetX, healed, bestEnemy != null));
         }
 
         private void HandleSkillBallScored(SkillBallScoredEvent evt)
@@ -240,38 +257,26 @@ namespace ArknightsPlinko.Battle
             switch (unit.Phase)
             {
                 case UnitActionPhase.Move:
-                    if (TryAcquireTargetForWindup(unit, out int moveTargetId, out bool moveTargetBase))
+                    if (!TryStartAttack(unit))
                     {
-                        unit.BeginWindup(moveTargetId, moveTargetBase);
-                    }
-                    else
-                    {
-                        unit.MoveForward(skill.MoveSpeedMultiplier, dt, _setup.laneLength);
+                        float speed = unit.Enraged ? unit.Skull.rageMovement : unit.SecondForm ? unit.Knight.secondMoveSpeed / unit.Definition.moveSpeed : 1f;
+                        unit.MoveForward(skill.MoveSpeedMultiplier * speed, dt, LaneLength);
                     }
                     break;
 
                 case UnitActionPhase.Windup:
-                    if (unit.AdvanceWindup(dt))
-                    {
-                        if (!ExecuteUnitAttack(unit, skill.AttackMultiplier))
-                        {
-                            unit.ResetToMoveAfterWhiff();
-                        }
-                    }
+                    if (unit.AdvanceWindup(dt * unit.AnimationSpeed) && !ExecuteUnitAttack(unit, skill.AttackMultiplier))
+                        unit.ResetToMoveAfterWhiff();
                     break;
 
                 case UnitActionPhase.Cooldown:
-                    if (unit.AdvanceCooldown(dt))
+                    if (unit.SecondStrike && unit.PhaseTimer + dt * unit.AnimationSpeed >= .3f - .0001f)
                     {
-                        if (TryAcquireTargetForWindup(unit, out int cdTargetId, out bool cdTargetBase))
-                        {
-                            unit.BeginWindup(cdTargetId, cdTargetBase);
-                        }
-                        else
-                        {
-                            unit.MoveForward(skill.MoveSpeedMultiplier, 0f, _setup.laneLength);
-                        }
+                        StrikeWolf(unit, true);
+                        if (IsEnded) return;
                     }
+                    if (unit.AdvanceCooldown(dt * unit.AnimationSpeed) && !TryStartAttack(unit))
+                        unit.ResetToMoveAfterWhiff();
                     break;
             }
         }
@@ -281,19 +286,20 @@ namespace ArknightsPlinko.Battle
             targetUnitId = 0;
             targetIsBase = false;
 
-            float range = attacker.Definition.attackRange;
+            float range = attacker.Reach;
             BattleUnitState bestUnit = null;
             float bestAbsDist = float.MaxValue;
 
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState candidate = _units[i];
-                if (candidate.Side == attacker.Side || !candidate.IsAlive) continue;
+                if (candidate.Side == attacker.Side || !CanSelect(attacker, candidate)) continue;
                 float signedDist = (candidate.X - attacker.X) * attacker.ForwardDirection;
                 if (signedDist >= -MeleeBackDetectMargin && signedDist <= range)
                 {
                     float absDist = Mathf.Abs(candidate.X - attacker.X);
-                    if (bestUnit == null
+                    if (bestUnit != null && bestUnit.IsBlade && !candidate.IsBlade) continue;
+                    if (bestUnit == null || (candidate.IsBlade && !bestUnit.IsBlade)
                         || absDist < bestAbsDist - 0.0001f
                         || (Mathf.Approximately(absDist, bestAbsDist) && candidate.UnitId < bestUnit.UnitId))
                     {
@@ -322,8 +328,15 @@ namespace ArknightsPlinko.Battle
 
         private bool ExecuteUnitAttack(BattleUnitState attacker, float attackMultiplier)
         {
-            bool isRanged = attacker.Definition.archetype == UnitArchetype.Ranged && attacker.Definition.projectileSpeed > 0f;
-            float damage = attacker.Definition.attackDamage * attackMultiplier;
+            if (attacker.Mode == AttackMode.Sponsor) return StrikeSponsor(attacker);
+            if (attacker.Mode == AttackMode.BloodBind) return CastBloodBind(attacker);
+            if (attacker.Mode == AttackMode.Dominion || attacker.Mode == AttackMode.Sacrifice || attacker.Mode == AttackMode.Terror)
+                return CastTerraSkill(attacker);
+            if (attacker.Ability == UnitAbility.Zaaro) return StrikeWolf(attacker, false);
+            bool grenade = attacker.Mode == AttackMode.Grenade;
+            bool isRanged = grenade || attacker.Mode == AttackMode.BloodShot ||
+                (attacker.Ability == UnitAbility.Eblana || attacker.Definition.archetype == UnitArchetype.Ranged) && attacker.Definition.projectileSpeed > 0f;
+            float damage = (grenade ? attacker.Skull.grenadeDamage * (attacker.Enraged ? attacker.Skull.rageAttack : 1f) : attacker.Power) * attackMultiplier;
             CollectTargetsForImpact(attacker, isRanged, _targetScratch);
 
             if (_targetScratch.Count > 0)
@@ -335,7 +348,9 @@ namespace ArknightsPlinko.Battle
                         BattleUnitState t = _targetScratch[i];
                         float jitter = _rng.NextFloat(-0.14f, 0.14f);
                         float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
-                        SpawnUnitParabolicProjectile(attacker, aimX, t.VisualYOffset, damage, t.UnitId, false);
+                        float hit = attacker.IsCleaner && attacker.Executing ? Family(attacker.Side).executionDamage :
+                            attacker.Ability == UnitAbility.Eblana && i > 0 ? Fire(attacker.Side).secondaryDamage : damage;
+                        SpawnUnitParabolicProjectile(attacker, aimX, t.VisualYOffset, hit, t.UnitId, false);
                     }
                 }
                 else
@@ -345,7 +360,14 @@ namespace ArknightsPlinko.Battle
                         : HitEffectKind.MeleeSlash;
                     for (int i = 0; i < _targetScratch.Count; i++)
                     {
-                        ApplyHitToUnit(_targetScratch[i], damage, attacker.ForwardDirection * attacker.Definition.knockbackForce, meleeHitKind, attacker.ForwardDirection);
+                        float dealt = attacker.Mode == AttackMode.Slam && i > 0 ? damage * attacker.Skull.secondaryDamageMultiplier : damage;
+                        ApplyHitToUnit(_targetScratch[i], dealt, attacker.ForwardDirection * attacker.Definition.knockbackForce, MeleeEffect(attacker, meleeHitKind), attacker.ForwardDirection,
+                            sourceDefinitionId: attacker.Definition.unitId);
+                        if (attacker.NearFlame)
+                        {
+                            var field = Fire(attacker.Side);
+                            AddBurn(_targetScratch[i], field, attacker.Ability == UnitAbility.FlameGuard ? field.guardBurn : field.soldierBurn);
+                        }
                     }
                 }
                 attacker.ClearTargetLock();
@@ -357,7 +379,7 @@ namespace ArknightsPlinko.Battle
             float baseReachGrace = isRanged
                 ? RangedImpactReachGrace
                 : (attacker.LockedTargetIsBase ? MeleeLockedTargetMaxGrace : MeleeImpactReachGrace);
-            if (!enemyBase.IsAlive || baseDist < -MeleeImpactBackGrace || baseDist > attacker.Definition.attackRange + baseReachGrace)
+            if (!enemyBase.IsAlive || baseDist < -MeleeImpactBackGrace || baseDist > (attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : attacker.Reach + baseReachGrace))
             {
                 attacker.ClearTargetLock();
                 return false;
@@ -372,11 +394,17 @@ namespace ArknightsPlinko.Battle
                 HitEffectKind meleeHitKind = (attacker.Definition.archetype == UnitArchetype.Boss || attacker.Definition.attackDamage >= 90f)
                     ? HitEffectKind.HeavySlam
                     : HitEffectKind.MeleeSlash;
-                ApplyHitToBase(enemyBase, damage, meleeHitKind);
+                ApplyHitToBase(enemyBase, damage, MeleeEffect(attacker, meleeHitKind), attacker.Definition.unitId);
             }
 
             attacker.ClearTargetLock();
             return true;
+        }
+
+        private static HitEffectKind MeleeEffect(BattleUnitState attacker, HitEffectKind fallback)
+        {
+            if (attacker.Mode == AttackMode.Slam) return HitEffectKind.SkullSlam;
+            return attacker.IsKnight ? HitEffectKind.BloodStrike : fallback;
         }
 
         private void SpawnUnitParabolicProjectile(
@@ -387,7 +415,7 @@ namespace ArknightsPlinko.Battle
             int targetUnitId,
             bool targetsBase)
         {
-            ProjectileVisualKind kind = UnitDefinitionSO.ResolveProjectileKind(attacker.Definition);
+            ProjectileVisualKind kind = attacker.SecondForm ? ProjectileVisualKind.ArtsOrb : UnitDefinitionSO.ResolveProjectileKind(attacker.Definition);
             float dist = Mathf.Abs(aimX - attacker.X);
             float arcHeight = ResolveProjectileArcHeight(attacker.Definition, kind, dist);
             float splashRadius = attacker.Definition.projectileSplashRadius > 0f
@@ -416,7 +444,16 @@ namespace ArknightsPlinko.Battle
                 arcHeight,
                 kind,
                 ProjectileState.DefaultSingleHitRadius,
-                splashRadius));
+                splashRadius)
+            {
+                Source = IsTerraMatch ? attacker : null,
+                SourceUnitId = attacker.UnitId,
+                SourceDefinitionId = attacker.Definition.unitId,
+                Fracture = attacker.Mode == AttackMode.Grenade ? attacker.Skull : null,
+                IsBloodShot = attacker.SecondForm,
+                IsSponsorShot = attacker.Mode == AttackMode.Sponsor
+            });
+            _bus.Publish(new CombatActionEvent(CombatAction.Launch, attacker));
         }
 
         private static float ResolveProjectileArcHeight(UnitDefinitionSO def, ProjectileVisualKind kind, float distance)
@@ -442,6 +479,7 @@ namespace ArknightsPlinko.Battle
         private static HitEffectKind ResolveProjectileHitKind(ProjectileState proj)
         {
             if (proj.IsTowerArtsShot) return HitEffectKind.TowerArts;
+            if (proj.IsBloodShot) return HitEffectKind.BloodShot;
             switch (proj.VisualKind)
             {
                 case ProjectileVisualKind.ArtilleryShell:
@@ -456,15 +494,17 @@ namespace ArknightsPlinko.Battle
         private void CollectTargetsForImpact(BattleUnitState attacker, bool isRanged, List<BattleUnitState> output)
         {
             output.Clear();
-            float range = attacker.Definition.attackRange;
+            float range = attacker.Reach;
             float backMargin = isRanged ? MeleeBackDetectMargin : MeleeImpactBackGrace;
             float reachGrace = isRanged ? RangedImpactReachGrace : MeleeImpactReachGrace;
-            float impactRange = range + reachGrace;
+            bool knightSweep = attacker.IsKnight && !isRanged;
+            float impactRange = knightSweep ? range : attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : range + reachGrace;
+            if (knightSweep) backMargin = 0f;
 
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState c = _units[i];
-                if (c.Side == attacker.Side || !c.IsAlive) continue;
+                if (c.Side == attacker.Side || !CanSelect(attacker, c)) continue;
                 float signedDist = (c.X - attacker.X) * attacker.ForwardDirection;
                 if (signedDist >= -backMargin && signedDist <= impactRange)
                 {
@@ -477,25 +517,28 @@ namespace ArknightsPlinko.Battle
             if (attacker.LockedTargetUnitId > 0)
             {
                 BattleUnitState locked = FindAliveUnitById(attacker.LockedTargetUnitId);
-                if (locked != null && locked.Side != attacker.Side && !output.Contains(locked))
+                if (locked != null && CanSelect(attacker, locked) && locked.Side != attacker.Side && !output.Contains(locked))
                 {
                     float lockedGrace = isRanged ? RangedImpactReachGrace : MeleeLockedTargetMaxGrace;
-                    if (Mathf.Abs(locked.X - attacker.X) <= range + lockedGrace)
+                    if (Mathf.Abs(locked.X - attacker.X) <= (attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : range + lockedGrace))
                     {
                         output.Add(locked);
                     }
                 }
             }
 
+            // One full-strength sweep across the entire front rank. Ranged form still fires just one shot.
+            if (knightSweep) return;
             output.Sort((a, b) =>
             {
+                if (a.IsBlade != b.IsBlade) return a.IsBlade ? -1 : 1;
                 float da = Mathf.Abs(a.X - attacker.X);
                 float db = Mathf.Abs(b.X - attacker.X);
                 int cmp = da.CompareTo(db);
                 return cmp != 0 ? cmp : a.UnitId.CompareTo(b.UnitId);
             });
 
-            int max = attacker.Definition.maxTargets;
+            int max = isRanged && (attacker.IsSkull || attacker.IsKnight) ? 1 : attacker.Definition.maxTargets;
             if (output.Count > max)
             {
                 output.RemoveRange(max, output.Count - max);
@@ -513,7 +556,7 @@ namespace ArknightsPlinko.Battle
                 if (proj.IsHoming && !proj.TargetsBase && proj.TargetUnitId > 0)
                 {
                     BattleUnitState liveTarget = FindAliveUnitById(proj.TargetUnitId);
-                    if (liveTarget != null) liveHomingX = liveTarget.X;
+                    if (liveTarget != null && liveTarget.Targetable) liveHomingX = liveTarget.X;
                 }
 
                 if (!proj.Advance(dt, liveHomingX)) continue;
@@ -525,22 +568,28 @@ namespace ArknightsPlinko.Battle
                 BaseTowerState enemyBase = proj.Side == FactionSide.Left ? RightBase : LeftBase;
                 bool hitAny = false;
 
-                if (proj.IsHoming)
+                if (proj.IsSponsorShot)
+                {
+                    BattleUnitState drone = FindAliveUnitById(proj.TargetUnitId);
+                    hitAny = drone != null && drone.IsDrone;
+                    FinishSponsor(drone);
+                }
+                else if (proj.IsHoming)
                 {
                     if (proj.TargetsBase)
                     {
                         if (enemyBase.IsAlive)
                         {
-                            ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                            ApplyHitToBase(enemyBase, proj.Damage, hitKind, proj.SourceDefinitionId);
                             hitAny = true;
                         }
                     }
                     else
                     {
                         BattleUnitState victim = FindAliveUnitById(proj.TargetUnitId) ?? FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
-                        if (victim != null)
+                        if (victim != null && victim.Targetable)
                         {
-                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction);
+                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
                             hitAny = true;
                         }
                     }
@@ -552,24 +601,35 @@ namespace ArknightsPlinko.Battle
                     for (int u = 0; u < _units.Count; u++)
                     {
                         BattleUnitState cand = _units[u];
-                        if (cand.Side == proj.Side || !cand.IsAlive) continue;
+                        if (cand.Side == proj.Side || !cand.CanFight || cand.IsDrone) continue;
+                        if (proj.IsBloodShot && cand.Hidden) continue;
                         if (Mathf.Abs(cand.X - proj.TargetX) <= proj.SplashRadius)
                         {
                             _targetScratch.Add(cand);
                         }
                     }
 
+                    if (proj.AppliesFracture && _targetScratch.Count > proj.Fracture.grenadeTargets)
+                    {
+                        _targetScratch.Sort((a, b) => Mathf.Abs(a.X - proj.TargetX).CompareTo(Mathf.Abs(b.X - proj.TargetX)));
+                        _targetScratch.RemoveRange(proj.Fracture.grenadeTargets, _targetScratch.Count - proj.Fracture.grenadeTargets);
+                    }
                     for (int u = 0; u < _targetScratch.Count; u++)
                     {
                         BattleUnitState victim = _targetScratch[u];
-                        ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction);
+                        ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
+                        if (proj.AppliesFracture && victim.CanFight && !victim.IsInvincible)
+                        {
+                            victim.Mark = proj.Fracture.fractureSeconds;
+                            victim.MarkMultiplier = proj.Fracture.fractureMultiplier;
+                        }
                         hitAny = true;
                         if (IsEnded) break;
                     }
 
                     if (!IsEnded && enemyBase.IsAlive && Mathf.Abs(enemyBase.X - proj.TargetX) <= proj.SplashRadius)
                     {
-                        ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                        ApplyHitToBase(enemyBase, proj.Damage, hitKind, proj.SourceDefinitionId);
                         hitAny = true;
                     }
                 }
@@ -581,21 +641,30 @@ namespace ArknightsPlinko.Battle
                     {
                         if (enemyBase.IsAlive)
                         {
-                            ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                            ApplyHitToBase(enemyBase, proj.Damage, hitKind, proj.SourceDefinitionId);
                             hitAny = true;
                         }
                     }
                     else
                     {
-                        BattleUnitState victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
-                        if (victim != null)
+                        // Two independent shots must not both hit the same stacked target.
+                        BattleUnitState victim;
+                        if (proj.Source != null && (proj.Source.Ability == UnitAbility.Eblana || proj.Source.Ability == UnitAbility.FamilyCaster))
                         {
-                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction);
+                            victim = FindAliveUnitById(proj.TargetUnitId);
+                            if (victim != null && (victim.IsEmber || Mathf.Abs(victim.X - proj.TargetX) > proj.HitRadius)) victim = null;
+                        }
+                        else victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius, proj);
+                        if (victim != null && victim.Targetable)
+                        {
+                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
+                            if (proj.Source != null && proj.Source.Ability == UnitAbility.Igniter)
+                                IgniteImpact(proj.Source, victim, proj.TargetX);
                             hitAny = true;
                         }
                         else if (enemyBase.IsAlive && Mathf.Abs(enemyBase.X - proj.TargetX) <= 0.45f)
                         {
-                            ApplyHitToBase(enemyBase, proj.Damage, hitKind);
+                            ApplyHitToBase(enemyBase, proj.Damage, hitKind, proj.SourceDefinitionId);
                             hitAny = true;
                         }
                     }
@@ -609,7 +678,8 @@ namespace ArknightsPlinko.Battle
                     proj.VisualYOffset,
                     proj.FlightAngleDeg,
                     proj.SplashRadius,
-                    hitAny));
+                    hitAny,
+                    proj.AppliesFracture));
 
                 if (IsEnded) return;
                 if (i > _projectiles.Count) i = _projectiles.Count;
@@ -621,27 +691,51 @@ namespace ArknightsPlinko.Battle
             float damage,
             float signedKnockback,
             HitEffectKind hitKind = HitEffectKind.MeleeSlash,
-            int hitDirection = 1)
+            int hitDirection = 1,
+            float? shotOrigin = null,
+            string sourceDefinitionId = null)
         {
-            if (!victim.IsAlive) return;
-            DamageResult res = victim.ApplyDamage(damage);
+            if (!victim.CanFight || victim.IsInvincible) return;
+            bool fixedDamage = hitKind == HitEffectKind.Scorch || hitKind == HitEffectKind.Terror;
+            if (victim.IsEmber)
+            {
+                if (fixedDamage || hitKind == HitEffectKind.BloodBind || damage <= 0) return;
+                damage = 1f;
+            }
+            bool guard = !fixedDamage && hitKind != HitEffectKind.TowerArts && victim.IsKnight &&
+                         shotOrigin.HasValue && Mathf.Abs(victim.X - shotOrigin.Value) > victim.Knight.guardDistance;
+            if (!fixedDamage && !victim.IsEmber && hitKind != HitEffectKind.TowerArts)
+            {
+                if (victim.NearFlame && victim.Ability == UnitAbility.FlameGuard)
+                    damage *= 1f - Fire(victim.Side).guardReduction;
+                if (victim.Mark > 0f) damage *= victim.MarkMultiplier;
+                if (guard)
+                    damage *= victim.SecondForm ? victim.Knight.secondGuardMultiplier : victim.Knight.firstGuardMultiplier;
+            }
+            DamageResult res = victim.ResolveDamage(damage, hitKind == HitEffectKind.Terror);
+            if (victim.Ability == UnitAbility.Zaaro)
+                foreach (var affected in _units)
+                    if (affected.FearCaster == victim && (res.Killed || victim.LostLife - affected.FearStart >= Family(victim.Side).breakDamage))
+                        affected.FearCaster = null;
 
             _bus.Publish(new UnitDamagedEvent(
                 victim.UnitId,
                 victim.Side,
-                res.HpDamage + res.ShieldAbsorbed,
+                hitKind == HitEffectKind.Scorch ? damage : res.HpDamage + res.ShieldAbsorbed,
                 res.ShieldAbsorbed,
                 victim.X,
                 victim.VisualYOffset,
                 hitKind,
-                hitDirection));
+                hitDirection, guard, sourceDefinitionId));
             if (res.Killed)
             {
-                _bus.Publish(new UnitDiedEvent(victim.UnitId, victim.Side));
+                if (IsTerraMatch && HandleTerraDeath(victim)) return;
+                _bus.Publish(new UnitDiedEvent(victim.UnitId, victim.Side, victim.Definition));
             }
         }
 
-        private void ApplyHitToBase(BaseTowerState enemyBase, float damage, HitEffectKind hitKind = HitEffectKind.MeleeSlash)
+        private void ApplyHitToBase(BaseTowerState enemyBase, float damage, HitEffectKind hitKind = HitEffectKind.MeleeSlash,
+            string sourceDefinitionId = null)
         {
             if (!enemyBase.IsAlive) return;
             float hpBefore = enemyBase.CurrentHp;
@@ -649,7 +743,7 @@ namespace ArknightsPlinko.Battle
             bool triggeredPurge = enemyBase.TryConsumeEmergencyPurge(hpBefore);
             float effectiveDamage = Mathf.Max(0f, hpBefore - enemyBase.CurrentHp);
 
-            _bus.Publish(new BaseDamagedEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.MaxHp, effectiveDamage, hitKind));
+            _bus.Publish(new BaseDamagedEvent(enemyBase.Side, enemyBase.CurrentHp, enemyBase.MaxHp, effectiveDamage, hitKind, sourceDefinitionId));
 
             if (triggeredPurge)
             {
@@ -672,6 +766,15 @@ namespace ArknightsPlinko.Battle
             {
                 IsEnded = true;
                 Winner = enemyBase.Side == FactionSide.Left ? FactionSide.Right : FactionSide.Left;
+                // Final defeat bypasses damage, shields and rebirth. No extra damage popups.
+                _projectiles.Clear();
+                if (IsTerraMatch) ClearTerra();
+                foreach (BattleUnitState unit in _units)
+                {
+                    if (!unit.IsAlive || unit.Side != enemyBase.Side) continue;
+                    unit.RemoveImmediately();
+                    _bus.Publish(new UnitDiedEvent(unit.UnitId, unit.Side, unit.Definition));
+                }
                 _bus.Publish(new MatchEndedEvent(Winner.Value));
             }
         }
@@ -703,9 +806,10 @@ namespace ArknightsPlinko.Battle
                 if (!u.IsAlive || u.Side == wave.DefendingSide) continue;
                 if (Mathf.Abs(u.X - wave.OriginX) > wave.CurrentRadius) continue;
 
-                DamageResult killRes = u.ApplyDamage(u.CurrentHp + u.CurrentShield + 1f);
+                // Emergency purge bypasses shields, revival and temporary invincibility.
+                DamageResult killRes = u.RemoveImmediately();
                 _bus.Publish(new UnitDamagedEvent(u.UnitId, u.Side, killRes.HpDamage + killRes.ShieldAbsorbed, killRes.ShieldAbsorbed, u.X, u.VisualYOffset));
-                _bus.Publish(new UnitDiedEvent(u.UnitId, u.Side));
+                _bus.Publish(new UnitDiedEvent(u.UnitId, u.Side, u.Definition));
             }
 
             for (int i = _projectiles.Count - 1; i >= 0; i--)
@@ -727,14 +831,15 @@ namespace ArknightsPlinko.Battle
             return null;
         }
 
-        private BattleUnitState FindNearestEnemyNearX(FactionSide attackerSide, float x, float radius)
+        private BattleUnitState FindNearestEnemyNearX(FactionSide attackerSide, float x, float radius, ProjectileState shot = null)
         {
             BattleUnitState best = null;
             float bestDist = radius;
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnitState u = _units[i];
-                if (u.Side == attackerSide || !u.IsAlive) continue;
+                if (u.Side == attackerSide || !u.Targetable) continue;
+                if (u.IsEmber && (shot == null || Mathf.Abs(shot.StartX - u.X) > u.Detection)) continue;
                 float d = Mathf.Abs(u.X - x);
                 if (d <= bestDist)
                 {
@@ -750,7 +855,7 @@ namespace ArknightsPlinko.Battle
             int count = 0;
             for (int i = 0; i < _units.Count; i++)
             {
-                if (_units[i].Side == side && _units[i].IsAlive) count++;
+                if (_units[i].Side == side && _units[i].IsAlive && !_units[i].IsSummon) count++;
             }
             return count;
         }

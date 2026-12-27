@@ -1,0 +1,158 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Linq;
+using ArknightsPlinko.Battle;
+using ArknightsPlinko.Core;
+using ArknightsPlinko.Data;
+using ArknightsPlinko.UI;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace ArknightsPlinko.Tests.PlayMode
+{
+    public class TerraArenaTests
+    {
+        private const string Arena = "Assets/_Project/Scenes/ArenaMain.unity";
+
+        [UnityTearDown]
+        public IEnumerator Cleanup()
+        {
+            var scene = SceneManager.GetSceneByPath(Arena);
+            if (scene.isLoaded) yield return SceneManager.UnloadSceneAsync(scene);
+            TimeScaleController.ResetGlobalTime();
+        }
+
+        [UnityTest]
+        public IEnumerator OriginalSoundsFollowContactAndGroupSimultaneousHits()
+        {
+            if (Resources.Load<AudioClip>("BattleSfx/e_atk_dmbullet_n") == null)
+                Assert.Ignore("Local EP02 audio has not been imported.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var first = game.ActiveSetup;
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            var voices = game.transform.Find("BattleSfx").GetComponents<AudioSource>();
+            int Count(string name) => voices.Count(v => v.clip != null && v.clip.name == name);
+            BattleUnitState Left(int index) => new BattleUnitState(index + 1, FactionSide.Left,
+                setup.leftFaction.roster[index], 5, 0, .5f);
+            void Hit(string source, HitEffectKind kind, FactionSide victim = FactionSide.Right) =>
+                game.EventBus.Publish(new UnitDamagedEvent(10, victim, 24, 0, 5, 0, kind, sourceDefinitionId: source));
+
+            game.EventBus.Publish(new CombatActionEvent(CombatAction.Windup, Left(0)));
+            Assert.IsFalse(voices.Any(v => v.clip != null));
+            Hit("enemy_1288_duskls", HitEffectKind.MeleeSlash);
+            Hit("enemy_1277_sgman", HitEffectKind.MeleeSlash, FactionSide.Left);
+            Assert.AreEqual(1, Count("e_imp_mediumsword"));
+            Assert.AreEqual(1, Count("e_imp_sword_n"));
+            game.RestartMatch();
+            var leader = Left(3);
+            for (int i = 0; i < 2; ++i)
+                game.EventBus.Publish(new CombatActionEvent(CombatAction.Launch, leader));
+            Assert.AreEqual(1, Count("e_atk_dmbullet_n"));
+            Assert.AreEqual(0, Count("e_imp_dmbullet_n"));
+            for (int i = 0; i < 20; ++i)
+            {
+                Hit(leader.Definition.unitId, HitEffectKind.ArtsBurst);
+                Hit(null, HitEffectKind.Dominion);
+                Hit(null, HitEffectKind.Scorch);
+            }
+            Assert.AreEqual(1, Count("e_imp_dmbullet_n"));
+            Assert.AreEqual(1, Count("b_char_fireharm"));
+            Assert.AreEqual(0, Count("e_imp_dmfttr_d"));
+            game.EventBus.Publish(new TerraEvent(TerraCue.Detonate, FactionSide.Left, 5));
+            Assert.AreEqual(1, Count("e_imp_dmfttr_d"));
+
+            game.RestartMatch();
+            Hit("enemy_1535_wlfmster", HitEffectKind.ArtsBurst, FactionSide.Left);
+            Assert.AreEqual(1, Count("e_imp_wlfmster_h"));
+            game.EventBus.Publish(new TerraEvent(TerraCue.WolfStrike, FactionSide.Right, 5));
+            Assert.AreEqual(1, Count("e_imp_wlfmster_h"), "The visual cue cannot deal an audible hit.");
+            Hit("enemy_1535_wlfmster", HitEffectKind.WolfSecond, FactionSide.Left);
+            Assert.AreEqual(2, Count("e_imp_wlfmster_h"));
+
+            game.RestartMatch();
+            game.EventBus.Publish(new UnitDiedEvent(1, FactionSide.Right, setup.rightFaction.roster[2]));
+            Assert.AreEqual(0, Count("e_imp_carcrush_1"));
+            game.EventBus.Publish(new TerraEvent(TerraCue.Car, FactionSide.Right, 5));
+            Assert.AreEqual(1, Count("e_imp_carcrush_1"));
+            game.EventBus.Publish(new UnitDiedEvent(2, FactionSide.Right, setup.rightFaction.roster[0]));
+            Assert.AreEqual(0, Count("e_imp_spiritdie"));
+            game.SetTimeScale(0);
+            Assert.IsTrue(game.StartMatch(first));
+            yield return new WaitForSeconds(.6f);
+            Assert.AreEqual(0, Count("e_imp_spiritdie"), "Delayed EP02 sounds cannot follow a restart into EP01.");
+            Assert.AreEqual(8, game.GetComponentsInChildren<AudioSource>().Length);
+        }
+
+        [UnityTest]
+        public IEnumerator EpisodePickerLoadsNineSpinesThenReturnsToUnchangedFirstMatch()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var bar = Object.FindObjectOfType<DebugControlBarUI>();
+            var first = game.ActiveSetup;
+            Assert.AreEqual(1, first.episodeNumber);
+            bar.TogglePanel();
+            yield return null;
+            var row = bar.transform.Find("DebugControlBar/EpisodeRow");
+            var picker = row.Find("EpisodeDropdown").GetComponent<TMPro.TMP_Dropdown>();
+            var load = row.Find("LoadEpisode").GetComponent<UnityEngine.UI.Button>();
+            int next = picker.options.FindIndex(opt => opt.text.StartsWith("EP02"));
+            Assert.Greater(next, 0);
+            picker.value = next;
+            Assert.AreSame(first, game.ActiveSetup);
+            load.onClick.Invoke();
+            bar.TogglePanel();
+            yield return null;
+            var sim = game.Simulation;
+            Assert.IsTrue(sim.IsTerraMatch);
+            for (int slot = 0; slot < 4; ++slot)
+            {
+                game.ManualSpawnUnit(FactionSide.Left, slot);
+                game.ManualSpawnUnit(FactionSide.Right, slot);
+            }
+            for (int i = 0; i < 10; ++i) { sim.LeftSkill.AddSkillBall(); sim.RightSkill.AddSkillBall(); }
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            yield return null;
+            Assert.AreEqual(9, sim.Units.Count);
+            foreach (var u in sim.Units) Assert.NotNull(GameObject.Find("SpineUnit_" + u.Definition.unitId), u.Definition.unitId);
+            for (int i = 0; i < 690; ++i) sim.Tick(.02f);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(sim.Units.Any(u => u.Burn > 0 || u.Recovery > 0));
+            var gauge = GameObject.Find("ScorchGauge");
+            Assert.IsNotNull(gauge);
+            var gaugeRenderer = gauge.GetComponent<SpriteRenderer>();
+            Assert.IsNotNull(gaugeRenderer);
+            Assert.AreEqual("slider_ep_back_enemy", gaugeRenderer.sprite.name);
+            var mat = gaugeRenderer.sharedMaterial;
+            Assert.AreEqual("ArknightsPlinko/EnemyScorchGauge", mat.shader.name);
+            Assert.IsTrue(mat.shader.isSupported);
+            foreach (var layer in new[] { "_Plate", "_Track", "_Ring", "_BreakSpread", "_BreakHint" })
+                Assert.IsNotNull(mat.GetTexture(layer), layer);
+            var nova = Resources.Load<GameObject>("TerraFX/enemy_ncrmcr_skill_01_range_01");
+            var smoke = nova.GetComponentsInChildren<ParticleSystemRenderer>(true)
+                .Select(r => r.sharedMaterial).First(m => m != null && m.mainTexture != null && m.mainTexture.name == "smoke_47");
+            Assert.AreEqual("ArknightsPlinko/TerraParticles", smoke.shader.name);
+            Assert.AreEqual(512, smoke.mainTexture.width, "The 128px opaque smoke mask is a different source asset.");
+            Assert.AreEqual(512, smoke.mainTexture.height);
+            game.RestartMatch();
+            Assert.AreEqual(2, game.ActiveSetup.episodeNumber);
+            Assert.AreEqual(0, game.Simulation.Fields.Count);
+            Assert.AreEqual(0, game.Simulation.RightSkill.CurrentCharge);
+            Assert.IsTrue(game.StartMatch(first));
+            yield return null;
+            Assert.IsNull(GameObject.Find("ScorchGauge"));
+            Assert.IsFalse(game.Simulation.IsTerraMatch);
+            Assert.AreSame(first, game.DefaultSetup);
+        }
+    }
+}
+#endif

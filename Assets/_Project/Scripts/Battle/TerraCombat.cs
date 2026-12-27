@@ -1,0 +1,331 @@
+using System.Collections.Generic;
+using UnityEngine;
+using ArknightsPlinko.Core;
+using ArknightsPlinko.Data;
+
+namespace ArknightsPlinko.Battle
+{
+    public enum TerraCue { Reeds, Ignite, Detonate, Reborn, Shield, Cleaner, Execution, Car, WolfStrike, FearCage,
+        EmberBorn, NewLife, CarDestroyed }
+    public readonly struct TerraEvent
+    {
+        public readonly TerraCue Cue;
+        public readonly FactionSide Side;
+        public readonly float X, Y;
+        public TerraEvent(TerraCue cue, FactionSide side, float x, float y = 0)
+        {
+            Cue = cue; Side = side; X = x; Y = y;
+        }
+    }
+
+    public sealed partial class BattleUnitState
+    {
+        public UnitAbility Ability => Definition.ability;
+        public bool IsCleaner => Ability == UnitAbility.Cleaner;
+        public bool Executing => ExecutionTime > 0;
+        public bool IsEmber { get; private set; }
+        public bool Returned { get; private set; }
+        public float EmberRemaining => EmberTime;
+        public bool NearFlame { get; internal set; }
+        public bool Sealed => SealTime > 0;
+        public bool Frightened => FearCaster != null;
+        public bool CarEngaged { get; internal set; }
+        public int SecondOfferingId { get; internal set; }
+        public float Burn { get; internal set; }
+        public float BurnLimit { get; internal set; }
+        public float Recovery { get; internal set; }
+        public float RecoveryDuration { get; internal set; }
+        internal float FlameTime, SealTime, SealProtection, CastDelay, ShieldTime, LostLife, EmberTime, Detection;
+        internal float FearTime, FearStart, FearSlow, ExecutionTime, IgnitionDelay;
+        internal int FearIndex;
+        internal bool Sacrificed, SecondStrike, CleanerReady, Revealed;
+        internal BattleUnitState FearCaster;
+        internal void CooldownSecondsForExecution(float interval) => CooldownSeconds = Mathf.Max(.05f, interval - WindupSeconds);
+
+        internal void SetShield(float amount, float seconds)
+        {
+            MaxShield = CurrentShield = amount;
+            ShieldTime = seconds;
+        }
+
+        internal void IntoEmber(DublinnSkillSO rules)
+        {
+            bool guard = Ability == UnitAbility.FlameGuard;
+            IsEmber = true;
+            CurrentHp = guard ? rules.guardHits : rules.soldierHits;
+            EmberTime = guard ? rules.guardDelay : rules.soldierDelay;
+            Detection = rules.detectionRange;
+            Phase = UnitActionPhase.Move;
+            ResetToMoveAfterWhiff();
+            Stun = Bleed = Mark = Burn = Recovery = FlameTime = 0f;
+            FearCaster = null;
+            Hidden = NearFlame = false;
+        }
+
+        internal void ReturnFromEmber(float fraction)
+        {
+            IsEmber = false;
+            Returned = true;
+            CurrentHp = MaxHp * fraction;
+            ResetToMoveAfterWhiff();
+        }
+    }
+
+    public sealed partial class BattleSimulation
+    {
+        public bool IsTerraMatch { get; }
+        private readonly bool[] _waitingFire = new bool[2];
+        private readonly float[] _newLifeDelay = new float[2];
+        private readonly List<BattleUnitState> _area = new List<BattleUnitState>();
+
+        private DublinnSkillSO Fire(FactionSide side) => Skill(side).Definition as DublinnSkillSO;
+        private SiracusaSkillSO Family(FactionSide side) => Skill(side).Definition as SiracusaSkillSO;
+        private static FactionSide Other(FactionSide side) => side == FactionSide.Left ? FactionSide.Right : FactionSide.Left;
+        private UnitDefinitionSO Infantry(FactionSide side) => (side == FactionSide.Left ? _setup.leftFaction : _setup.rightFaction).roster[0];
+
+        private static bool CanSelect(BattleUnitState a, BattleUnitState b) =>
+            b.Targetable && (!b.IsEmber || Mathf.Abs(a.X - b.X) <= b.Detection);
+
+        private BattleUnitState AddAt(FactionSide side, UnitDefinitionSO def, float x, float y)
+        {
+            float windup = CustomWindupResolver?.Invoke(def) ?? def.attackInterval * def.attackWindupRatio;
+            var unit = new BattleUnitState(_nextUnitId++, side, def, Mathf.Clamp(x, 0, LaneLength), y, windup);
+            if (unit.IsCleaner) unit.CleanerReady = unit.Hidden = true;
+            _units.Add(unit);
+            _bus.Publish(new UnitSpawnedEvent(unit.UnitId, side, def, unit.X, y));
+            return unit;
+        }
+
+        private void RequestTerraSkill(FactionSide side)
+        {
+            if (IsEnded) return;
+            if (Fire(side) != null) _waitingFire[(int)side] = true;
+            if (Family(side) != null) CallCleaner(side);
+        }
+
+        private void TickTerra(float dt)
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                _newLifeDelay[i] = Countdown(_newLifeDelay[i], dt);
+                if (_waitingFire[i]) TryLightReeds((FactionSide)i);
+            }
+            TickAftermath(dt);
+            int count = _units.Count;
+            for (int i = 0; i < count; ++i)
+            {
+                var u = _units[i];
+                if (u.Sealed)
+                {
+                    u.SealTime = Countdown(u.SealTime, dt);
+                    if (!u.CanFight || u.IsEmber || !u.Sealed)
+                    {
+                        u.SealTime = 0;
+                        var side = Other(u.Side);
+                        var f = Fire(side);
+                        _bus.Publish(new TerraEvent(TerraCue.Detonate, side, u.X, u.VisualYOffset));
+                        Blast(side, u.X, f.explosionRadius, f.targets, f.damage, f.burn, HitEffectKind.Dominion, u);
+                    }
+                }
+                if (!u.CanFight || u.IsDrone || u.IsBlade) continue;
+                if (u.IsEmber)
+                {
+                    var rule = Fire(u.Side);
+                    u.Slide(EnemyBaseX(u.Side), dt * rule.emberSpeed / Mathf.Max(.01f, u.Definition.moveSpeed));
+                    u.EmberTime = Countdown(u.EmberTime, dt);
+                    if (u.EmberTime <= 0f)
+                    {
+                        u.ReturnFromEmber(rule.reviveHp);
+                        _bus.Publish(new TerraEvent(TerraCue.Reborn, u.Side, u.X, u.VisualYOffset));
+                    }
+                    continue;
+                }
+                if (u.Ability == UnitAbility.FamilyCar && !u.CarEngaged)
+                    u.CarEngaged = NearOpponent(u, u.Reach);
+                u.CastDelay = Countdown(u.CastDelay, dt);
+                u.SealProtection = Countdown(u.SealProtection, dt);
+                u.IgnitionDelay = Countdown(u.IgnitionDelay, dt);
+                if (u.ShieldTime > 0 && (u.ShieldTime = Countdown(u.ShieldTime, dt)) <= 0) u.SetShield(0, 0);
+                if (u.Frightened) TickFear(u, dt);
+                if (u.CanFight && !u.IsEmber) TickExposure(u, dt);
+            }
+            for (int i = _fields.Count - 1; i >= 0; --i)
+            {
+                var field = _fields[i];
+                field.Elapsed += dt;
+                if (field.Elapsed + .0001f >= field.Lifetime) _fields.RemoveAt(i);
+            }
+        }
+
+        private void ClearTerra()
+        {
+            _fields.Clear();
+            _aftermath.Clear();
+            _waitingFire[0] = _waitingFire[1] = false;
+            foreach (var u in _units)
+            {
+                u.SealTime = u.ExecutionTime = 0;
+                u.FearCaster = null;
+                u.NearFlame = false;
+            }
+        }
+
+        // Store the fall position. Enqueuing avoids invalidating active melee and area hit lists.
+        private sealed class Aftermath
+        {
+            internal BattleUnitState Unit;
+            internal float Delay;
+            internal bool NewLife;
+        }
+        private readonly List<Aftermath> _aftermath = new List<Aftermath>();
+        private bool HandleTerraDeath(BattleUnitState u)
+        {
+            if (u.IsEmber) return false;
+            if (u.Ability == UnitAbility.FlameSoldier || u.Ability == UnitAbility.FlameGuard)
+            {
+                if (u.Returned) return false;
+                u.IntoEmber(Fire(u.Side));
+                _bus.Publish(new TerraEvent(TerraCue.EmberBorn, u.Side, u.X, u.VisualYOffset));
+                return true;
+            }
+            if (u.Ability == UnitAbility.Igniter)
+            {
+                bool newLife = false;
+                if (_newLifeDelay[(int)u.Side] <= 0)
+                    foreach (var ally in _units)
+                        if (ally.Side == u.Side && ally.CanFight && ally.Ability == UnitAbility.Eblana)
+                        {
+                            _newLifeDelay[(int)u.Side] = Fire(u.Side).newLifeInterval;
+                            newLife = true;
+                            break;
+                        }
+                _aftermath.Add(new Aftermath { Unit = u, Delay = 14f/30f, NewLife = newLife });
+            }
+            else if (u.Ability == UnitAbility.FamilyCar)
+            {
+                if (u.CarEngaged) _aftermath.Add(new Aftermath { Unit = u, Delay = 20f/30f });
+                else _bus.Publish(new TerraEvent(TerraCue.CarDestroyed, u.Side, u.X, u.VisualYOffset));
+            }
+            else if (u.IsCleaner && u.Executing) Skill(u.Side).SetWindow(0);
+            return false;
+        }
+
+        private void TickAftermath(float dt)
+        {
+            for (int i = _aftermath.Count - 1; i >= 0; --i)
+            {
+                var item = _aftermath[i];
+                if ((item.Delay = Countdown(item.Delay, dt)) > 0) continue;
+                _aftermath.RemoveAt(i);
+                var u = item.Unit;
+                if (u.Ability == UnitAbility.FamilyCar)
+                {
+                    int count = Family(u.Side).passengers;
+                    for (int k = 0; k < count && CountAliveUnits(u.Side) < _setup.maxUnitsPerSide; ++k)
+                        AddAt(u.Side, Infantry(u.Side), u.X - k * .24f * u.ForwardDirection, _rng.NextFloat(-.6f, .6f));
+                    _bus.Publish(new TerraEvent(TerraCue.Car, u.Side, u.X, u.VisualYOffset));
+                }
+                else
+                {
+                    var f = Fire(u.Side);
+                    SmallFire(u.Side, u.X);
+                    _bus.Publish(new TerraEvent(TerraCue.Ignite, u.Side, u.X, u.VisualYOffset));
+                    Blast(u.Side, u.X, f.deathRadius, int.MaxValue, f.deathDamage, f.deathBurn, HitEffectKind.Ignition);
+                    if (item.NewLife && CountAliveUnits(u.Side) < _setup.maxUnitsPerSide)
+                    {
+                        AddAt(u.Side, Infantry(u.Side), u.X, u.VisualYOffset).IntoEmber(f);
+                        _bus.Publish(new TerraEvent(TerraCue.NewLife, u.Side, u.X, u.VisualYOffset));
+                    }
+                }
+            }
+        }
+
+        private bool StartTerraSkill(BattleUnitState caster)
+        {
+            if (caster.Ability == UnitAbility.Eblana)
+            {
+                var f = Fire(caster.Side);
+                if (!caster.Sacrificed && caster.CurrentHp <= caster.MaxHp * f.sacrificeAt)
+                {
+                    var first = FindSoldier(caster);
+                    if (first != null)
+                    {
+                        caster.SecondOfferingId = f.sacrifices > 1 ? FindSoldier(caster, first)?.UnitId ?? 0 : 0;
+                        StartWindup(caster, AttackMode.Sacrifice, first.UnitId, false);
+                        return true;
+                    }
+                }
+                if (caster.CastDelay > 0) return false;
+                var target = SkillTarget(caster, f.castRange, true);
+                if (target != null)
+                {
+                    StartWindup(caster, AttackMode.Dominion, target.UnitId, false);
+                    return true;
+                }
+            }
+            if (caster.Ability == UnitAbility.Zaaro && caster.CastDelay <= 0)
+            {
+                var target = SkillTarget(caster, Family(caster.Side).terrorRange, false);
+                if (target != null)
+                {
+                    StartWindup(caster, AttackMode.Terror, target.UnitId, false);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private BattleUnitState SkillTarget(BattleUnitState caster, float range, bool dominion)
+        {
+            BattleUnitState best = null;
+            foreach (var other in _units)
+            {
+                if (other.Side == caster.Side || !other.Targetable || other.IsInvincible || other.IsEmber || other.IsBlade ||
+                    (dominion ? other.SealProtection > 0 || other.Sealed : other.Frightened) ||
+                    Mathf.Abs(other.X - caster.X) > range) continue;
+                if (best == null || other.Power > best.Power) best = other;
+            }
+            return best;
+        }
+
+        private bool CastTerraSkill(BattleUnitState u)
+        {
+            var locked = FindAliveUnitById(u.LockedTargetUnitId);
+            u.ClearTargetLock();
+            if (u.Mode == AttackMode.Terror) return CastTerror(u);
+            var f = Fire(u.Side);
+            if (u.Mode == AttackMode.Sacrifice)
+            {
+                int count = 0;
+                for (; count < f.sacrifices; ++count)
+                {
+                    var ally = FindSoldier(u);
+                    if (ally == null) break;
+                    ally.RemoveImmediately();
+                    if (!HandleTerraDeath(ally)) _bus.Publish(new UnitDiedEvent(ally.UnitId, ally.Side, ally.Definition));
+                }
+                if (count == 0) return false;
+                u.Sacrificed = true;
+                u.SetShield(f.shieldPerSoldier * count, f.shieldTime);
+                _bus.Publish(new TerraEvent(TerraCue.Shield, u.Side, u.X, u.VisualYOffset));
+                return true;
+            }
+            var target = locked != null && locked.Targetable && !locked.IsInvincible && !locked.IsEmber &&
+                !locked.Sealed && locked.SealProtection <= 0 && Mathf.Abs(locked.X - u.X) <= f.castRange
+                ? locked : SkillTarget(u, f.castRange, true);
+            if (target == null) return false;
+            target.SealTime = f.sealDuration;
+            target.SealProtection = f.retargetDelay;
+            u.CastDelay = f.cooldown;
+            return true;
+        }
+
+        private BattleUnitState FindSoldier(BattleUnitState u, BattleUnitState skip = null)
+        {
+            foreach (var ally in _units)
+                if (ally != skip && ally.Side == u.Side && ally.CanFight && !ally.IsEmber && ally.Ability == UnitAbility.FlameSoldier &&
+                    Mathf.Abs(u.X - ally.X) <= Fire(u.Side).sacrificeRange) return ally;
+            return null;
+        }
+    }
+}

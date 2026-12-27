@@ -1,0 +1,281 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using ArknightsPlinko.Battle;
+using ArknightsPlinko.Core;
+using ArknightsPlinko.Data;
+using NUnit.Framework;
+using UnityEngine;
+using static ArknightsPlinko.Data.FactionSide;
+
+namespace ArknightsPlinko.Tests.EditMode
+{
+    public class TerraEpisodeTests
+    {
+        private MatchSetupSO match;
+        private BattleSimulation sim;
+        private MatchEventBus bus;
+        private DublinnSkillSO fire;
+        private readonly List<UnitDefinitionSO> clones = new List<UnitDefinitionSO>();
+        private readonly List<UnitDamagedEvent> hits = new List<UnitDamagedEvent>();
+
+        [SetUp]
+        public void Init()
+        {
+            match = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsNotNull(match);
+            Assert.IsTrue(MatchValidator.Validate(match, out var errors), string.Join(", ", errors));
+            bus = new MatchEventBus();
+            sim = new BattleSimulation(match, bus, new DeterministicRng(120));
+            bus.Subscribe<UnitDamagedEvent>(hits.Add);
+            fire = (DublinnSkillSO)match.leftFaction.factionSkill;
+        }
+
+        [TearDown]
+        public void Clear()
+        {
+            sim?.Dispose();
+            foreach (var clone in clones) Object.DestroyImmediate(clone);
+            clones.Clear(); hits.Clear();
+        }
+
+        private void Step(int ticks)
+        {
+            for (int i = 0; i < ticks; i++) sim.Tick(.02f);
+        }
+
+        private BattleUnitState Put(FactionSide side, int tier, float x, float hp = 0)
+        {
+            var unit = (side == Left ? match.leftFaction : match.rightFaction).roster[tier-1];
+            if (hp > 0)
+            {
+                unit = Object.Instantiate(unit);
+                clones.Add(unit);
+                unit.ability = UnitAbility.None;
+                unit.attackDamage = 0;
+                unit.attackInterval = 100;
+                unit.attackWindupRatio = .8f;
+                unit.attackRange = 6;
+                unit.maxHp = hp;
+            }
+            sim.EnqueueSpawn(side, unit);
+            Step(1);
+            var actor = sim.Units.Last(u => u.Definition == unit && u.Side == side);
+            actor.MoveForward(Mathf.Abs(actor.X - x) / unit.moveSpeed, 1, sim.LaneLength);
+            if (hp > 0) unit.moveSpeed = 0;
+            return actor;
+        }
+
+        // Supply one deterministic impact without relying on the plinko RNG.
+        private void Call(string name, params object[] args) =>
+            typeof(BattleSimulation).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(sim, args);
+        private void Hit(BattleUnitState target, float damage = 5000) =>
+            Call("ApplyHitToUnit", target, damage, 0f, HitEffectKind.MeleeSlash, 1, null, null);
+        private void Charge(FactionSide side, int n = 10)
+        {
+            for (int i = 0; i < n; i++) bus.Publish(new SkillBallScoredEvent(side));
+        }
+
+        [Test]
+        public void SavedRosterAndNativeArtAreIndependentOfEpisodeOne()
+        {
+            var first = Resources.Load<MatchSetupSO>("Episodes/EP01/MatchSetup_EP01");
+            Assert.AreNotSame(first.plinkoConfig, match.plinkoConfig);
+            Assert.AreEqual(JsonUtility.ToJson(first.plinkoConfig), JsonUtility.ToJson(match.plinkoConfig));
+            var family = (SiracusaSkillSO)match.rightFaction.factionSkill;
+            foreach (var u in match.leftFaction.roster.Concat(match.rightFaction.roster).Append(family.cleaner))
+            {
+                Assert.NotNull(u.iconSprite, u.unitId);
+                Assert.NotNull(u.spineAnimationMap.skeletonDataAsset, u.unitId);
+                Assert.IsNull(u.bloodKnightSettings);
+            }
+            Assert.AreEqual(60, Resources.LoadAll<GameObject>("TerraFX").Length);
+            Assert.AreEqual(UnitAbility.Eblana, match.leftFaction.roster[3].ability);
+            Assert.AreEqual(UnitAbility.Zaaro, match.rightFaction.roster[3].ability);
+        }
+
+        [Test]
+        public void DominanceDealsTwoHundredAndChecksEachMeterIndependently()
+        {
+            var a = Put(Right, 3, 20, 1400);
+            var b = Put(Right, 3, 20, 1400);
+            Call("AddBurn", a, fire, 79f); Call("AddBurn", b, fire, 80f);
+            Call("Blast", Left, 20f, 1.5f, 3, 200f, 120f, HitEffectKind.Dominion, a);
+            Assert.AreEqual(1200, a.CurrentHp);
+            Assert.AreEqual(199, a.Burn);
+            Assert.AreEqual(800, b.CurrentHp);
+            Assert.AreEqual(10, b.Recovery);
+            Step(499); Call("AddBurn", b, fire, 500f);
+            Assert.AreEqual(800, b.CurrentHp);
+            Step(1); Call("AddBurn", b, fire, 10f);
+            Assert.AreEqual(10, b.Burn);
+            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Scorch));
+        }
+
+        [Test]
+        public void OneLifeAndTwoThresholdsEvenWithNoHpBar()
+        {
+            var small = Put(Right, 1, 20);
+            var boss = Put(Right, 4, 23);
+            Call("AddBurn", small, fire, 200f);
+            Assert.IsFalse(small.IsAlive);
+            Assert.AreEqual(400f, hits.Last().DamageDealt);
+            Call("AddBurn", boss, fire, 399f);
+            Assert.AreEqual(2300, boss.CurrentHp);
+            Call("AddBurn", boss, fire, 1f);
+            Assert.AreEqual(1900, boss.CurrentHp);
+            Hit(boss);
+            var leader = Put(Left, 4, 20);
+            Hit(leader);
+            Step(400);
+            Assert.IsFalse(sim.Units.Any());
+        }
+
+        [Test]
+        public void GroundWaitsForCombatAndOverlapsOnce()
+        {
+            Charge(Left);
+            Step(100);
+            Assert.AreEqual(0, sim.Fields.Count);
+            Put(Left, 1, 20, 5000);
+            var target = Put(Right, 3, 20, 5000);
+            Call("SmallFire", Left, 20f);
+            Step(150);
+            Assert.AreEqual(60, target.Burn);
+            Step(200);
+            Assert.AreEqual(140, target.Burn);
+            Assert.IsEmpty(sim.Fields);
+            Step(180);
+            Assert.AreEqual(140, target.Burn);
+        }
+
+        [Test]
+        public void EmberCanBeExtinguishedOrReturnOnceAtHalfHp()
+        {
+            var soldier = Put(Left, 1, 20);
+            Hit(soldier);
+            Assert.IsTrue(soldier.IsEmber);
+            Hit(soldier); Assert.IsTrue(soldier.IsAlive);
+            Hit(soldier); Assert.IsFalse(soldier.IsAlive);
+            var guard = Put(Left, 3, 20);
+            Hit(guard);
+            Hit(guard); Hit(guard); Hit(guard);
+            Step(249); Assert.IsTrue(guard.IsEmber);
+            Step(1); Assert.IsTrue(guard.Returned);
+            Assert.AreEqual(500f, guard.CurrentHp);
+            Hit(guard);
+            Assert.IsFalse(guard.IsAlive);
+        }
+
+        [Test]
+        public void LeaderTakesTwoSoldiersAndGeneratesOnlyOneExtraEmber()
+        {
+            var a = Put(Left, 1, 20);
+            var b = Put(Left, 1, 20);
+            var boss = Put(Left, 4, 20);
+            Hit(boss, 1100);
+            Step(40);
+            Assert.AreEqual(300, boss.CurrentShield);
+            Assert.IsTrue(a.IsEmber && b.IsEmber);
+            Hit(Put(Left, 2, 21)); Hit(Put(Left, 2, 21)); Step(25);
+            Assert.AreEqual(3, sim.Units.Count(u => u.IsEmber));
+            Step(310);
+            Assert.AreEqual(0, boss.CurrentShield);
+        }
+
+        [Test]
+        public void OnlySkillBallsChargeDebtAndOnlyOneCleanerExecutes()
+        {
+            Charge(Right, 9); Hit(Put(Right, 1, 30)); Step(150);
+            Assert.AreEqual(9, sim.RightSkill.CurrentCharge);
+            Charge(Right, 1);
+            var first = sim.Units.Single(u => u.IsCleaner);
+            Step(230); Assert.IsTrue(first.Hidden && !first.Executing);
+            Put(Left, 3, first.X - 4, 8000);
+            Step(25);
+            Assert.IsTrue(first.Executing);
+            Assert.AreEqual(120f, sim.Projectiles.First(p => p.SourceUnitId == first.UnitId).Damage);
+            Charge(Right); Charge(Right); Step(120);
+            Assert.AreEqual(2, sim.Units.Count(u => u.IsCleaner));
+            Assert.AreEqual(1, sim.Units.Count(u => u.Executing));
+            Assert.AreEqual(0, sim.RightSkill.CurrentCharge);
+        }
+
+        [Test]
+        public void CarRequiresCloseContactAndUnloadsThreePassengers()
+        {
+            Hit(Put(Right, 3, 22)); Step(45);
+            Assert.IsEmpty(sim.Units);
+            var car = Put(Right, 3, 21);
+            Put(Left, 1, 20, 5000); Step(2);
+            Assert.IsTrue(car.CarEngaged);
+            Hit(car); Step(34);
+            Assert.AreEqual(3, sim.Units.Count(u => u.IsAlive && u.Ability == UnitAbility.FamilySoldier));
+        }
+
+        [TestCase(true, 130)]
+        [TestCase(false, 240)]
+        public void TerrorAcceleratesAndStopsWhenWolfLosesThreeHundred(bool interrupt, int expected)
+        {
+            int cages = 0;
+            bus.Subscribe<TerraEvent>(e => { if (e.Cue == TerraCue.FearCage) cages++; });
+            var a = Put(Left, 1, 20, 4000);
+            var b = Put(Left, 2, 20, 4000);
+            var wolf = Put(Right, 4, 24);
+            Step(125);
+            Assert.IsTrue(a.Frightened && b.Frightened);
+            Assert.AreEqual(1, cages, "Fear uses one impact cue even when two opponents are caught.");
+            if (interrupt) Hit(wolf, 300);
+            Step(60);
+            Assert.AreEqual(1, cages, "Damage ticks and interruptions cannot replay the capture sound.");
+            foreach (var t in new[] { a, b })
+            {
+                Assert.IsFalse(t.Frightened);
+                Assert.AreEqual(expected, hits.Where(e => e.UnitId == t.UnitId && e.HitKind == HitEffectKind.Terror).Sum(e => e.DamageDealt));
+            }
+            Assert.AreEqual(2, hits.Count(e => e.SourceDefinitionId == wolf.Definition.unitId && e.HitKind != HitEffectKind.Terror && e.DamageDealt == 110));
+        }
+
+        [Test]
+        public void TwoProjectilesCannotDoubleHitOneOfTwoStackedTargets()
+        {
+            var first = Put(Left, 1, 20, 800);
+            var second = Put(Left, 1, 20, 800);
+            Put(Right, 2, 24);
+            Step(45);
+            Assert.AreEqual(776, first.CurrentHp);
+            Assert.AreEqual(776, second.CurrentHp);
+        }
+
+        [Test]
+        public void DeathOfTheHostDetonatesAtItsLastLocationOnlyOnce()
+        {
+            Put(Left, 4, 18);
+            var host = Put(Right, 3, 22, 1000);
+            var neighbor = Put(Right, 3, 22, 1000);
+            Step(50);
+            Assert.IsTrue(host.Sealed);
+            Hit(host);
+            Step(2);
+            Assert.AreEqual(800, neighbor.CurrentHp);
+            Assert.AreEqual(120, neighbor.Burn);
+            Step(115);
+            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Dominion));
+        }
+
+        [Test]
+        public void NaturalDominionAndIgniterShotsResolveInActualCombat()
+        {
+            var target = Put(Right, 4, 22, 5000);
+            Put(Left, 4, 18);
+            Put(Left, 2, 18);
+            Step(54);
+            Assert.IsTrue(target.Sealed);
+            Step(100);
+            Assert.IsFalse(target.Sealed);
+            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Dominion && e.DamageDealt == 200));
+            Assert.GreaterOrEqual(target.Burn, 170f);
+            Assert.IsNotEmpty(sim.Fields);
+        }
+    }
+}

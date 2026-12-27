@@ -22,6 +22,9 @@ namespace ArknightsPlinko.UI
         [SerializeField] private float battleLaneOriginX = 0f;
         [SerializeField] private float battleLaneBaseY = -12f;
 
+        [SerializeField, Range(0f, 1f)] private float sfxVolume = 0.8f;
+        private BattleAudio _audio;
+        private Color _leftAccent, _rightAccent;
         private MatchSetupSO _activeSetup;
         private MatchSetupSO _ownedRuntimeSetup;
         private MatchEventBus _bus;
@@ -32,6 +35,8 @@ namespace ArknightsPlinko.UI
         public BattleSimulation Simulation { get; private set; }
         public MatchEventBus EventBus => _bus;
         public MatchSetupSO ActiveSetup => _activeSetup;
+        public MatchSetupSO DefaultSetup => defaultMatchSetup;
+        public event System.Action<MatchSetupSO> MatchStarted;
 
         public void ConfigureReferences(
             MatchSetupSO setup, FactionPlinkoRig leftRig, FactionPlinkoRig rightRig,
@@ -94,7 +99,9 @@ namespace ArknightsPlinko.UI
         {
             if (_timeScale != null)
             {
+                float previous = _timeScale.CurrentScale;
                 _timeScale.SetScale(scale);
+                if (previous != _timeScale.CurrentScale) _audio?.OnSpeedChanged(_timeScale.CurrentScale);
             }
         }
 
@@ -115,8 +122,6 @@ namespace ArknightsPlinko.UI
         private bool StartMatchInternal(MatchSetupSO setup, bool takeOwnership)
         {
             bool preserveOwned = setup != null && setup == _ownedRuntimeSetup;
-            CleanupCurrentMatch(preserveOwned);
-            Phase = MatchPhase.Setup;
 
             if (!MatchValidator.Validate(setup, out List<string> errors))
             {
@@ -127,6 +132,10 @@ namespace ArknightsPlinko.UI
                 }
                 return false;
             }
+
+            // Reject an invalid preset before tearing down the current recording.
+            CleanupCurrentMatch(preserveOwned);
+            Phase = MatchPhase.Setup;
 
             if (takeOwnership)
             {
@@ -148,6 +157,13 @@ namespace ArknightsPlinko.UI
 
             Simulation = new BattleSimulation(setup, _bus, _rng);
             Simulation.CustomWindupResolver = UnitVisualFactory.ResolveWindupSeconds;
+            _leftAccent = MatchHudController.Accent(setup.leftFaction);
+            _rightAccent = MatchHudController.Accent(setup.rightFaction);
+            if (Application.isPlaying)
+            {
+                if (_audio == null) _audio = new BattleAudio(transform);
+                _audio.Bind(_bus, sfxVolume, setup.episodeNumber == 2);
+            }
 
             _bus.Subscribe<UnitDamagedEvent>(OnUnitDamaged);
             _bus.Subscribe<UnitHealedEvent>(OnUnitHealed);
@@ -166,10 +182,12 @@ namespace ArknightsPlinko.UI
 
             if (battlePresenter != null)
             {
-                battlePresenter.Initialize(Simulation, _bus, setup.leftFaction.themeColor, setup.rightFaction.themeColor, battleLaneOriginX, battleLaneBaseY);
+                battlePresenter.Initialize(Simulation, _bus, _leftAccent, _rightAccent, battleLaneOriginX, battleLaneBaseY);
             }
+            if (damagePopups != null) damagePopups.SetCamera(battleCamera);
             if (cameraController != null)
             {
+                BroadcastStage.Install(battleCamera, battleLaneOriginX, battleLaneBaseY, setup.laneLength);
                 cameraController.Configure(battleCamera, setup.laneLength, battleLaneOriginX);
             }
             if (tacticalMap != null)
@@ -178,6 +196,7 @@ namespace ArknightsPlinko.UI
             }
 
             Phase = MatchPhase.Running;
+            MatchStarted?.Invoke(setup);
             return true;
         }
 
@@ -190,20 +209,47 @@ namespace ArknightsPlinko.UI
         private void LateUpdate()
         {
             if (Simulation == null) return;
+            _audio?.UpdateMix(sfxVolume);
+            if (hudController != null && leftPlinkoRig != null) hudController.SetClock(Mathf.FloorToInt(leftPlinkoRig.ElapsedSeconds));
             if (battlePresenter != null) battlePresenter.SyncFromSimulation();
             if (cameraController != null) cameraController.UpdateTracking(Simulation.Units, Time.unscaledDeltaTime);
             if (tacticalMap != null) tacticalMap.Refresh(Simulation, battleCamera, battleLaneOriginX);
+        }
+
+        private Vector3 CombatTextPosition(int id, float x, float offset)
+        {
+            float height = battlePresenter != null ? battlePresenter.CombatTextHeight(id) : 2.16f;
+            return new Vector3(battleLaneOriginX + x, battleLaneBaseY + offset + height, 0f);
         }
 
         private void OnUnitDamaged(UnitDamagedEvent evt)
         {
             if (damagePopups != null)
             {
+                bool ep02 = _activeSetup.episodeNumber == 2;
                 damagePopups.Spawn(
-                    new Vector3(battleLaneOriginX + evt.X, battleLaneBaseY + evt.VisualYOffset, 0f),
+                    CombatTextPosition(evt.UnitId, evt.X, evt.VisualYOffset),
                     evt.DamageDealt,
-                    evt.ShieldAbsorbed > 0f);
+                    evt.SourceSide == FactionSide.Left ? _leftAccent : _rightAccent,
+                    subdued: ep02 && IsRoutineHit(evt),
+                    wrapCrowdedHits: ep02);
             }
+        }
+
+        private bool IsRoutineHit(UnitDamagedEvent hit)
+        {
+            if (hit.HitKind == HitEffectKind.TowerArts) return true;
+            // A Boss follow-up can deal less than 90, and tower purges have no attacker ID.
+            if (string.IsNullOrEmpty(hit.SourceDefinitionId)) return false;
+            if (hit.HitKind != HitEffectKind.MeleeSlash && hit.HitKind != HitEffectKind.HeavySlam &&
+                hit.HitKind != HitEffectKind.ArrowPierce && hit.HitKind != HitEffectKind.ArtsBurst)
+                return false;
+
+            var faction = hit.SourceSide == FactionSide.Left ? _activeSetup.leftFaction : _activeSetup.rightFaction;
+            foreach (var unit in faction.roster)
+                if (unit.unitId == hit.SourceDefinitionId)
+                    return unit.tier < 4 && unit.archetype != UnitArchetype.Boss;
+            return false;
         }
 
         private void OnUnitHealed(UnitHealedEvent evt)
@@ -211,7 +257,7 @@ namespace ArknightsPlinko.UI
             if (damagePopups != null)
             {
                 damagePopups.SpawnHeal(
-                    new Vector3(battleLaneOriginX + evt.X, battleLaneBaseY + evt.VisualYOffset, 0f),
+                    CombatTextPosition(evt.UnitId, evt.X, evt.VisualYOffset),
                     evt.HealAmount);
             }
         }
@@ -225,6 +271,7 @@ namespace ArknightsPlinko.UI
 
         private void CleanupCurrentMatch(bool preserveOwnedSetup = false)
         {
+            _audio?.Stop();
             if (hudController != null) hudController.Unbind();
             if (damagePopups != null) damagePopups.ClearAll();
             if (tacticalMap != null) tacticalMap.Clear();

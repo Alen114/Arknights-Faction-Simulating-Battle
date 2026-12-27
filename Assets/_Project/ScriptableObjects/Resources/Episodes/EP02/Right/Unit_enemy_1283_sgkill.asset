@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1283_sgkill
+  m_EditorClassIdentifier: 
+  unitId: enemy_1283_sgkill
+  displayName: "\u5BB6\u65CF\u706D\u8FF9\u4EBA"
+  tier: 3
+  archetype: 1
+  ability: 12
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 9
+  unlockAtSeconds: 120
+  maxHp: 800
+  initialShield: 0
+  attackDamage: 75
+  attackInterval: 1.8
+  attackWindupRatio: 0.22222224
+  attackRange: 5.5
+  maxTargets: 1
+  moveSpeed: 2
+  knockbackForce: 0.4
+  knockbackResist: 0.1
+  projectileSpeed: 19
+  projectileKind: 4
+  projectileArcHeight: 0.42
+  projectileSplashRadius: 0
+  visualScale: 0.51
+  placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  iconSprite: {fileID: 21300000, guid: 6d8227662fd502945a1759bda508be3b, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: 5727058e5f69ad8499a44d577fedb56e, type: 2}
+  traits: []

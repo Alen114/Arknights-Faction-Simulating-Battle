@@ -8,29 +8,30 @@ namespace ArknightsPlinko.Battle
         Move = 0,
         Windup = 1,
         Cooldown = 2,
-        Dead = 3
+        Dead = 3,
+        Reviving = 4
     }
 
-    public sealed class BattleUnitState : IDamageable
+    public sealed partial class BattleUnitState : IDamageable
     {
         public int UnitId { get; }
         public FactionSide Side { get; }
         public UnitDefinitionSO Definition { get; }
         public float X { get; private set; }
-        public float VisualYOffset { get; }
+        public float VisualYOffset { get; internal set; }
         public float MaxHp { get; }
         public float CurrentHp { get; private set; }
-        public float MaxShield { get; }
+        public float MaxShield { get; private set; }
         public float CurrentShield { get; private set; }
         public UnitActionPhase Phase { get; private set; } = UnitActionPhase.Move;
-        public float PhaseTimer { get; private set; }
-        public float WindupSeconds { get; }
-        public float CooldownSeconds { get; }
+        public float PhaseTimer { get; internal set; }
+        public float WindupSeconds { get; private set; }
+        public float CooldownSeconds { get; private set; }
         public int AttackCycleId { get; private set; }
         public int LockedTargetUnitId { get; private set; }
         public bool LockedTargetIsBase { get; private set; }
         public float DeathElapsed { get; private set; }
-        public bool IsAlive => Phase != UnitActionPhase.Dead && CurrentHp > 0f;
+        public bool IsAlive => Phase != UnitActionPhase.Dead;
         public int ForwardDirection => Side == FactionSide.Left ? 1 : -1;
 
         public BattleUnitState(int unitId, FactionSide side, UnitDefinitionSO definition, float startX, float visualYOffset, float windupSeconds)
@@ -38,6 +39,13 @@ namespace ArknightsPlinko.Battle
             UnitId = unitId;
             Side = side;
             Definition = definition;
+            if (IsSkull) Skull = definition.skullSettings != null ? definition.skullSettings.values : new SkullParameters();
+            if (IsKnight)
+            {
+                Knight = definition.bloodKnightSettings != null ? definition.bloodKnightSettings.values : new BloodKnightParameters();
+                BindCooldown = Knight.bindInitialCooldown;
+                BladeCooldown = Knight.bladeInterval;
+            }
             X = startX;
             VisualYOffset = visualYOffset;
             MaxHp = definition.maxHp;
@@ -46,13 +54,13 @@ namespace ArknightsPlinko.Battle
             CurrentShield = MaxShield;
 
             float clampedWindup = Mathf.Clamp(windupSeconds, 0.05f, Mathf.Max(0.05f, definition.attackInterval - 0.05f));
-            WindupSeconds = clampedWindup;
+            _defaultWindup = WindupSeconds = clampedWindup;
             CooldownSeconds = Mathf.Max(0.05f, definition.attackInterval - clampedWindup);
         }
 
         public void MoveForward(float speedMultiplier, float dt, float laneLength)
         {
-            if (!IsAlive) return;
+            if (!CanFight) return;
             Phase = UnitActionPhase.Move;
             LockedTargetUnitId = 0;
             LockedTargetIsBase = false;
@@ -61,7 +69,7 @@ namespace ArknightsPlinko.Battle
 
         public void BeginWindup(int lockedTargetUnitId = 0, bool lockedTargetIsBase = false)
         {
-            if (!IsAlive) return;
+            if (!CanFight) return;
             Phase = UnitActionPhase.Windup;
             PhaseTimer = 0f;
             LockedTargetUnitId = lockedTargetUnitId;
@@ -77,7 +85,7 @@ namespace ArknightsPlinko.Battle
 
         public void ResetToMoveAfterWhiff()
         {
-            if (!IsAlive) return;
+            if (!CanFight) return;
             Phase = UnitActionPhase.Move;
             PhaseTimer = 0f;
             LockedTargetUnitId = 0;
@@ -112,19 +120,32 @@ namespace ArknightsPlinko.Battle
             DeathElapsed += dt;
         }
 
-        public DamageResult ApplyDamage(float rawDamage)
+        public DamageResult ApplyDamage(float rawDamage) => ResolveDamage(rawDamage, false);
+
+        internal DamageResult ResolveDamage(float rawDamage, bool lifeLoss)
         {
-            if (!IsAlive || rawDamage <= 0f)
+            if (!CanFight || IsInvincible || rawDamage <= 0f)
             {
                 return new DamageResult(0f, 0f, false);
             }
 
-            float shieldAbsorbed = Mathf.Min(CurrentShield, rawDamage);
+            float shieldAbsorbed = lifeLoss ? 0f : Mathf.Min(CurrentShield, rawDamage);
             CurrentShield -= shieldAbsorbed;
             float remaining = rawDamage - shieldAbsorbed;
 
             float hpLoss = Mathf.Min(CurrentHp, remaining);
             CurrentHp -= hpLoss;
+            if (Ability == UnitAbility.Zaaro) LostLife += hpLoss;
+            if (IsSkull && CurrentHp <= MaxHp * Skull.rageHpFraction) Enraged = true;
+            if (CurrentHp <= 0f && IsKnight && !SecondForm)
+            {
+                Phase = UnitActionPhase.Reviving;
+                PhaseTimer = 0f;
+                ClearTargetLock();
+                Hidden = false;
+                Stun = Mark = Bleed = 0f;
+                return new DamageResult(hpLoss, shieldAbsorbed, false);
+            }
 
             bool killed = CurrentHp <= 0f;
             if (killed)
@@ -139,14 +160,14 @@ namespace ArknightsPlinko.Battle
 
         public void ApplyKnockback(float signedPushDelta, float laneLength)
         {
-            if (!IsAlive) return;
+            if (!CanFight || IsInvincible) return;
             float effective = signedPushDelta * (1f - Mathf.Clamp01(Definition.knockbackResist));
             X = Mathf.Clamp(X + effective, 0f, laneLength);
         }
 
         public float ApplyHeal(float healAmount)
         {
-            if (!IsAlive || healAmount <= 0f || CurrentHp >= MaxHp) return 0f;
+            if (IsEmber || !CanFight || healAmount <= 0f || CurrentHp >= MaxHp) return 0f;
             float before = CurrentHp;
             CurrentHp = Mathf.Min(MaxHp, CurrentHp + healAmount);
             return CurrentHp - before;

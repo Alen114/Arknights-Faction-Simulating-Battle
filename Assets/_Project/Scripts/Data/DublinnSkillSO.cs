@@ -1,0 +1,28 @@
+using UnityEngine;
+
+namespace ArknightsPlinko.Data
+{
+    [CreateAssetMenu(menuName = "Arknights Plinko/阵营/深池")]
+    public sealed class DublinnSkillSO : FactionSkillSO
+    {
+        [Header("燃烧的芦苇丛 · 大火持续时间用 baseDurationSeconds")]
+        public float fieldWidth = 6, spreadTime = 1, smallWidth = 2, smallDuration = 3, igniteInterval = 6;
+        public float proximity = 1.5f, guardReduction = .15f, deathDamage = 45, deathRadius = 1.5f;
+        [Header("灼燃损伤 · 积累与爆发")]
+        public float normalLimit = 200, bossLimit = 400, burstDamage = 400, recovery = 10;
+        public float firePerSecond = 20, soldierBurn = 30, guardBurn = 60, igniterBurn = 50, deathBurn = 60;
+        [Header("主宰")]
+        public float castRange = 5, sealDuration = 2, explosionRadius = 1.5f, damage = 200, burn = 120;
+        public int targets = 3;
+        public float cooldown = 12, retargetDelay = 8, secondaryDamage = 80;
+        [Header("予取予夺与新生")]
+        public float sacrificeAt = .5f, sacrificeRange = 4, shieldPerSoldier = 150, shieldTime = 6, newLifeInterval = 10;
+        public int sacrifices = 2;
+        [Header("余烬")]
+        public float soldierDelay = 4, guardDelay = 5, emberSpeed = .45f, detectionRange = 2, reviveHp = .5f;
+        public int soldierHits = 2, guardHits = 4;
+
+        public override FactionSkillActivationResult EvaluateActivation(float percent)
+            => new FactionSkillActivationResult(baseDurationSeconds, 1, 1);
+    }
+}

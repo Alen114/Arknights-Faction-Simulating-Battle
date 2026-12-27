@@ -6,7 +6,7 @@ using ArknightsPlinko.Data;
 
 namespace ArknightsPlinko.Visual
 {
-    public sealed class BattleScenePresenter : MonoBehaviour
+    public sealed partial class BattleScenePresenter : MonoBehaviour
     {
         private const int BattleBackgroundLayer = 12;
         private const int BattleUnitLayer = 13;
@@ -21,12 +21,12 @@ namespace ArknightsPlinko.Visual
         private static readonly Color RedTowerColor = new Color(0.98f, 0.25f, 0.22f, 1f);
         private static readonly Color RedTowerDeepColor = new Color(0.84f, 0.08f, 0.10f, 1f);
 
-        private static readonly Color LeftHpColor = new Color(0.28f, 0.86f, 0.52f, 1f);
-        private static readonly Color RightHpColor = new Color(0.94f, 0.30f, 0.26f, 1f);
-        private static readonly Color HpTrailColor = new Color(1.00f, 0.88f, 0.56f, 0.92f);
+        private Color _leftHpColor;
+        private Color _rightHpColor;
+        private static readonly Color HpTrailColor = new Color32(237, 239, 238, 225);
         private static readonly Color ShieldBarColor = new Color(0.32f, 0.84f, 1.00f, 1f);
-        private static readonly Color BarFrameColor = new Color(0.06f, 0.08f, 0.11f, 0.90f);
-        private static readonly Color BarWellColor = new Color(0.16f, 0.19f, 0.23f, 0.85f);
+        private static readonly Color BarFrameColor = new Color32(48, 53, 57, 100);
+        private static readonly Color BarWellColor = new Color32(59, 64, 68, 226);
 
         private sealed class UnitViewEntry
         {
@@ -38,10 +38,22 @@ namespace ArknightsPlinko.Visual
             public SpriteRenderer HpTrail;
             public SpriteRenderer HpFill;
             public SpriteRenderer ShieldFill;
-            public SpriteRenderer BossEmblem;
+            public GameObject SealFx, TerrorFx, AuraFx, BuffFx, BurnFx, OfferingTrail;
+            public SpriteRenderer Gauge;
+            public bool Ember, NativeExit;
+            public int WolfSwipeCycle = -1;
+            public SpriteRenderer Fracture;
+            public SpriteRenderer Bind;
+            public SpriteRenderer Veil;
+            public GameObject PrimaryFx, SecondaryFx, BindFx, StunFx, CastTrail, StealthFx, SponsorFx, InvincibleFx;
+            public bool BladeSeen, SecondForm;
+            public int ReviveStep;
+            public bool WasEnraged;
+            public int ReturnedBlades;
+            public bool Hovering;
             public float BarWidth;
             public float BarHeight;
-            public float BarY;
+            public float BarY, RestBarY;
             public float DisplayTrailRatio = 1f;
             public float TrailHoldTimer;
             public float LastHpRatio = 1f;
@@ -69,6 +81,7 @@ namespace ArknightsPlinko.Visual
             public float StartScale;
             public float EndScale;
             public float ScaleYSign;
+            public Sprite[] Frames;
             public float FadeDelayRatio;
             public float SpinSpeedDeg;
             public Color BaseColor;
@@ -107,6 +120,7 @@ namespace ArknightsPlinko.Visual
             public Transform VisualTransform;
             public Transform StarSpinTransform;
             public bool FollowsFlightAngle;
+            public Vector3 BowOffset;
         }
 
         private sealed class GramophoneTowerRig
@@ -155,7 +169,7 @@ namespace ArknightsPlinko.Visual
         [SerializeField] private Texture2D deathDissolveNoiseTex;
         [SerializeField] private Shader spineDeathDissolveShader;
         [SerializeField] private Sprite crossbowBoltSprite;
-        [SerializeField] private Sprite bossDiamondEmblemSprite;
+        [SerializeField] private Sprite fractureIcon;
 
         [Header("原生明日方舟实体弹丸 / 拖尾 / 打击命中特效")]
         [SerializeField] private Sprite classicArrowSprite;
@@ -183,6 +197,7 @@ namespace ArknightsPlinko.Visual
         private float _laneBaseY;
 
         private readonly Dictionary<int, UnitViewEntry> _unitViews = new Dictionary<int, UnitViewEntry>();
+        private readonly List<Rect> _barBounds = new List<Rect>();
         private readonly List<UnitViewEntry> _dyingGhosts = new List<UnitViewEntry>();
         private readonly Dictionary<int, ProjectileViewEntry> _projectileViews = new Dictionary<int, ProjectileViewEntry>();
         private readonly HashSet<int> _seenScratch = new HashSet<int>();
@@ -236,15 +251,13 @@ namespace ArknightsPlinko.Visual
             Sprite deathShard,
             Texture2D dissolveNoise,
             Shader deathShader,
-            Sprite rangedBolt,
-            Sprite bossDiamond)
+            Sprite rangedBolt)
         {
             unitGroundShadowSprite = groundShadow;
             deathShardSprite = deathShard;
             deathDissolveNoiseTex = dissolveNoise;
             spineDeathDissolveShader = deathShader;
             crossbowBoltSprite = rangedBolt;
-            bossDiamondEmblemSprite = bossDiamond;
         }
 
         public void ConfigureBallisticsAndHitAssets(
@@ -288,6 +301,8 @@ namespace ArknightsPlinko.Visual
             _bus = bus;
             _laneOriginX = laneOriginX;
             _laneBaseY = laneBaseY;
+            _leftHpColor = leftColor;
+            _rightHpColor = rightColor;
 
             UnitVisualFactory.ConfigureDeathDissolveResources(
                 spineDeathDissolveShader ?? Shader.Find("Arknights/SpineDeathDissolve"),
@@ -295,6 +310,7 @@ namespace ArknightsPlinko.Visual
 
             if (_bus != null)
             {
+                if (_sim != null && _sim.IsTerraMatch) _bus.Subscribe<TerraEvent>(OnTerraEvent);
                 _bus.Subscribe<UnitDamagedEvent>(OnUnitDamaged);
                 _bus.Subscribe<UnitHealedEvent>(OnUnitHealed);
                 _bus.Subscribe<TowerAttackedEvent>(OnTowerAttacked);
@@ -312,8 +328,10 @@ namespace ArknightsPlinko.Visual
                 _mortarFlameTrailMat = CreateAdditiveFxMaterial(fxTrailMortarTex != null ? fxTrailMortarTex : fxAttackTrail77Tex, new Color(1.00f, 0.62f, 0.22f, 0.92f));
                 _artsUnitTrailMat = CreateAdditiveFxMaterial(fxTrailArtsTex != null ? fxTrailArtsTex : fxAttackTrail77Tex, new Color(0.95f, 0.80f, 1.00f, 0.92f));
                 _additiveSpriteMat = CreateAdditiveSpriteMaterial();
+                LoadFactionEffects();
+                if (_sim.IsTerraMatch) LoadTerraEffects();
 
-                // 左蓝 / 右红 原生明日方舟 L-44「留声机」防御塔（适配 62% 扩大战斗视口与 1.2x 角色比例，无膨胀收缩变形）
+                // 左蓝 / 右红 原生明日方舟 L-44「留声机」防御塔（适配扩大战斗视口与 1.2x 角色比例，无膨胀收缩变形）
                 _leftTower = BuildGramophoneTower(
                     "LeftGramophone_Blue", _laneOriginX - 0.15f, _laneBaseY - 0.55f,
                     leftGramophoneSprite, blueHaloRingSprite, BlueTowerColor, false);
@@ -323,11 +341,13 @@ namespace ArknightsPlinko.Visual
             }
         }
 
-        public void SyncFromSimulation()
+        public void SyncFromSimulation() => SyncFromSimulation(Time.deltaTime);
+
+        public void SyncFromSimulation(float dt)
         {
             if (_sim == null) return;
 
-            float dt = Time.deltaTime;
+            if (_sim.IsTerraMatch) SyncFires();
             SyncUnits(dt);
             UpdateDyingGhosts(dt);
             SyncProjectiles(dt);
@@ -335,12 +355,14 @@ namespace ArknightsPlinko.Visual
             UpdatePurgeWaves(dt);
             UpdateDeathShards(dt);
             UpdateHitSparks(dt);
+            UpdateBursts(dt);
         }
 
         public void ClearAll()
         {
             if (_bus != null)
             {
+                _bus.Unsubscribe<TerraEvent>(OnTerraEvent);
                 _bus.Unsubscribe<UnitDamagedEvent>(OnUnitDamaged);
                 _bus.Unsubscribe<UnitHealedEvent>(OnUnitHealed);
                 _bus.Unsubscribe<TowerAttackedEvent>(OnTowerAttacked);
@@ -358,6 +380,7 @@ namespace ArknightsPlinko.Visual
                 }
             }
             _unitViews.Clear();
+            _barBounds.Clear();
 
             for (int i = 0; i < _dyingGhosts.Count; i++)
             {
@@ -423,6 +446,8 @@ namespace ArknightsPlinko.Visual
                 if (_ownedMaterials[i] != null) SafeDestroy(_ownedMaterials[i]);
             }
             _ownedMaterials.Clear();
+            ClearTerraEffects();
+            ClearFactionEffects();
             _blueTrailMat = null;
             _redTrailMat = null;
             _arrowTrailMat = null;
@@ -441,7 +466,7 @@ namespace ArknightsPlinko.Visual
 
         private void OnUnitDamaged(UnitDamagedEvent evt)
         {
-            bool heavy = evt.HitKind == HitEffectKind.HeavySlam
+            bool heavy = evt.HitKind == HitEffectKind.HeavySlam || evt.HitKind == HitEffectKind.SkullSlam
                 || evt.HitKind == HitEffectKind.ArtilleryBlast
                 || evt.DamageDealt >= 90f;
 
@@ -454,8 +479,26 @@ namespace ArknightsPlinko.Visual
             bool shielded = evt.ShieldAbsorbed > 0f;
             int dir = evt.HitDirection >= 0 ? 1 : -1;
 
+            if (evt.KnightGuard && entry != null)
+                Flash(KnightFx + (entry.SecondForm ? "c2_buff_01" : "c1_buff_01"),
+                    entry.LastWorldPos, 0.48f, 1.6f, -dir, entry);
+            if (entry != null && entry.BladeSeen) Flash(BladeFx + "hit_01", hitPos, 0.65f, 0.9f, dir);
+            if (entry != null && entry.ShieldFill != null && shielded && entry.AuraFx != null)
+                Flash("enemy_ncrmcr_skill_02_shield_hit_01", hitPos, .5f);
+            if (TerraImpact(evt.HitKind, evt.SourceDefinitionId, hitPos, dir) || TroopImpact(evt.SourceDefinitionId, hitPos, dir) || NativeImpact(evt.HitKind, hitPos, dir)) return;
             switch (evt.HitKind)
             {
+                case HitEffectKind.SponsorDrone:
+                    if (!Flash(SponsorBurst, hitPos + Vector3.up * 0.3f, 1.38f, 0.62f))
+                        SpawnBurstVfx(hitPos, fxAttackSparkSprite ?? GetSparkSprite(),
+                            new Color(1f, 0.78f, 0.18f), 0.3f, 2.4f, 0.36f, 90f, true);
+                    break;
+                case HitEffectKind.BloodStrike:
+                case HitEffectKind.BloodShot:
+                case HitEffectKind.BloodBind:
+                    BloodImpact(hitPos, dir, evt.HitKind);
+                    break;
+                case HitEffectKind.SkullSlam:
                 case HitEffectKind.HeavySlam:
                     SpawnMeleeSlashAndSparks(hitPos, dir, true, shielded);
                     break;
@@ -636,6 +679,12 @@ namespace ArknightsPlinko.Visual
                 // Official Arknights mortar_attack_01_hit: cel-shaded smoke clouds + fiery golden blast sparks + shock ring!
                 float blastScale = Mathf.Clamp(evt.SplashRadius > 0f ? evt.SplashRadius / 1.45f : 1f, 0.8f, 1.6f);
 
+                if (evt.IsSkullGrenade && Flash("skulsr_attack_02_hit", impactPos + Vector3.up * 0.48f, 1.55f, 1.55f * blastScale)) return;
+                if (evt.IsSkullGrenade && _explosionFrames != null)
+                {
+                    SkullExplosion(impactPos + Vector3.up * 0.48f, 2.95f * blastScale);
+                    return;
+                }
                 if (fxHitBlastSmokeSprite != null)
                 {
                     SpawnBurstVfx(
@@ -800,11 +849,12 @@ namespace ArknightsPlinko.Visual
             {
                 Vector3 hitPos = rig.Root.transform.position + new Vector3(Random.Range(-0.32f, 0.32f), Random.Range(1.20f, 2.20f), 0f);
                 int hitDir = evt.Side == FactionSide.Right ? 1 : -1;
-                if (evt.HitKind == HitEffectKind.ArrowPierce)
+                bool troopHit = TerraImpact(evt.HitKind, evt.SourceDefinitionId, hitPos, hitDir) || TroopImpact(evt.SourceDefinitionId, hitPos, hitDir);
+                if (!troopHit && evt.HitKind == HitEffectKind.ArrowPierce)
                 {
                     SpawnArrowPierceImpact(hitPos, hitDir, false);
                 }
-                else if (evt.HitKind != HitEffectKind.ArtilleryBlast)
+                else if (!troopHit && evt.HitKind != HitEffectKind.ArtilleryBlast && !NativeImpact(evt.HitKind, hitPos, hitDir))
                 {
                     SpawnMeleeSlashAndSparks(hitPos, hitDir, evt.HitKind == HitEffectKind.HeavySlam || evt.DamageDealt >= 90f, false);
                 }
@@ -816,7 +866,7 @@ namespace ArknightsPlinko.Visual
                 rig.TrailHoldTimer = 0.14f;
             }
             rig.CurrentHpRatio = ratio;
-            ApplyLeftAnchoredBar(rig.HpFillRenderer, rig.HpBarWidth, 0.095f, ratio);
+            ApplyLeftAnchoredBar(rig.HpFillRenderer, rig.HpBarWidth, TowerBarHeight, ratio);
 
             if (evt.CurrentHp <= 0f)
             {
@@ -988,7 +1038,8 @@ namespace ArknightsPlinko.Visual
             float drag = 0f,
             float scaleYSign = 1f,
             float fadeDelayRatio = 0f,
-            int sortingOrder = 550)
+            int sortingOrder = 550,
+            Sprite[] frames = null)
         {
             GameObject go = _sparkPool.Count > 0 ? _sparkPool.Pop() : CreateSparkObject();
             go.SetActive(true);
@@ -1030,7 +1081,8 @@ namespace ArknightsPlinko.Visual
                 StartScale = s0,
                 EndScale = s1,
                 ScaleYSign = ySign,
-                FadeDelayRatio = Mathf.Clamp(fadeDelayRatio, 0f, 0.85f),
+                Frames = frames,
+                FadeDelayRatio = Mathf.Clamp01(fadeDelayRatio),
                 SpinSpeedDeg = spinDeg,
                 BaseColor = color
             });
@@ -1075,7 +1127,7 @@ namespace ArknightsPlinko.Visual
             else if (rig.TrailHpRatio > rig.CurrentHpRatio)
             {
                 rig.TrailHpRatio = Mathf.MoveTowards(rig.TrailHpRatio, rig.CurrentHpRatio, dt * 0.65f);
-                ApplyLeftAnchoredBar(rig.HpTrailRenderer, rig.HpBarWidth, 0.095f, rig.TrailHpRatio);
+                ApplyLeftAnchoredBar(rig.HpTrailRenderer, rig.HpBarWidth, TowerBarHeight, rig.TrailHpRatio);
             }
 
             // Preserve dual 3D spinning holographic halos + rising energy motes (no body squash/stretch!)
@@ -1153,6 +1205,7 @@ namespace ArknightsPlinko.Visual
                     continue;
                 }
 
+                if (s.Frames != null) s.Renderer.sprite = s.Frames[(int)(t * s.Frames.Length)];
                 if (s.Vel.sqrMagnitude > 0.0001f)
                 {
                     if (s.Drag > 0.01f)
@@ -1190,6 +1243,7 @@ namespace ArknightsPlinko.Visual
         private void SyncUnits(float dt)
         {
             _seenScratch.Clear();
+            _barBounds.Clear();
             IReadOnlyList<BattleUnitState> units = _sim.Units;
 
             for (int i = 0; i < units.Count; i++)
@@ -1203,11 +1257,22 @@ namespace ArknightsPlinko.Visual
                     _unitViews[u.UnitId] = entry;
                 }
 
+                // Simulation stops at victory, so finished bodies no longer age out via Tick().
+                if (entry.DeathComplete) continue;
+
                 Vector3 worldPos = new Vector3(_laneOriginX + u.X, _laneBaseY + u.VisualYOffset, 0f);
                 entry.LastWorldPos = worldPos;
+                entry.SecondForm = u.SecondForm;
                 entry.Visual.SetWorldPosition(worldPos.x, worldPos.y);
-                bool skillActive = u.Side == FactionSide.Left ? _sim.LeftSkill.IsActive : _sim.RightSkill.IsActive;
-                entry.Visual.SetBuffHighlight(u.IsAlive && skillActive);
+                if (entry.HpFrame != null && u.IsAlive && !u.IsEmber) PlaceBar(entry, u.Mark > 0f, dt, u.Burn > 0 || u.Recovery > 0);
+                var skill = u.Side == FactionSide.Left ? _sim.LeftSkill : _sim.RightSkill;
+                bool sponsored = u.CanFight && !u.IsSummon && skill.IsActive && skill.Kind == FactionSkillKind.Sponsorship;
+                LoopFx(ref entry.SponsorFx, entry, sponsored, SponsorBuff, 0.08f, entry.IsBoss ? 1.55f : 1.2f);
+                entry.Visual.SetBuffHighlight(u.CanFight && !u.IsSummon &&
+                    (u.Enraged || skill.IsActive && (skill.Kind == FactionSkillKind.StatBuff || sponsored) && entry.SponsorFx == null));
+                if (entry.Visual is ICombatVisual combat) combat.SyncCombat(u);
+                SyncEffects(entry, u);
+                if (_sim.IsTerraMatch) SyncTerraEffects(entry, u);
 
                 if (u.Phase == UnitActionPhase.Dead)
                 {
@@ -1220,7 +1285,17 @@ namespace ArknightsPlinko.Visual
                 }
                 else
                 {
-                    if (u.AttackCycleId != entry.LastAttackCycle)
+                    if (u.Reviving || u.IsEmber)
+                    {
+                        entry.LastAttackCycle = u.AttackCycleId;
+                    }
+                    else if (u.IsDrone && entry.Hovering != u.Hovering)
+                    {
+                        entry.Hovering = u.Hovering;
+                        if (entry.Hovering) entry.Visual.PlayIdle();
+                        else entry.Visual.PlayMove();
+                    }
+                    else if (u.AttackCycleId != entry.LastAttackCycle)
                     {
                         entry.LastAttackCycle = u.AttackCycleId;
                         if (u.Phase == UnitActionPhase.Move)
@@ -1229,7 +1304,7 @@ namespace ArknightsPlinko.Visual
                         }
                         else
                         {
-                            entry.Visual.PlayAttack(u.Definition.attackInterval);
+                            entry.Visual.PlayAttack((u.WindupSeconds + u.CooldownSeconds) / u.AnimationSpeed);
                         }
                     }
                     else if (u.Phase != entry.LastPhase && u.Phase == UnitActionPhase.Move)
@@ -1266,6 +1341,50 @@ namespace ArknightsPlinko.Visual
             }
         }
 
+        private void SyncEffects(UnitViewEntry entry, BattleUnitState u)
+        {
+            SyncFactionEffects(entry, u);
+            if (u.CanFight && u.Mark > 0f && entry.Fracture == null)
+            {
+                Sprite icon = fractureIcon != null ? fractureIcon : CombatSprites.Fracture;
+                Vector2 size = icon.bounds.size;
+                float scale = 0.5f / Mathf.Max(size.x, size.y);
+                entry.Fracture = StatusSprite(entry, "Fracture", icon,
+                    entry.HpFill != null ? entry.BarY : 2.52f, size.x * scale, size.y * scale);
+                entry.Fracture.color = new Color(1f, 0.69f, 0.23f);
+                var outline = StatusSprite(entry, "FractureShadow", icon, 0f, size.x * scale * 1.12f, size.y * scale * 1.12f);
+                outline.transform.SetParent(entry.Fracture.transform, true);
+                outline.transform.localPosition = new Vector3(0, -0.045f, 0);
+                outline.sortingOrder = 504;
+                outline.color = new Color(0.16f, 0.055f, 0.03f, 0.94f);
+                if (entry.HpFill != null) entry.Fracture.transform.localPosition += Vector3.right * (entry.BarWidth / 2f + 0.32f);
+            }
+            if (entry.Fracture != null) entry.Fracture.gameObject.SetActive(u.CanFight && u.Mark > 0f);
+            if (u.CanFight && u.Bleed > 0f && entry.Bind == null && entry.BindFx == null)
+            {
+                entry.Bind = StatusSprite(entry, "BloodBind", _bloodBind ?? fxHitShockRingSprite ?? GetSparkSprite(),
+                    0.75f, entry.IsBoss ? 2.6f : 1.9f, 1.1f);
+            }
+            if (entry.Bind != null)
+            {
+                entry.Bind.enabled = u.CanFight && u.Bleed > 0f;
+                entry.Bind.color = new Color(1f, 0.7f, 0.72f, u.Stun > 0f ? 1f : 0.55f);
+                entry.Bind.transform.localPosition = Vector3.up * (0.75f + 0.23f * Mathf.Sin(Time.time * 9f));
+            }
+        }
+
+        private static SpriteRenderer StatusSprite(UnitViewEntry entry, string label, Sprite sprite, float y, float w, float h)
+        {
+            var go = new GameObject(label) { layer = BattleVfxLayer };
+            go.transform.SetParent(entry.Visual.RootObject.transform, false);
+            go.transform.localPosition = Vector3.up * y;
+            go.transform.localScale = new Vector3(w / sprite.bounds.size.x, h / sprite.bounds.size.y, 1);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            renderer.sortingOrder = 505;
+            return renderer;
+        }
+
         private void BeginUnitDeathSequence(UnitViewEntry entry)
         {
             entry.IsDying = true;
@@ -1283,6 +1402,25 @@ namespace ArknightsPlinko.Visual
             entry.DeathElapsed += dt;
 
             float dieEnd = entry.DieClipDuration;
+            // These enemies already have a full Spine exit and their own death FX.
+            // The shared red dissolve and second shard burst obscure both in a crowd.
+            if (entry.NativeExit)
+            {
+                float fade = Mathf.SmoothStep(1f, 0f, (entry.DeathElapsed - dieEnd + .07f) / .24f);
+                entry.Visual.SetDeathVisualProgress(0, 0, fade);
+                if (entry.GroundShadow != null)
+                {
+                    var color = entry.GroundShadow.color;
+                    color.a = Mathf.Min(color.a, .56f * fade);
+                    entry.GroundShadow.color = color;
+                }
+                if (fade <= 0)
+                {
+                    entry.DeathComplete = true;
+                    if (_sim.IsEnded) entry.Visual.RootObject.SetActive(false);
+                }
+                return;
+            }
             float darkenEnd = dieEnd + DeathDarkenDuration;
             float dissolveEnd = darkenEnd + DeathDissolveDuration;
 
@@ -1329,6 +1467,7 @@ namespace ArknightsPlinko.Visual
             if (entry.DeathElapsed >= dissolveEnd)
             {
                 entry.DeathComplete = true;
+                if (_sim.IsEnded) entry.Visual.RootObject.SetActive(false);
             }
         }
 
@@ -1371,10 +1510,16 @@ namespace ArknightsPlinko.Visual
                 }
 
                 float yH = _laneBaseY + p.VisualYOffset;
-                entry.Root.transform.position = new Vector3(_laneOriginX + p.X, yH, 0f);
+                entry.Root.transform.position = new Vector3(_laneOriginX + p.X, yH, 0f) + LaunchOffset(p, out float angle)
+                    + entry.BowOffset * (1f - p.FlightProgress);
+                if (entry.BowOffset != Vector3.zero)
+                {
+                    float dy = p.EndYOffset - p.StartYOffset - entry.BowOffset.y + 4 * p.ArcHeight * (1 - 2 * p.FlightProgress);
+                    angle = Mathf.Atan2(dy, p.TargetX - p.StartX - entry.BowOffset.x) * Mathf.Rad2Deg;
+                }
                 if (entry.FollowsFlightAngle && entry.VisualTransform != null)
                 {
-                    entry.VisualTransform.localRotation = Quaternion.Euler(0f, 0f, p.FlightAngleDeg);
+                    entry.VisualTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
                 }
                 if (entry.StarSpinTransform != null)
                 {
@@ -1405,6 +1550,15 @@ namespace ArknightsPlinko.Visual
             obj.transform.SetParent(transform, false);
             obj.layer = BattleVfxLayer;
 
+            if (_sim.IsTerraMatch && TerraTrail(p, obj, out var native)) return native;
+            if (p.AppliesFracture || p.IsBloodShot)
+            {
+                obj.transform.position = new Vector3(_laneOriginX + p.X, _laneBaseY + p.VisualYOffset) + LaunchOffset(p, out _);
+                var trail = CreateFx(p.AppliesFracture ? "skulsr_attack_02_trail" : KnightFx + "skill_01_trail_01",
+                    obj.transform, obj.transform.position, p.AppliesFracture ? 1.1f : 1.35f, 1);
+                if (trail != null)
+                    return new ProjectileViewEntry { Root = obj, VisualTransform = trail.transform, FollowsFlightAngle = true };
+            }
             Transform visualTr = obj.transform;
             Transform starSpin = null;
             bool followsFlightAngle = false;
@@ -1467,13 +1621,14 @@ namespace ArknightsPlinko.Visual
             {
                 // Caster / Arts unit parabolic orb with authentic Arknights Arts energy trail
                 bool isLeft = p.Side == FactionSide.Left;
-                Color orbCol = isLeft ? new Color(1.00f, 0.54f, 0.24f, 0.96f) : new Color(0.84f, 0.52f, 1.00f, 0.96f);
+                Color orbCol = p.IsBloodShot ? new Color(1f, 0.08f, 0.2f) :
+                    isLeft ? new Color(1.00f, 0.54f, 0.24f, 0.96f) : new Color(0.84f, 0.52f, 1.00f, 0.96f);
 
                 GameObject orbGo = new GameObject("ArtsBody");
                 orbGo.transform.SetParent(obj.transform, false);
                 orbGo.layer = BattleVfxLayer;
                 SpriteRenderer sr = orbGo.AddComponent<SpriteRenderer>();
-                sr.sprite = orbSprite;
+                sr.sprite = p.IsBloodShot && _bloodStar != null ? _bloodStar : orbSprite;
                 sr.color = orbCol;
                 if (_additiveSpriteMat != null) sr.sharedMaterial = _additiveSpriteMat;
                 sr.sortingOrder = 484;
@@ -1484,7 +1639,7 @@ namespace ArknightsPlinko.Visual
                 coreGo.transform.SetParent(obj.transform, false);
                 coreGo.layer = BattleVfxLayer;
                 SpriteRenderer coreSr = coreGo.AddComponent<SpriteRenderer>();
-                Sprite coreSp = fxAttackSparkSprite != null ? fxAttackSparkSprite : orbSprite;
+                Sprite coreSp = p.IsBloodShot && _bloodGlint != null ? _bloodGlint : fxAttackSparkSprite != null ? fxAttackSparkSprite : orbSprite;
                 coreSr.sprite = coreSp;
                 coreSr.color = Color.Lerp(orbCol, Color.white, 0.65f);
                 if (_additiveSpriteMat != null) coreSr.sharedMaterial = _additiveSpriteMat;
@@ -1494,10 +1649,10 @@ namespace ArknightsPlinko.Visual
                 starSpin = coreGo.transform;
 
                 TrailRenderer trail = obj.AddComponent<TrailRenderer>();
-                Material tMat = _artsUnitTrailMat ?? GetSharedTrailMaterial();
+                Material tMat = p.IsBloodShot && _bloodTrail != null ? _bloodTrail : _artsUnitTrailMat ?? GetSharedTrailMaterial();
                 if (tMat != null) trail.sharedMaterial = tMat;
                 trail.time = 0.19f;
-                trail.startWidth = 0.24f;
+                trail.startWidth = p.IsBloodShot ? 0.54f : 0.24f;
                 trail.endWidth = 0.02f;
                 trail.startColor = new Color(orbCol.r, orbCol.g, orbCol.b, 0.88f);
                 trail.endColor = new Color(orbCol.r, orbCol.g, orbCol.b, 0f);
@@ -1582,7 +1737,14 @@ namespace ArknightsPlinko.Visual
                 arrowGo.transform.localRotation = Quaternion.Euler(0f, 0f, p.FlightAngleDeg);
                 sr.sortingOrder = 484;
 
-                // Subtle alpha-blended native FX_Trail_Smooth wind streak (stays crisp & visible on light grey Rhodes corridor!)
+                var arrow = new ProjectileViewEntry { Root = obj, VisualTransform = visualTr, FollowsFlightAngle = true };
+                if (AttachArcherTrail(p, obj, arrow))
+                {
+                    // The daytime Kazimierz trail already draws its own arrowhead.
+                    if (p.SourceDefinitionId == ArmorlessArcher) sr.enabled = false;
+                    return arrow;
+                }
+                // Fall back to the shared streak for projectiles without their local effect.
                 TrailRenderer trail = obj.AddComponent<TrailRenderer>();
                 Material tMat = _arrowTrailMat ?? GetSharedTrailMaterial();
                 if (tMat != null) trail.sharedMaterial = tMat;
@@ -1609,9 +1771,9 @@ namespace ArknightsPlinko.Visual
         private UnitViewEntry CreateUnitEntry(BattleUnitState u)
         {
             IUnitVisual visual = UnitVisualFactory.CreateVisual(transform, u.Definition, u.Side);
+            if (u.IsBlade) visual.SetFacing(-u.ForwardDirection);
             visual.PlayMove();
 
-            Sprite whiteSprite = GetWhiteSprite();
             Transform root = visual.RootObject.transform;
 
             bool usesSpine = u.Definition != null
@@ -1629,6 +1791,8 @@ namespace ArknightsPlinko.Visual
             shadowGo.layer = BattleBackgroundLayer;
             SpriteRenderer shadowSr = shadowGo.AddComponent<SpriteRenderer>();
             shadowSr.sprite = shadowSp;
+            shadowSr.enabled = !u.IsSummon;
+            if (u.IsBlade && _bladeTrail != null && !_bossFx.ContainsKey(BladeFx + "move_01")) AttachBladeTrail(root);
             shadowSr.color = new Color(1f, 1f, 1f, isBoss ? 0.64f : 0.56f);
             shadowSr.sortingOrder = 14;
             Bounds shB = shadowSp.bounds;
@@ -1640,81 +1804,25 @@ namespace ArknightsPlinko.Visual
                 1f);
             shadowGo.transform.localScale = shadowScale;
 
-            // Keep battlefield crisp & readable: ONLY T4 Boss units display overhead HP/Shield bars + Boss Diamond Emblem
-            float hpBarY = usesSpine ? Mathf.Max(2.90f, 3.85f * unitScale) : 1.50f * unitScale;
-            float barWidth = 1.72f;
-            float barHeight = 0.105f;
-            SpriteRenderer hpFrame = null;
-            SpriteRenderer hpWell = null;
-            SpriteRenderer hpTrail = null;
-            SpriteRenderer hpFill = null;
+            bool showHealth = isBoss || (u.Definition != null && u.Definition.tier == 3 && !u.IsSummon);
+            float hpBarY = usesSpine && (u.IsSkull || u.IsKnight || u.Ability == UnitAbility.Eblana || u.Ability == UnitAbility.Zaaro) ? 4.72f * unitScale :
+                usesSpine ? Mathf.Max(2.90f, 3.85f * unitScale) : 1.50f * unitScale;
+            if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.Eblana) hpBarY += .29f;
+            if (u.Ability == UnitAbility.FamilyCar) hpBarY -= .31f;
+            float barWidth = isBoss ? 2.54f : 1.38f;
+            float barHeight = isBoss ? .14f : .086f;
+            SpriteRenderer hpFrame = null, hpWell = null, hpTrail = null, hpFill = null;
             SpriteRenderer shieldFill = null;
-            SpriteRenderer bossEmblem = null;
-
-            if (isBoss)
+            if (showHealth)
             {
-                GameObject frameObj = new GameObject("HpFrame");
-                frameObj.transform.SetParent(root, false);
-                frameObj.transform.localPosition = new Vector3(0f, hpBarY, 0f);
-                frameObj.transform.localScale = new Vector3(barWidth + 0.06f, barHeight + 0.055f, 1f);
-                frameObj.layer = BattleVfxLayer;
-                hpFrame = frameObj.AddComponent<SpriteRenderer>();
-                hpFrame.sprite = whiteSprite;
-                hpFrame.color = BarFrameColor;
-                hpFrame.sortingOrder = 497;
-
-                GameObject wellObj = new GameObject("HpWell");
-                wellObj.transform.SetParent(root, false);
-                wellObj.transform.localPosition = new Vector3(0f, hpBarY, 0f);
-                wellObj.transform.localScale = new Vector3(barWidth, barHeight, 1f);
-                wellObj.layer = BattleVfxLayer;
-                hpWell = wellObj.AddComponent<SpriteRenderer>();
-                hpWell.sprite = whiteSprite;
-                hpWell.color = BarWellColor;
-                hpWell.sortingOrder = 498;
-
-                GameObject trailObj = new GameObject("HpTrail");
-                trailObj.transform.SetParent(root, false);
-                trailObj.transform.localPosition = new Vector3(0f, hpBarY, 0f);
-                trailObj.transform.localScale = new Vector3(barWidth, barHeight, 1f);
-                trailObj.layer = BattleVfxLayer;
-                hpTrail = trailObj.AddComponent<SpriteRenderer>();
-                hpTrail.sprite = whiteSprite;
-                hpTrail.color = HpTrailColor;
-                hpTrail.sortingOrder = 499;
-
-                GameObject hpBar = new GameObject("HpBar");
-                hpBar.transform.SetParent(root, false);
-                hpBar.transform.localPosition = new Vector3(0f, hpBarY, 0f);
-                hpBar.transform.localScale = new Vector3(barWidth, barHeight, 1f);
-                hpBar.layer = BattleVfxLayer;
-                hpFill = hpBar.AddComponent<SpriteRenderer>();
-                hpFill.sprite = whiteSprite;
-                hpFill.color = u.Side == FactionSide.Left ? LeftHpColor : RightHpColor;
-                hpFill.sortingOrder = 500;
-
-                GameObject shieldBar = new GameObject("ShieldBar");
-                shieldBar.transform.SetParent(root, false);
-                shieldBar.transform.localPosition = new Vector3(0f, hpBarY + barHeight * 0.5f + 0.045f, 0f);
-                shieldBar.layer = BattleVfxLayer;
-                shieldFill = shieldBar.AddComponent<SpriteRenderer>();
-                shieldFill.sprite = whiteSprite;
-                shieldFill.color = ShieldBarColor;
-                shieldFill.sortingOrder = 501;
-
-                if (bossDiamondEmblemSprite != null)
+                Color accent = u.Side == FactionSide.Left ? _leftHpColor : _rightHpColor;
+                hpFrame = MeterLayer(root, "HpFrame", hpBarY, barWidth + FramePadding, barHeight + FramePadding, BarFrameColor, 497);
+                hpWell = MeterLayer(root, "HpWell", hpBarY, barWidth, barHeight, BarWellColor, 498);
+                hpTrail = MeterLayer(root, "HpTrail", hpBarY, barWidth, barHeight, HpTrailColor, 499);
+                hpFill = MeterLayer(root, "HpBar", hpBarY, barWidth, barHeight, accent, 500);
+                if (isBoss)
                 {
-                    GameObject embGo = new GameObject("BossDiamondEmblem");
-                    embGo.transform.SetParent(root, false);
-                    embGo.transform.localPosition = new Vector3(-barWidth * 0.5f - 0.14f, hpBarY, 0f);
-                    embGo.layer = BattleVfxLayer;
-                    bossEmblem = embGo.AddComponent<SpriteRenderer>();
-                    bossEmblem.sprite = bossDiamondEmblemSprite;
-                    bossEmblem.color = Color.white;
-                    bossEmblem.sortingOrder = 503;
-                    Bounds eb = bossDiamondEmblemSprite.bounds;
-                    float es = 0.28f / Mathf.Max(0.01f, Mathf.Max(eb.size.x, eb.size.y));
-                    embGo.transform.localScale = Vector3.one * es;
+                    shieldFill = MeterLayer(root, "ShieldBar", hpBarY + ShieldOffset, barWidth, .035f, ShieldBarColor, 502);
                 }
             }
 
@@ -1728,10 +1836,10 @@ namespace ArknightsPlinko.Visual
                 HpTrail = hpTrail,
                 HpFill = hpFill,
                 ShieldFill = shieldFill,
-                BossEmblem = bossEmblem,
                 BarWidth = barWidth,
                 BarHeight = barHeight,
                 BarY = hpBarY,
+                RestBarY = hpBarY,
                 DisplayTrailRatio = 1f,
                 LastHpRatio = 1f,
                 LastPhase = UnitActionPhase.Move,
@@ -1741,6 +1849,71 @@ namespace ArknightsPlinko.Visual
             };
         }
 
+        private const float TowerBarHeight = .126f;
+        private const float FramePadding = .024f;
+        private const float ShieldOffset = .13f;
+
+        private static SpriteRenderer MeterLayer(Transform root, string name, float y, float width,
+            float height, Color color, int order)
+        {
+            var go = new GameObject(name) { layer = BattleVfxLayer };
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = Vector3.up * y;
+            go.transform.localScale = new Vector3(width, height, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = GetWhiteSprite();
+            sr.sortingOrder = order;
+            sr.color = color;
+            return sr;
+        }
+
+        private void PlaceBar(UnitViewEntry entry, bool fractured, float dt, bool burning)
+        {
+            // Stable spawn order gives close combatants separate rows without moving their models.
+            Vector3 pos = entry.LastWorldPos;
+            float width = entry.BarWidth + .10f;
+            float halfHeight = entry.IsBoss ? ShieldOffset + .035f : entry.BarHeight * .5f + .04f;
+            if (burning) halfHeight = Mathf.Max(halfHeight, .21f);
+            var area = new Rect(pos.x - width * .5f, pos.y + entry.RestBarY - halfHeight, width, 2f * halfHeight);
+            if (burning) area.xMin -= .47f;
+            if (fractured) area.xMax += .55f;
+            for (int row = 0; row < 5; ++row)
+            {
+                float y = area.y;
+                foreach (var other in _barBounds)
+                    if (area.Overlaps(other)) y = Mathf.Max(y, other.yMax + .015f);
+                if (y == area.y) break;
+                area.y = y;
+            }
+            float target = Mathf.Min(area.y + halfHeight - pos.y, entry.RestBarY + .75f);
+            float height = Mathf.Max(target, Mathf.MoveTowards(entry.BarY, target, dt * 1.8f));
+            area.y = pos.y + height - halfHeight;
+            _barBounds.Add(area);
+            if (Mathf.Approximately(entry.BarY, height)) return;
+
+            float delta = height - entry.BarY;
+            entry.BarY = height;
+            entry.HpFrame.transform.localPosition = Vector3.up * height;
+            entry.HpWell.transform.localPosition = Vector3.up * height;
+            if (entry.Fracture != null) entry.Fracture.transform.localPosition += Vector3.up * delta;
+            if (entry.StunFx != null) entry.StunFx.transform.localPosition += Vector3.up * delta;
+        }
+
+        public float CombatTextHeight(int unitId)
+        {
+            if (!_unitViews.TryGetValue(unitId, out var entry)) return 2.16f;
+            float height = entry.HpFill != null ? entry.BarY + .37f : 2.16f;
+            var origin = entry.LastWorldPos;
+            foreach (var bar in _barBounds)
+            {
+                // Include the first sideways popup lane when checking a taller neighbour.
+                if (origin.x < bar.xMin - .85f || origin.x > bar.xMax + .85f) continue;
+                float distance = bar.yMax - origin.y - height;
+                if (distance > -.3f && distance < 1.65f) height = bar.yMax - origin.y + .30f;
+            }
+            return height;
+        }
+
         private static void SetUnitBarsVisible(UnitViewEntry entry, bool visible)
         {
             if (entry.HpFrame != null) entry.HpFrame.enabled = visible;
@@ -1748,14 +1921,13 @@ namespace ArknightsPlinko.Visual
             if (entry.HpTrail != null) entry.HpTrail.enabled = visible;
             if (entry.HpFill != null) entry.HpFill.enabled = visible;
             if (entry.ShieldFill != null) entry.ShieldFill.enabled = visible;
-            if (entry.BossEmblem != null) entry.BossEmblem.enabled = visible;
         }
 
-        private static void UpdateUnitBars(UnitViewEntry entry, BattleUnitState u, float dt)
+        private void UpdateUnitBars(UnitViewEntry entry, BattleUnitState u, float dt)
         {
             if (entry.HpFill == null && entry.ShieldFill == null) return;
 
-            float hpRatio = u.MaxHp > 0f ? Mathf.Clamp01(u.CurrentHp / u.MaxHp) : 0f;
+            float hpRatio = u.Reviving ? u.RevivalFraction : u.MaxHp > 0f ? Mathf.Clamp01(u.CurrentHp / u.MaxHp) : 0f;
             if (hpRatio < entry.LastHpRatio - 0.001f)
             {
                 entry.TrailHoldTimer = 0.11f;
@@ -1775,7 +1947,7 @@ namespace ArknightsPlinko.Visual
                 entry.DisplayTrailRatio = Mathf.MoveTowards(entry.DisplayTrailRatio, hpRatio, dt * 0.90f);
             }
 
-            bool alive = u.IsAlive;
+            bool alive = u.IsAlive && !u.IsEmber;
             if (entry.HpFrame != null) entry.HpFrame.enabled = alive;
             if (entry.HpWell != null) entry.HpWell.enabled = alive;
             if (entry.HpTrail != null)
@@ -1786,15 +1958,16 @@ namespace ArknightsPlinko.Visual
             if (entry.HpFill != null)
             {
                 entry.HpFill.enabled = alive;
+                entry.HpFill.color = u.Reviving ? new Color(1f, 0.25f, 0.45f) :
+                    u.Side == FactionSide.Left ? _leftHpColor : _rightHpColor;
                 ApplyLeftAnchoredBar(entry.HpFill, entry.BarWidth, entry.BarHeight, hpRatio, entry.BarY);
             }
-            if (entry.BossEmblem != null) entry.BossEmblem.enabled = alive;
 
             float shieldRatio = u.MaxShield > 0f ? Mathf.Clamp01(u.CurrentShield / u.MaxShield) : 0f;
             if (entry.ShieldFill != null)
             {
                 entry.ShieldFill.enabled = alive && u.CurrentShield > 0f;
-                ApplyLeftAnchoredBar(entry.ShieldFill, entry.BarWidth, 0.048f, shieldRatio, entry.BarY + entry.BarHeight * 0.5f + 0.045f);
+                ApplyLeftAnchoredBar(entry.ShieldFill, entry.BarWidth, .035f, shieldRatio, entry.BarY + ShieldOffset);
             }
         }
 
@@ -1910,55 +2083,18 @@ namespace ArknightsPlinko.Visual
                 motePhases[i] = (float)i / moteCount;
             }
 
-            // Sleek left-anchored overhead tower HP bar + delayed damage trail + golden 500-HP purge notch
             const float towerBarW = 2.15f;
             const float towerBarY = 3.98f;
-
-            GameObject hpBg = new GameObject("TowerHpFrame");
-            hpBg.transform.SetParent(root.transform, false);
-            hpBg.transform.localPosition = new Vector3(0f, towerBarY, 0f);
-            hpBg.transform.localScale = new Vector3(towerBarW + 0.08f, 0.16f, 1f);
-            hpBg.layer = BattleVfxLayer;
-            SpriteRenderer hpBgSr = hpBg.AddComponent<SpriteRenderer>();
-            hpBgSr.sprite = white;
-            hpBgSr.color = BarFrameColor;
-            hpBgSr.sortingOrder = 509;
-
-            GameObject hpWell = new GameObject("TowerHpWell");
-            hpWell.transform.SetParent(root.transform, false);
-            hpWell.transform.localPosition = new Vector3(0f, towerBarY, 0f);
-            hpWell.transform.localScale = new Vector3(towerBarW, 0.095f, 1f);
-            hpWell.layer = BattleVfxLayer;
-            SpriteRenderer hpWellSr = hpWell.AddComponent<SpriteRenderer>();
-            hpWellSr.sprite = white;
-            hpWellSr.color = BarWellColor;
-            hpWellSr.sortingOrder = 510;
-
-            GameObject hpTrail = new GameObject("TowerHpTrail");
-            hpTrail.transform.SetParent(root.transform, false);
-            hpTrail.transform.localPosition = new Vector3(0f, towerBarY, 0f);
-            hpTrail.transform.localScale = new Vector3(towerBarW, 0.095f, 1f);
-            hpTrail.layer = BattleVfxLayer;
-            SpriteRenderer hpTrailSr = hpTrail.AddComponent<SpriteRenderer>();
-            hpTrailSr.sprite = white;
-            hpTrailSr.color = HpTrailColor;
-            hpTrailSr.sortingOrder = 511;
-
-            GameObject hpFill = new GameObject("TowerHpFill");
-            hpFill.transform.SetParent(root.transform, false);
-            hpFill.transform.localPosition = new Vector3(0f, towerBarY, 0f);
-            hpFill.transform.localScale = new Vector3(towerBarW, 0.095f, 1f);
-            hpFill.layer = BattleVfxLayer;
-            SpriteRenderer hpFillSr = hpFill.AddComponent<SpriteRenderer>();
-            hpFillSr.sprite = white;
-            hpFillSr.color = coreColor;
-            hpFillSr.sortingOrder = 512;
+            MeterLayer(root.transform, "TowerHpFrame", towerBarY, towerBarW + FramePadding, TowerBarHeight + FramePadding, BarFrameColor, 509);
+            MeterLayer(root.transform, "TowerHpWell", towerBarY, towerBarW, TowerBarHeight, BarWellColor, 510);
+            var hpTrailSr = MeterLayer(root.transform, "TowerHpTrail", towerBarY, towerBarW, TowerBarHeight, HpTrailColor, 511);
+            var hpFillSr = MeterLayer(root.transform, "TowerHpFill", towerBarY, towerBarW, TowerBarHeight, coreColor, 512);
 
             // Golden 500-HP emergency purge threshold notch (at 20% of 2500 HP)
             GameObject notch = new GameObject("PurgeThresholdNotch");
             notch.transform.SetParent(root.transform, false);
             notch.transform.localPosition = new Vector3(-towerBarW * 0.5f + towerBarW * 0.20f, towerBarY, 0f);
-            notch.transform.localScale = new Vector3(0.035f, 0.18f, 1f);
+            notch.transform.localScale = new Vector3(.023f, .15f, 1f);
             notch.layer = BattleVfxLayer;
             SpriteRenderer notchSr = notch.AddComponent<SpriteRenderer>();
             notchSr.sprite = white;

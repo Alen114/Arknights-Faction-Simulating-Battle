@@ -9,161 +9,175 @@ namespace ArknightsPlinko.UI
         private struct ActivePopup
         {
             public TextMeshPro Label;
-            public float Elapsed;
-            public float Duration;
+            public float Elapsed, Duration, Width;
             public Vector3 StartPos;
-            public float DriftX;
-            public float RiseHeight;
-            public float TargetScale;
             public Color BaseColor;
         }
 
         private const int BattleVfxLayer = 14;
-        private const float DefaultDuration = 0.72f;
-
         private readonly Stack<TextMeshPro> _inactive = new Stack<TextMeshPro>();
         private readonly List<ActivePopup> _active = new List<ActivePopup>();
-        private int _jitterSeed;
+        private Camera _camera;
+        private TMP_FontAsset _font;
+        private Material _ink;
 
         public int ActiveCount => _active.Count;
         public int PooledCount => _inactive.Count;
 
-        public void Spawn(Vector3 worldPos, float damage, bool isShielded)
+        public void SetCamera(Camera view) => _camera = view;
+
+        public void Spawn(Vector3 worldPos, float damage, Color factionColor,
+            bool subdued = false, bool wrapCrowdedHits = false)
         {
             int rounded = Mathf.Max(1, Mathf.RoundToInt(damage));
-            bool isHeavyHit = rounded >= 90;
-
-            Color col = isShielded
-                ? new Color(0.38f, 0.88f, 1.00f, 1f)
-                : isHeavyHit
-                    ? new Color(1.00f, 0.36f, 0.22f, 1f)
-                    : new Color(0.99f, 0.96f, 0.88f, 1f);
-
-            float scale = isHeavyHit ? 1.38f : 1.00f;
-            float rise = isHeavyHit ? 1.48f : 1.15f;
-            SpawnInternal(worldPos, rounded.ToString(), col, scale, rise, isHeavyHit ? 0.82f : DefaultDuration, isHeavyHit);
+            bool heavy = rounded >= 90;
+            float size = heavy ? 4.55f : 3.68f;
+            if (subdued)
+            {
+                size *= .85f;
+                factionColor.a *= .8f;
+            }
+            SpawnInternal(worldPos, rounded.ToString(), factionColor, size, heavy ? .72f : .60f, wrapCrowdedHits);
         }
 
         public void SpawnHeal(Vector3 worldPos, float healAmount)
         {
             int rounded = Mathf.Max(1, Mathf.RoundToInt(healAmount));
-            SpawnInternal(worldPos, "+" + rounded, new Color(0.32f, 0.96f, 0.62f, 1f), 1.08f, 1.22f, 0.78f, false);
+            SpawnInternal(worldPos, "+" + rounded, new Color32(109, 223, 181, 255), 3f, .65f);
         }
 
         public void ClearAll()
         {
-            for (int i = 0; i < _active.Count; i++)
+            foreach (var popup in _active)
             {
-                if (_active[i].Label != null)
-                {
-                    _active[i].Label.gameObject.SetActive(false);
-                    _inactive.Push(_active[i].Label);
-                }
+                if (popup.Label == null) continue;
+                popup.Label.gameObject.SetActive(false);
+                _inactive.Push(popup.Label);
             }
             _active.Clear();
         }
 
-        private void SpawnInternal(
-            Vector3 worldPos,
-            string text,
-            Color color,
-            float targetScale,
-            float riseHeight,
-            float duration,
-            bool isHeavy)
+        private void SpawnInternal(Vector3 origin, string text, Color color, float size, float duration,
+            bool wrapCrowdedHits = false)
         {
-            TextMeshPro label = _inactive.Count > 0 ? _inactive.Pop() : CreatePopup();
+            var label = _inactive.Count > 0 ? _inactive.Pop() : CreatePopup();
             label.gameObject.SetActive(true);
+            label.fontSize = size;
             label.text = text;
-            label.fontSize = isHeavy ? 5.8f : 4.5f;
-            label.fontStyle = FontStyles.Bold;
             label.color = color;
-
-            int slot = _jitterSeed++ % 7;
-            float jitterX = (slot - 3) * 0.16f;
-            float jitterY = (slot % 3) * 0.14f;
-            Vector3 startPos = worldPos + new Vector3(jitterX, 1.68f + jitterY, 0f);
-            label.transform.position = startPos;
-            label.transform.localScale = Vector3.one * (targetScale * 0.55f);
-
+            float width = label.GetPreferredValues(text).x;
+            Vector3 position = FindSpace(origin, width, wrapCrowdedHits);
+            label.transform.position = position;
             _active.Add(new ActivePopup
             {
-                Label = label,
-                Elapsed = 0f,
-                Duration = duration,
-                StartPos = startPos,
-                DriftX = jitterX * 0.85f,
-                RiseHeight = riseHeight,
-                TargetScale = targetScale,
-                BaseColor = color
+                Label = label, Duration = duration, StartPos = position, Width = width, BaseColor = color
             });
+        }
+
+        // Adjacent hits keep their own values and colors. Reserve a short vertical path for each.
+        private Vector3 FindSpace(Vector3 origin, float width, bool wrapCrowdedHits)
+        {
+            // Try the original row first. A second hit on a packed target
+            // must check the overflow row too, especially for a 400 burst.
+            int slots = wrapCrowdedHits ? 21 : 7;
+            for (int slot = 0; slot < slots; ++slot)
+            {
+                int i = slot % 7;
+                int lane = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
+                var candidate = origin + Vector3.right * (lane * .64f);
+                if (slot >= 7) candidate.y += slot < 14 ? .68f : -.68f;
+                float top = wrapCrowdedHits ? Mathf.Min(candidate.y + .56f, Ceiling(candidate.x)) : 0;
+                bool free = true;
+                foreach (var p in _active)
+                {
+                    if (p.Elapsed > p.Duration * .82f) continue;
+                    if (Mathf.Abs(candidate.x - p.StartPos.x) >= (width + p.Width) * .5f + .07f) continue;
+                    // A tall enemy and a short one may share the same HUD ceiling.
+                    if (Mathf.Abs(candidate.y - p.StartPos.y) < .60f ||
+                        (wrapCrowdedHits && Mathf.Abs(top - Mathf.Min(p.StartPos.y + .56f, Ceiling(p.StartPos.x))) < .40f))
+                    {
+                        free = false;
+                        break;
+                    }
+                }
+                if (free) return candidate;
+            }
+            return origin + Vector3.up * .43f;
+        }
+
+        private float Ceiling(float x)
+        {
+            if (_camera == null) return float.PositiveInfinity;
+            float limit = _camera.transform.position.y + _camera.orthographicSize - .25f;
+            float relativeX = Mathf.Abs(x - _camera.transform.position.x);
+            if (relativeX > .38f * _camera.orthographicSize * _camera.aspect)
+                limit -= _camera.orthographicSize * .25f;
+            return limit;
         }
 
         private void Update()
         {
-            float dt = Time.deltaTime;
             for (int i = _active.Count - 1; i >= 0; i--)
             {
                 ActivePopup p = _active[i];
-                if (p.Label == null)
-                {
-                    _active.RemoveAt(i);
-                    continue;
-                }
-
-                p.Elapsed += dt;
+                p.Elapsed += Time.deltaTime;
                 float t = p.Elapsed / p.Duration;
-                if (t >= 1f)
+                if (p.Label == null || t >= 1f)
                 {
-                    p.Label.gameObject.SetActive(false);
-                    _inactive.Push(p.Label);
+                    if (p.Label != null)
+                    {
+                        p.Label.gameObject.SetActive(false);
+                        _inactive.Push(p.Label);
+                    }
                     _active.RemoveAt(i);
                     continue;
                 }
 
-                // Punchy pop-in overshoot (0.55 -> 1.26 -> 1.0) then gentle taper
-                float scaleMult;
-                if (t < 0.14f)
-                {
-                    float u = t / 0.14f;
-                    scaleMult = Mathf.Lerp(0.55f, 1.26f, 1f - (1f - u) * (1f - u));
-                }
-                else if (t < 0.28f)
-                {
-                    float u = (t - 0.14f) / 0.14f;
-                    scaleMult = Mathf.Lerp(1.26f, 1.00f, u);
-                }
-                else
-                {
-                    scaleMult = Mathf.Lerp(1.00f, 0.90f, (t - 0.28f) / 0.72f);
-                }
-                p.Label.transform.localScale = Vector3.one * (p.TargetScale * scaleMult);
-
-                // Smooth ease-out arc rise + subtle fan-out
-                float easeOut = 1f - (1f - t) * (1f - t);
-                float rise = easeOut * p.RiseHeight;
-                p.Label.transform.position = p.StartPos + new Vector3(p.DriftX * easeOut, rise, 0f);
-
-                // Hold full crisp opacity for first 58%, then smooth fade
-                float alpha = t < 0.58f ? 1f : Mathf.Clamp01(1f - (t - 0.58f) / 0.42f);
-                p.Label.color = new Color(p.BaseColor.r, p.BaseColor.g, p.BaseColor.b, alpha);
+                float rise = .56f * (1f - (1f - t) * (1f - t));
+                Vector3 point = p.StartPos + Vector3.up * rise;
+                point.y = Mathf.Min(point.y, Ceiling(point.x));
+                p.Label.transform.position = point;
+                Color c = p.BaseColor;
+                c.a *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.49f, 1f, t));
+                p.Label.color = c;
                 _active[i] = p;
             }
         }
 
         private TextMeshPro CreatePopup()
         {
-            GameObject go = new GameObject("DmgPopup");
+            var go = new GameObject("DmgPopup") { layer = BattleVfxLayer };
             go.transform.SetParent(transform, false);
-            go.layer = BattleVfxLayer;
-            TextMeshPro tmp = go.AddComponent<TextMeshPro>();
-            tmp.fontSize = 4.5f;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.sortingOrder = 610;
-            tmp.outlineWidth = 0.26f;
-            tmp.outlineColor = new Color32(12, 16, 22, 255);
-            return tmp;
+            var label = go.AddComponent<TextMeshPro>();
+            if (_ink == null)
+            {
+                _font = BattleNumerals.Hit ?? label.font;
+                _ink = new Material(_font.material) { name = "Combat Numerals" };
+                _ink.SetFloat("_FaceDilate", .03f);
+                _ink.SetFloat("_OutlineWidth", .035f);
+                _ink.SetColor("_OutlineColor", new Color32(23, 26, 29, 117));
+                _ink.EnableKeyword("UNDERLAY_ON");
+                _ink.SetColor("_UnderlayColor", new Color32(19, 16, 18, 195));
+                _ink.SetFloat("_UnderlayOffsetX", .44f);
+                _ink.SetFloat("_UnderlayOffsetY", -.56f);
+                _ink.SetFloat("_UnderlayDilate", .08f);
+                _ink.SetFloat("_UnderlaySoftness", .18f);
+            }
+            label.font = _font;
+            label.fontSharedMaterial = _ink;
+            label.fontStyle = FontStyles.Normal;
+            label.alignment = TextAlignmentOptions.Center;
+            label.characterSpacing = 1f;
+            label.enableWordWrapping = false;
+            label.sortingOrder = 610;
+            return label;
+        }
+
+        private void OnDestroy()
+        {
+            if (_ink == null) return;
+            if (Application.isPlaying) Destroy(_ink);
+            else DestroyImmediate(_ink);
         }
     }
 }

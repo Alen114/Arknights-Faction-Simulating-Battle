@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e5d3aaab0ac6894a82910309b29dd66, type: 3}
+  m_Name: MatchSetup_EP02
+  m_EditorClassIdentifier: 
+  episodeNumber: 2
+  episodeTitle: 
+  leftFaction: {fileID: 11400000, guid: acb58b475653f4241b29adf0529fcfdf, type: 2}
+  rightFaction: {fileID: 11400000, guid: b2dff2711b999924e82763b71d07f31c, type: 2}
+  plinkoConfig: {fileID: 11400000, guid: 89197ac7c3c206b409d9f33b82438e45, type: 2}
+  laneLength: 40
+  maxUnitsPerSide: 120
+  useFixedSeed: 0
+  randomSeed: 20261219

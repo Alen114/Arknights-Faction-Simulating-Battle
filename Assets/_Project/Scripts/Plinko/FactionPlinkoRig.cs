@@ -60,6 +60,8 @@ namespace ArknightsPlinko.Plinko
         private const float SplitBurstFireSpacingSeconds = 0.14f;
         private const int MaxConcurrentSplitTransit = 12;
 
+        private const int ReinforcementCost = 12;
+        private int _reinforcementBalls;
         private readonly int[] _unitSlotCharges = new int[4];
         private readonly Stack<GameObject> _burstPool = new Stack<GameObject>();
         private readonly List<SplitBurstRing> _activeBursts = new List<SplitBurstRing>();
@@ -76,7 +78,6 @@ namespace ArknightsPlinko.Plinko
         private float _upperRecoil;
         private float _lowerRecoil;
         private int _lowerBonusQueuedCount;
-        private int _lowerShotCounter;
         private float _mirrorX;
 
         public int UpperQueuedCount { get; private set; }
@@ -85,6 +86,7 @@ namespace ArknightsPlinko.Plinko
         public int ActivePermanentBallCount => _pool != null ? _pool.ActivePermanentCount : 0;
         public int ActiveSplitReturnCount => _activeReturnOrbs.Count;
         public int PendingSplitBurstCount => _splitImmediateBurstQueue.Count;
+        public float ElapsedSeconds => _elapsedSeconds;
         public float CurrentUpperFireInterval => GetUpperFireIntervalSeconds(_elapsedSeconds);
         public int TotalOwnedBalls => ActivePermanentBallCount + UpperQueuedCount + LowerQueuedCount + _activeReturnOrbs.Count + _splitImmediateBurstQueue.Count;
         public int TotalPooledBalls => _pool != null ? _pool.TotalCreatedCount : 0;
@@ -182,14 +184,16 @@ namespace ArknightsPlinko.Plinko
                 friction = 0.03f
             };
 
+            Sprite board = Resources.Load<Sprite>("Broadcast/Board");
+            Sprite ramp = Resources.Load<Sprite>("Broadcast/Ramp");
             PlinkoBoardVisualTheme theme = new PlinkoBoardVisualTheme
             {
-                UpperBoardPanel = upperBoardPanelSprite,
-                LowerBoardPanel = lowerBoardPanelSprite,
+                UpperBoardPanel = board != null ? board : upperBoardPanelSprite,
+                LowerBoardPanel = board != null ? board : lowerBoardPanelSprite,
                 PegMetal = pegMetalSprite,
                 CannonHub = cannonHubSprite,
                 CannonBarrel = cannonBarrelSprite,
-                HazardRamp = hazardRampSprite,
+                HazardRamp = ramp != null ? ramp : hazardRampSprite,
                 OrbSoftGlow = orbGlowSprite
             };
 
@@ -238,7 +242,7 @@ namespace ArknightsPlinko.Plinko
             _upperRecoil = 0f;
             _lowerRecoil = 0f;
             _lowerBonusQueuedCount = 0;
-            _lowerShotCounter = 0;
+            _reinforcementBalls = 0;
             UpperQueuedCount = 0;
             LowerQueuedCount = 0;
 
@@ -271,6 +275,7 @@ namespace ArknightsPlinko.Plinko
                 }
             }
 
+            PublishReinforcementCharge();
             UpdateCannonVisualAngles();
             PublishSupplyState();
         }
@@ -351,7 +356,7 @@ namespace ArknightsPlinko.Plinko
                     continue;
                 }
                 float scale = Mathf.Lerp(r.StartScale, r.EndScale, 1f - (1f - t) * (1f - t));
-                r.Obj.transform.localScale = Vector3.one * scale;
+                r.Obj.transform.localScale = PlinkoLayout.ArtScale * scale;
                 r.Renderer.color = new Color(r.BaseColor.r, r.BaseColor.g, r.BaseColor.b, (1f - t) * r.BaseColor.a);
                 _activeBursts[i] = r;
             }
@@ -437,29 +442,20 @@ namespace ArknightsPlinko.Plinko
             }
         }
 
-        private float GetCurrentLaunchAngleDeg(bool isUpper)
-        {
-            float baseAngle = isUpper ? _config.upperLaunchBaseAngle : _config.lowerLaunchBaseAngle;
-            float swingAmp = isUpper ? _config.launcherSwingAngle : Mathf.Min(_config.launcherSwingAngle, 15f);
-            float phase = isUpper ? 0f : 1.7f;
-            float swing = Mathf.Sin(_elapsedSeconds * _config.launcherSwingSpeed + phase) * swingAmp;
-            return Mathf.Clamp(baseAngle + swing, 14f, 70f);
-        }
-
         private void UpdateCannonVisualAngles()
         {
             if (_board == null || _config == null) return;
 
             if (_board.UpperCannonPivot != null)
             {
-                float upperDeg = GetCurrentLaunchAngleDeg(true);
+                float upperDeg = _config.EvaluateLaunchAngleDeg(true, _elapsedSeconds);
                 float worldDeg = _mirrorX > 0f ? upperDeg : (180f - upperDeg);
                 _board.UpperCannonPivot.localRotation = Quaternion.Euler(0f, 0f, worldDeg);
             }
 
             if (_board.LowerCannonPivot != null)
             {
-                float lowerDeg = GetCurrentLaunchAngleDeg(false);
+                float lowerDeg = _config.EvaluateLaunchAngleDeg(false, _elapsedSeconds);
                 float worldDeg = _mirrorX > 0f ? (180f - lowerDeg) : lowerDeg;
                 _board.LowerCannonPivot.localRotation = Quaternion.Euler(0f, 0f, worldDeg);
             }
@@ -469,33 +465,13 @@ namespace ArknightsPlinko.Plinko
         {
             Vector2 localOrigin = isUpper ? _board.UpperLauncherLocalPos : _board.LowerLauncherLocalPos;
             float baseDirX = isUpper ? _mirrorX : -_mirrorX;
-            float angleDeg = GetCurrentLaunchAngleDeg(isUpper) + _rng.NextFloat(-4f, 4f);
-            float rad = Mathf.Clamp(angleDeg, 14f, 70f) * Mathf.Deg2Rad;
+            float angleDeg = _config.EvaluateLaunchAngleDeg(isUpper, _elapsedSeconds, _rng.NextFloat(-4f, 4f));
+            float rad = angleDeg * Mathf.Deg2Rad;
 
             Vector2 dir = new Vector2(baseDirX * Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
             float baseSpeed = isUpper ? _config.upperLaunchSpeed : _config.lowerLaunchSpeed;
             float variance = isUpper ? _config.upperLaunchSpeedVariance : _config.lowerLaunchSpeedVariance;
             float speed = Mathf.Max(2.5f, baseSpeed + _rng.NextFloat(-variance, variance));
-
-            // Once T3/T4 unlock on the lower board, weave lower-ceiling long-arc shots so outer T3 & T4 Boss slots get balanced flow
-            if (!isUpper && _board != null)
-            {
-                _lowerShotCounter++;
-                bool t4Unlocked = _board.UnitGates[3] != null && !_board.UnitGates[3].IsLocked;
-                bool t3Unlocked = _board.UnitGates[2] != null && !_board.UnitGates[2].IsLocked;
-                if (t4Unlocked && (_lowerShotCounter % 3 == 0))
-                {
-                    float highRad = Mathf.Clamp(33f + _rng.NextFloat(-4f, 4f), 25f, 42f) * Mathf.Deg2Rad;
-                    dir = new Vector2(baseDirX * Mathf.Cos(highRad), Mathf.Sin(highRad)).normalized;
-                    speed = Mathf.Max(speed, 10.6f + _rng.NextFloat(0.2f, 1.5f));
-                }
-                else if (t3Unlocked && (_lowerShotCounter % 3 == 1))
-                {
-                    float midRad = Mathf.Clamp(29f + _rng.NextFloat(-4f, 4f), 22f, 38f) * Mathf.Deg2Rad;
-                    dir = new Vector2(baseDirX * Mathf.Cos(midRad), Mathf.Sin(midRad)).normalized;
-                    speed = Mathf.Max(speed, 9.2f + _rng.NextFloat(0f, 1.2f));
-                }
-            }
 
             Vector2 muzzleLocal = localOrigin + dir * 0.34f;
             Vector3 muzzleWorld = transform.TransformPoint(muzzleLocal);
@@ -592,20 +568,41 @@ namespace ArknightsPlinko.Plinko
             if (_unitSlotCharges[idx] >= unitDef.plinkoBallCost)
             {
                 _unitSlotCharges[idx] = 0;
-                _bus.Publish(new UnitSpawnRequestedEvent(_side, unitDef));
-                // Radiant summon burst over the unit standee when a unit deploys (extra dramatic for T3/T4!)
-                Vector3 standeeWorld = GetLowerSlotWorldPos(idx) + new Vector3(0f, 0.56f, 0f);
-                Color summonCol = idx >= 3
-                    ? new Color(1.00f, 0.86f, 0.34f, 0.96f)
-                    : Color.Lerp(_faction.themeColor, Color.white, 0.30f);
-                SpawnSplitBurstRing(standeeWorld, summonCol, 0.24f, idx >= 2 ? 1.85f : 1.35f, 0.36f);
-                if (idx >= 2)
-                {
-                    SpawnSplitBurstRing(standeeWorld, new Color(1f, 1f, 1f, 0.85f), 0.16f, 1.25f, 0.24f);
-                }
+                RequestDeployment(idx);
             }
             PublishSlotCharge(idx);
+
+            // The ball keeps its original slot credit, even when both deployments trigger together.
+            if (idx > 0)
+            {
+                if (++_reinforcementBalls >= ReinforcementCost)
+                {
+                    _reinforcementBalls = 0;
+                    RequestDeployment(0);
+                }
+                PublishReinforcementCharge();
+            }
             PublishSupplyState();
+        }
+
+        private void PublishReinforcementCharge()
+        {
+            _bus?.Publish(new ReinforcementChargeChangedEvent(_side, _reinforcementBalls, ReinforcementCost));
+        }
+
+        private void RequestDeployment(int idx)
+        {
+            _bus.Publish(new UnitSpawnRequestedEvent(_side, _faction.roster[idx]));
+            // Radiant summon burst over the unit standee when a unit deploys (extra dramatic for T3/T4!)
+            Vector3 standeeWorld = GetLowerSlotWorldPos(idx) + new Vector3(0f, 0.56f, 0f);
+            Color summonCol = idx >= 3
+                ? new Color(1.00f, 0.86f, 0.34f, 0.96f)
+                : Color.Lerp(_faction.themeColor, Color.white, 0.30f);
+            SpawnSplitBurstRing(standeeWorld, summonCol, 0.24f, idx >= 2 ? 1.85f : 1.35f, 0.36f);
+            if (idx >= 2)
+            {
+                SpawnSplitBurstRing(standeeWorld, new Color(1f, 1f, 1f, 0.85f), 0.16f, 1.25f, 0.24f);
+            }
         }
 
         private void HandleSplitSlotHit(Vector3 hitWorldPos, bool wasClone, bool wasTemp)
@@ -623,7 +620,8 @@ namespace ArknightsPlinko.Plinko
             // upon arrival, the upper cannon immediately rapid-fires both balls back-to-back!
             Vector3 hitLocal = transform.InverseTransformPoint(hitWorldPos);
             float splitCenterX = PlinkoBoardGenerator.GetUpperSlotCenterLocalX(1) * _mirrorX;
-            float clampedX = Mathf.Clamp(hitLocal.x, splitCenterX - 0.56f, splitCenterX + 0.56f);
+            float halfTravel = PlinkoBoardGenerator.GetUpperSlotWidth(1) * 0.5f - 0.20f;
+            float clampedX = Mathf.Clamp(hitLocal.x, splitCenterX - halfTravel, splitCenterX + halfTravel);
             float bottomRailY = PlinkoBoardGenerator.UpperCenterY - PlinkoBoardGenerator.UpperHeight * 0.5f + 0.14f;
             Vector2 startLocal = new Vector2(clampedX, bottomRailY);
             Vector2 cornerLocal = new Vector2(-3.58f * _mirrorX, bottomRailY);
@@ -761,7 +759,7 @@ namespace ArknightsPlinko.Plinko
             sr.sortingOrder = 19;
             Bounds b = sp.bounds;
             float scale = 0.28f / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.y));
-            go.transform.localScale = Vector3.one * scale;
+            go.transform.localScale = PlinkoLayout.ArtScale * scale;
             return go;
         }
 
@@ -823,7 +821,7 @@ namespace ArknightsPlinko.Plinko
 
             go.SetActive(true);
             go.transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
-            go.transform.localScale = Vector3.one * startScale;
+            go.transform.localScale = PlinkoLayout.ArtScale * startScale;
             SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
             sr.color = color;
 

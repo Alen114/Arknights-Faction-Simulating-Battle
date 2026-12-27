@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e84ba37a059be8243b8513a1fec5fa28, type: 3}
+  m_Name: BloodDebt
+  m_EditorClassIdentifier: 
+  kind: 4
+  sponsorDrone: {fileID: 0}
+  sponsorAttackSpeed: 2
+  stealthRevealRange: 2
+  stealthRevealSeconds: 1
+  skillName: "\u8840\u503A\u8D26\u6B3E"
+  ballsRequired: 10
+  stackPercentPerBall: 0
+  baseDurationSeconds: 8
+  cleaner: {fileID: 11400000, guid: e269bbc81ee6c4844915dd7f38962f9e, type: 2}
+  cleanerLimit: 2
+  passengers: 3
+  revealRange: 2
+  executionDamage: 120
+  executionInterval: 1.25
+  terrorRange: 5
+  terrorCooldown: 14
+  breakDamage: 300
+  attackSlow: 0.35
+  terrorTargets: 2
+  fearLoss:
+  - 50
+  - 80
+  - 110

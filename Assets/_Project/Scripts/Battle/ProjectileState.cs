@@ -11,6 +11,13 @@ namespace ArknightsPlinko.Battle
         private readonly float _duration;
         private float _elapsed;
 
+        internal BattleUnitState Source;
+        public int SourceUnitId { get; internal set; }
+        public string SourceDefinitionId { get; internal set; }
+        public bool AppliesFracture => Fracture != null;
+        internal SkullParameters Fracture { get; set; }
+        public bool IsBloodShot { get; internal set; }
+        public bool IsSponsorShot { get; internal set; }
         public int ProjectileId { get; }
         public FactionSide Side { get; }
         public float StartX { get; }

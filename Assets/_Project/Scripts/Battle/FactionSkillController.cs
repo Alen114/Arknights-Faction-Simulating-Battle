@@ -9,6 +9,14 @@ namespace ArknightsPlinko.Battle
         private readonly FactionSkillSO _skill;
         private readonly MatchEventBus _bus;
 
+        internal FactionSkillSO Definition => _skill;
+        internal event System.Action<FactionSide> Requested;
+        public FactionSkillKind Kind => _skill.kind;
+        public bool IsStealthActive => IsActive && Kind == FactionSkillKind.Stealth;
+        public float AttackSpeed => IsActive && Kind == FactionSkillKind.Sponsorship ? _skill.sponsorAttackSpeed : 1f;
+        internal float RevealRange => _skill.stealthRevealRange;
+        internal float RevealSeconds => _skill.stealthRevealSeconds;
+        public event System.Action<FactionSide, UnitDefinitionSO> DroneRequested;
         public int CurrentCharge { get; private set; }
         public int RequiredCharge => _skill.ballsRequired;
         public float StackPercent { get; private set; }
@@ -27,19 +35,48 @@ namespace ArknightsPlinko.Battle
 
         public void AddSkillBall()
         {
-            StackPercent += _skill.stackPercentPerBall;
+            if (Kind == FactionSkillKind.StatBuff) StackPercent += _skill.stackPercentPerBall;
             CurrentCharge += 1;
 
             if (CurrentCharge >= _skill.ballsRequired)
             {
                 CurrentCharge = 0;
-                FactionSkillActivationResult result = _skill.EvaluateActivation(StackPercent);
+                if (Kind == FactionSkillKind.BurningReeds || Kind == FactionSkillKind.BloodDebt)
+                {
+                    Requested?.Invoke(_side);
+                    PublishState();
+                    return;
+                }
+                if (Kind == FactionSkillKind.Sponsorship)
+                {
+                    DroneRequested?.Invoke(_side, _skill.sponsorDrone);
+                    PublishState();
+                    return;
+                }
+                FactionSkillActivationResult result = Kind == FactionSkillKind.StatBuff
+                    ? _skill.EvaluateActivation(StackPercent)
+                    : new FactionSkillActivationResult(_skill.baseDurationSeconds, 1f, 1f);
                 IsActive = true;
                 RemainingSeconds = result.DurationSeconds;
                 AttackMultiplier = result.AttackMultiplier;
                 MoveSpeedMultiplier = result.MoveSpeedMultiplier;
             }
 
+            PublishState();
+        }
+
+        internal void SetWindow(float seconds)
+        {
+            RemainingSeconds = seconds;
+            IsActive = seconds > 0f;
+            PublishState();
+        }
+
+        internal void ReceiveSponsorship()
+        {
+            if (Kind != FactionSkillKind.Sponsorship) return;
+            IsActive = true;
+            RemainingSeconds = _skill.baseDurationSeconds;
             PublishState();
         }
 
