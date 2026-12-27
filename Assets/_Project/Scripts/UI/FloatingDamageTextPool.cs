@@ -11,6 +11,8 @@ namespace ArknightsPlinko.UI
             public TextMeshPro Label;
             public float Elapsed, Duration, Width;
             public Vector3 StartPos;
+            public bool Placed, Subdued;
+            public float HalfHeight, EndY;
             public Color BaseColor;
         }
 
@@ -18,13 +20,18 @@ namespace ArknightsPlinko.UI
         private readonly Stack<TextMeshPro> _inactive = new Stack<TextMeshPro>();
         private readonly List<ActivePopup> _active = new List<ActivePopup>();
         private Camera _camera;
+        private bool _onGroundLine;
         private TMP_FontAsset _font;
         private Material _ink;
 
         public int ActiveCount => _active.Count;
         public int PooledCount => _inactive.Count;
 
-        public void SetCamera(Camera view) => _camera = view;
+        public void SetCamera(Camera view, bool onGroundLine = false)
+        {
+            _camera = view;
+            _onGroundLine = onGroundLine;
+        }
 
         public void Spawn(Vector3 worldPos, float damage, Color factionColor,
             bool subdued = false, bool wrapCrowdedHits = false)
@@ -37,7 +44,7 @@ namespace ArknightsPlinko.UI
                 size *= .85f;
                 factionColor.a *= .8f;
             }
-            SpawnInternal(worldPos, rounded.ToString(), factionColor, size, heavy ? .72f : .60f, wrapCrowdedHits);
+            SpawnInternal(worldPos, rounded.ToString(), factionColor, size, heavy ? .72f : .60f, wrapCrowdedHits, subdued);
         }
 
         public void SpawnHeal(Vector3 worldPos, float healAmount)
@@ -58,7 +65,7 @@ namespace ArknightsPlinko.UI
         }
 
         private void SpawnInternal(Vector3 origin, string text, Color color, float size, float duration,
-            bool wrapCrowdedHits = false)
+            bool wrapCrowdedHits = false, bool subdued = false)
         {
             var label = _inactive.Count > 0 ? _inactive.Pop() : CreatePopup();
             label.gameObject.SetActive(true);
@@ -66,11 +73,12 @@ namespace ArknightsPlinko.UI
             label.text = text;
             label.color = color;
             float width = label.GetPreferredValues(text).x;
-            Vector3 position = FindSpace(origin, width, wrapCrowdedHits);
+            Vector3 position = _onGroundLine ? origin : FindSpace(origin, width, wrapCrowdedHits);
             label.transform.position = position;
             _active.Add(new ActivePopup
             {
-                Label = label, Duration = duration, StartPos = position, Width = width, BaseColor = color
+                Label = label, Duration = duration, StartPos = position, BaseColor = color,
+                Width = _onGroundLine ? width + .02f : width, HalfHeight = size * .06f, Subdued = subdued
             });
         }
 
@@ -105,15 +113,150 @@ namespace ArknightsPlinko.UI
             return origin + Vector3.up * .43f;
         }
 
-        private float Ceiling(float x)
+        // Reserve a vertical path just once, after the formation and its bars have moved.
+        // A fresh volley cannot shuffle older hits across the screen.
+        public void PlaceAboveMeters(IReadOnlyList<Rect> meters)
+        {
+            if (!_onGroundLine || _camera == null) return;
+            // Larger hits first within one frame. Keep earlier groups in their original slots.
+            for (int k = _active.Count - 1; k > 0 && !_active[k].Placed; --k)
+            {
+                for (int j = k; j < _active.Count && !_active[j - 1].Placed &&
+                    _active[j].HalfHeight > _active[j - 1].HalfHeight; ++j)
+                {
+                    ActivePopup small = _active[j - 1];
+                    _active[j - 1] = _active[j];
+                    _active[j] = small;
+                }
+            }
+            for (int i = 0; i < _active.Count; ++i)
+            {
+                ActivePopup p = _active[i];
+                if (p.Label == null) continue;
+                if (!p.Placed)
+                {
+                    if (!ReserveFlight(i, meters, ref p, false))
+                    {
+                        if (p.Subdued)
+                        {
+                            p.Width *= .86f;
+                            p.HalfHeight *= .86f;
+                            p.Label.fontSize *= .86f;
+                        }
+                        ReserveFlight(i, meters, ref p, true);
+                    }
+                    p.Placed = true;
+                }
+                Vector3 point = p.StartPos;
+                point.y = Mathf.Lerp(point.y, p.EndY, RiseFraction(p.Elapsed / p.Duration));
+                float floor = MeterTop(meters, p, point.x);
+                float ceiling = Ceiling(point.x, p.Width) + .23f - p.HalfHeight;
+                // A moving bar can lift a previously clear number into another one.
+                // Keep x locked and leave the closest open height in this column.
+                point.y = Mathf.Min(ceiling, Mathf.Max(floor, point.y));
+                float up = point.y, down = point.y;
+                for (int k = 0; k < i; ++k)
+                {
+                    var other = _active[k];
+                    if (!SharesColumn(other, point.x, p.Width, .94f)) continue;
+                    float level = other.Label.transform.position.y;
+                    float gap = (other.HalfHeight + p.HalfHeight) * .91f;
+                    if (Mathf.Abs(up - level) < gap) up = level + gap;
+                    if (Mathf.Abs(down - level) < gap) down = level - gap;
+                }
+                if (up <= ceiling && (down < floor || up - point.y < point.y - down)) point.y = up;
+                else if (down >= floor) point.y = down;
+                p.Label.transform.position = point;
+                // While a bar is climbing it can lift an entire text path.
+                p.EndY = Mathf.Clamp(p.EndY, point.y, ceiling);
+                _active[i] = p;
+            }
+        }
+
+        private float MeterTop(IReadOnlyList<Rect> meters, ActivePopup p, float x, float clearance = 0f)
+        {
+            // The low edge of the caption band also clears unmetered infantry.
+            float floor = _camera.transform.position.y;
+            for (int k = 0; k < meters.Count; ++k)
+            {
+                Rect box = meters[k];
+                if (x + p.Width * .5f < box.xMin - clearance || x - p.Width * .5f > box.xMax + clearance) continue;
+                floor = Mathf.Max(floor, box.yMax + p.HalfHeight + .035f);
+            }
+            return floor;
+        }
+
+        private static bool SharesColumn(ActivePopup other, float x, float width, float padding) =>
+            other.Elapsed < other.Duration * .79f &&
+            Mathf.Abs(other.StartPos.x - x) < (other.Width + width) * .5f * padding && other.Label != null;
+
+        private bool ReserveFlight(int index, IReadOnlyList<Rect> meters, ref ActivePopup p, bool tight)
+        {
+            float best = float.PositiveInfinity;
+            Vector3 origin = p.StartPos;
+            p.EndY = origin.y;
+            // TextMeshPro's SDF has a transparent margin. In an unusually dense volley
+            // let that margin overlap before moving a hit away from its target.
+            float padding = tight ? .91f : 1.01f;
+            float lift = tight ? .08f : index >= 6 ? .14f : .43f;
+            for (int step = 0; step <= 68; ++step)
+            {
+                float dx = ((step + 1) / 2) * (step % 2 == 0 ? -.14f : .14f);
+                if (Mathf.Abs(dx) >= best) break;
+                float x = origin.x + dx;
+                float floor = MeterTop(meters, p, x, tight ? .10f : .54f);
+                float top = Ceiling(x, p.Width + (tight ? 0f : .42f)) + .23f - p.HalfHeight;
+                if (top < floor) continue;
+                // Free intervals start above a meter or above the end of an earlier hit.
+                for (int row = -1; row < index; ++row)
+                {
+                    float low = floor, high = top;
+                    if (row >= 0)
+                    {
+                        var below = _active[row];
+                        if (!SharesColumn(below, x, p.Width, padding)) continue;
+                        low = Mathf.Max(low, below.EndY + (below.HalfHeight + p.HalfHeight) * (tight ? .8f : 1f) + .01f);
+                    }
+                    if (low > top) continue;
+                    float overlap = 0f;
+                    for (int j = 0; j < index; ++j)
+                    {
+                        var other = _active[j];
+                        if (j == row || !SharesColumn(other, x, p.Width, padding)) continue;
+                        float gap = (other.HalfHeight + p.HalfHeight) * (tight ? .8f : 1f);
+                        if (other.EndY + gap < low) continue;
+                        float edge = other.Label.transform.position.y - gap - .01f;
+                        if (edge < low) overlap += Mathf.Min(low - edge, other.EndY + gap - low);
+                        high = Mathf.Min(high, edge);
+                        if (low > high && !tight) break;
+                    }
+                    // A full column may share a little ink, never the bar underneath.
+                    if (low > high && (!tight || best < 8f)) continue;
+                    high = Mathf.Max(low, high);
+                    float y = Mathf.Clamp(origin.y, low, Mathf.Max(low, high - lift * .5f));
+                    float end = Mathf.Min(y + lift, high);
+                    float cost = Mathf.Abs(dx) + .82f * Mathf.Abs(y - origin.y) + .55f * (lift - (end - y));
+                    if (overlap > 0f) cost += 8f + overlap * 12f;
+                    if (cost >= best) continue;
+                    best = cost;
+                    p.StartPos = new Vector3(x, y, origin.z);
+                    p.EndY = end;
+                }
+            }
+            return !float.IsInfinity(best);
+        }
+
+        private float Ceiling(float x, float width = 0)
         {
             if (_camera == null) return float.PositiveInfinity;
             float limit = _camera.transform.position.y + _camera.orthographicSize - .25f;
-            float relativeX = Mathf.Abs(x - _camera.transform.position.x);
+            float relativeX = Mathf.Abs(x - _camera.transform.position.x) + width * .5f;
             if (relativeX > .38f * _camera.orthographicSize * _camera.aspect)
                 limit -= _camera.orthographicSize * .25f;
             return limit;
         }
+
+        private static float RiseFraction(float t) => 1f - (1f - t) * (1f - t);
 
         private void Update()
         {
@@ -133,10 +276,12 @@ namespace ArknightsPlinko.UI
                     continue;
                 }
 
-                float rise = .56f * (1f - (1f - t) * (1f - t));
-                Vector3 point = p.StartPos + Vector3.up * rise;
-                point.y = Mathf.Min(point.y, Ceiling(point.x));
-                p.Label.transform.position = point;
+                if (!_onGroundLine)
+                {
+                    Vector3 point = p.StartPos + Vector3.up * (.56f * RiseFraction(t));
+                    point.y = Mathf.Min(point.y, Ceiling(point.x));
+                    p.Label.transform.position = point;
+                }
                 Color c = p.BaseColor;
                 c.a *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.49f, 1f, t));
                 p.Label.color = c;

@@ -204,6 +204,7 @@ namespace ArknightsPlinko.Visual
 
         private readonly Dictionary<int, UnitViewEntry> _unitViews = new Dictionary<int, UnitViewEntry>();
         private readonly List<Rect> _barBounds = new List<Rect>();
+        public IReadOnlyList<Rect> CombatTextObstacles => _barBounds;
         private readonly List<UnitViewEntry> _dyingGhosts = new List<UnitViewEntry>();
         private readonly Dictionary<int, ProjectileViewEntry> _projectileViews = new Dictionary<int, ProjectileViewEntry>();
         private readonly HashSet<int> _seenScratch = new HashSet<int>();

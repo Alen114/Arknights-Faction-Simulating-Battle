@@ -107,6 +107,46 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator LateVolleyAndHealLeaveTheLeadersMeterVisible()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            var pool = Object.FindObjectOfType<FloatingDamageTextPool>();
+            game.ManualSpawnUnit(FactionSide.Left, 3);
+            var sim = game.Simulation;
+            sim.Tick(.02f);
+            var leader = sim.Units.Single();
+            leader.MoveForward(1f, 19f / leader.Definition.moveSpeed, sim.LaneLength);
+            yield return null;
+            yield return null;
+            var unit = GameObject.Find("SpineUnit_" + leader.Definition.unitId);
+            var bar = unit.transform.Find("HpBar");
+            Assert.NotNull(bar);
+            var origin = bar.position + Vector3.up * .37f;
+            for (int i = 0; i < 11; ++i)
+                pool.Spawn(origin, i % 3 == 0 ? 400 : i % 3 == 1 ? 158 : 24,
+                    Color.red, subdued: i % 3 == 2, wrapCrowdedHits: true);
+            pool.SpawnHeal(origin, 16);
+            Assert.AreEqual(12, pool.ActiveCount);
+            var slots = new System.Collections.Generic.Dictionary<int, float>();
+            for (int frame = 0; frame < 3; ++frame)
+            {
+                yield return null;
+                var labels = pool.GetComponentsInChildren<TMPro.TextMeshPro>();
+                Assert.AreEqual(12, labels.Length);
+                foreach (var label in labels)
+                {
+                    if (frame == 0) slots[label.GetInstanceID()] = label.transform.position.x;
+                    else Assert.AreEqual(slots[label.GetInstanceID()], label.transform.position.x, .001f);
+                    if (Mathf.Abs(label.transform.position.x - bar.position.x) < 1.25f)
+                        Assert.Greater(label.transform.position.y - bar.position.y, .20f, label.text);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SkillCountdownLeavesTheBattleClearAndRestoresEpisodeOne()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

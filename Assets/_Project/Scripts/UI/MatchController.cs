@@ -187,7 +187,7 @@ namespace ArknightsPlinko.UI
             {
                 battlePresenter.Initialize(Simulation, _bus, _leftAccent, _rightAccent, battleLaneOriginX, battleLaneBaseY);
             }
-            if (damagePopups != null) damagePopups.SetCamera(battleCamera);
+            if (damagePopups != null) damagePopups.SetCamera(battleCamera, Simulation.SingleLine && battlePresenter != null);
             if (cameraController != null)
             {
                 if (battleCamera != null)
@@ -236,6 +236,8 @@ namespace ArknightsPlinko.UI
                     ? Time.captureDeltaTime : Time.unscaledDeltaTime;
                 cameraController.UpdateTracking(Simulation.Units, dt);
             }
+            if (Simulation.SingleLine && battlePresenter != null && damagePopups != null)
+                damagePopups.PlaceAboveMeters(battlePresenter.CombatTextObstacles);
             if (tacticalMap != null) tacticalMap.Refresh(Simulation, battleCamera, battleLaneOriginX);
         }
 
