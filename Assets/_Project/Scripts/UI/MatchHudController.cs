@@ -209,8 +209,8 @@ namespace ArknightsPlinko.UI
 
             if (_showcase != null)
             {
-                BindCard(setup.leftFaction, false);
-                BindCard(setup.rightFaction, true);
+                BindCard(setup.leftFaction, false, setup.episodeNumber == 2);
+                BindCard(setup.rightFaction, true, setup.episodeNumber == 2);
                 SetClock(0);
                 _lastLeftSupply = _lastRightSupply = 5;
                 _interval.text = "5 秒 / 球";

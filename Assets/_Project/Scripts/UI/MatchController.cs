@@ -228,7 +228,14 @@ namespace ArknightsPlinko.UI
             _audio?.UpdateMix(sfxVolume);
             if (hudController != null && leftPlinkoRig != null) hudController.SetClock(Mathf.FloorToInt(leftPlinkoRig.ElapsedSeconds));
             if (battlePresenter != null) battlePresenter.SyncFromSimulation();
-            if (cameraController != null) cameraController.UpdateTracking(Simulation.Units, Time.unscaledDeltaTime);
+            if (cameraController != null)
+            {
+                // In offline capture, time between rendered frames on the host can be
+                // far shorter (or longer) than one frame of the resulting recording.
+                float dt = Simulation.SingleLine && !cameraController.IsManualOverride && Time.captureDeltaTime > 0
+                    ? Time.captureDeltaTime : Time.unscaledDeltaTime;
+                cameraController.UpdateTracking(Simulation.Units, dt);
+            }
             if (tacticalMap != null) tacticalMap.Refresh(Simulation, battleCamera, battleLaneOriginX);
         }
 
@@ -244,6 +251,14 @@ namespace ArknightsPlinko.UI
             if (damagePopups != null)
             {
                 bool ep02 = _activeSetup.episodeNumber == 2;
+                if (ep02 && evt.DamageDealt == 1f)
+                {
+                    // Ember durability counts contacts. Keep its hit spark and sound,
+                    // but do not print a stream of ones over the frontline.
+                    var units = Simulation.Units;
+                    for (int i = 0; i < units.Count; i++)
+                        if (units[i].UnitId == evt.UnitId && units[i].IsEmber) return;
+                }
                 damagePopups.Spawn(
                     CombatTextPosition(evt.UnitId, evt.X, evt.VisualYOffset),
                     evt.DamageDealt,

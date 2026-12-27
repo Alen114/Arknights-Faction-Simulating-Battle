@@ -66,6 +66,40 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator SkillCountdownLeavesTheBattleClearAndRestoresEpisodeOne()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var hud = Object.FindObjectOfType<MatchHudController>().transform;
+            var first = game.ActiveSetup;
+            var left = (RectTransform)hud.Find("LeftHudCard/InnerFill/ActiveSkill");
+            var right = (RectTransform)hud.Find("RightHudCard/InnerFill/ActiveSkill");
+            var oldMin = right.anchorMin;
+            var oldMax = right.anchorMax;
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                var banner = side == FactionSide.Left ? left : right;
+                game.EventBus.Publish(new FactionSkillStateChangedEvent(side, 4, 10, 0, true, 3.5f));
+                Assert.IsTrue(banner.gameObject.activeSelf);
+                Assert.Greater(banner.anchorMin.y, .49f);
+                Assert.LessOrEqual(banner.anchorMax.y, 1f);
+                Assert.AreEqual("4 / 10", banner.parent.Find("SkillCharge").GetComponent<TMPro.TMP_Text>().text);
+                Assert.AreEqual(side == FactionSide.Left ? "燃烧的芦苇丛" : "清算时刻",
+                    banner.Find("Status/Effect").GetComponent<TMPro.TMP_Text>().text);
+                game.EventBus.Publish(new FactionSkillStateChangedEvent(side, 5, 10, 0, false, 0));
+                Assert.IsFalse(banner.gameObject.activeSelf);
+                game.EventBus.Publish(new FactionSkillStateChangedEvent(side, 5, 10, 0, true, 3.2f));
+            }
+            Assert.IsTrue(game.StartMatch(first));
+            Assert.IsFalse(left.gameObject.activeSelf || right.gameObject.activeSelf);
+            Assert.AreEqual(oldMin, right.anchorMin);
+            Assert.AreEqual(oldMax, right.anchorMax);
+            Assert.IsFalse(right.Find("Status/Effect").GetComponent<TMPro.TMP_Text>().enableAutoSizing);
+        }
+
+        [UnityTest]
         public IEnumerator OriginalSoundsFollowContactAndGroupSimultaneousHits()
         {
             if (Resources.Load<AudioClip>("BattleSfx/e_atk_dmbullet_n") == null)

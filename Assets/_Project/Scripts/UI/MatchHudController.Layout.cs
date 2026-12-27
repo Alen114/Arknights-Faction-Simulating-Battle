@@ -21,6 +21,7 @@ namespace ArknightsPlinko.UI
             public TextMeshProUGUI Name, Code, Charge, Effect, Countdown;
             public Image Fill, Accent, Banner, Duration;
             public readonly RectTransform[] SlotProgress = new RectTransform[4];
+            public bool InlineEffect;
             public int Tenths = -1;
             public int Balls = -1;
         }
@@ -209,7 +210,6 @@ namespace ArknightsPlinko.UI
 
             card.Banner = Graphic<Image>(body, "ActiveSkill");
             card.Banner.sprite = background.sprite;
-            Place(card.Banner.transform, 0, 1, .968f, .49f, right);
             if (right) card.Banner.rectTransform.localScale = new Vector3(-1, 1, 1);
             var content = new GameObject("Status", typeof(RectTransform)).transform;
             content.SetParent(card.Banner.transform, false);
@@ -218,13 +218,40 @@ namespace ArknightsPlinko.UI
             card.Effect = Label(content, "Effect", 21, opposite, true);
             card.Countdown = Label(content, "TimeLeft", 22, align, true);
             card.Effect.color = card.Countdown.color = Ink;
-            Place(card.Effect.transform, .30f, 0, .64f, .95f, right);
-            Place(card.Countdown.transform, .055f, 0, .24f, .95f, right);
             card.Duration = Graphic<Image>(content, "Duration");
             return card;
         }
 
-        private void BindCard(FactionDefinitionSO faction, bool right)
+        private static void PlaceEffect(ScoreCard card, bool right, bool inline)
+        {
+            // Fit the active effect over its own label. Leave the next charge, tower
+            // health and the space above actors' heads free on both sides.
+            card.InlineEffect = inline;
+            card.Name.gameObject.SetActive(true);
+            var near = right ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
+            var far = right ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+            card.Effect.alignment = inline ? near : far;
+            card.Countdown.alignment = inline ? far : near;
+            card.Effect.enableAutoSizing = card.Countdown.enableAutoSizing = inline;
+            card.Effect.fontSize = inline ? 19 : 21;
+            card.Countdown.fontSize = inline ? 19 : 22;
+            if (inline)
+            {
+                card.Effect.fontSizeMin = card.Countdown.fontSizeMin = 12;
+                card.Effect.fontSizeMax = card.Countdown.fontSizeMax = 19;
+                Place(card.Banner.transform, .4f, .067f, .346f, .432f, right);
+                Place(card.Effect.transform, .035f, 0, .626f, .94f, right);
+                Place(card.Countdown.transform, .671f, 0, .27f, .94f, right);
+            }
+            else
+            {
+                Place(card.Banner.transform, 0, 1, .968f, .49f, right);
+                Place(card.Effect.transform, .30f, 0, .64f, .95f, right);
+                Place(card.Countdown.transform, .055f, 0, .24f, .95f, right);
+            }
+        }
+
+        private void BindCard(FactionDefinitionSO faction, bool right, bool inline)
         {
             if (_showcase == null || faction == null) return;
             var card = _cards[right ? 1 : 0];
@@ -240,6 +267,7 @@ namespace ArknightsPlinko.UI
             var fallback = right ? rightFlagshipImage : leftFlagshipImage;
             fallback.transform.parent.parent.gameObject.SetActive(!_showcase.Show(faction, right));
             card.Banner.gameObject.SetActive(false);
+            PlaceEffect(card, right, inline);
             card.Tenths = card.Balls = -1;
             var skill = faction.factionSkill;
             if (skill != null)
@@ -268,12 +296,15 @@ namespace ArknightsPlinko.UI
                 card.Charge.text = state.CurrentCharge + " / " + state.RequiredCharge;
             }
             if (card.Banner.gameObject.activeSelf != state.IsActive)
+            {
                 card.Banner.gameObject.SetActive(state.IsActive);
+                if (card.InlineEffect) card.Name.gameObject.SetActive(!state.IsActive);
+            }
             if (!state.IsActive) { card.Tenths = -1; return; }
             int tenths = Mathf.CeilToInt(state.RemainingSeconds * 10);
             if (tenths == card.Tenths) return;
             card.Tenths = tenths;
-            card.Countdown.text = (tenths / 10f).ToString("0.0") + " s";
+            card.Countdown.text = (tenths / 10f).ToString("0.0") + (card.InlineEffect ? "s" : " s");
             float fraction = Mathf.Clamp01(state.RemainingSeconds / Mathf.Max(.01f, skill.baseDurationSeconds));
             Place(card.Duration.transform, .034f, .93f, fraction * .966f, .07f, !right);
         }
