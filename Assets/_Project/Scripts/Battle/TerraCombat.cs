@@ -12,9 +12,10 @@ namespace ArknightsPlinko.Battle
         public readonly TerraCue Cue;
         public readonly FactionSide Side;
         public readonly float X, Y;
-        public TerraEvent(TerraCue cue, FactionSide side, float x, float y = 0)
+        public readonly int UnitId;
+        public TerraEvent(TerraCue cue, FactionSide side, float x, float y = 0, int unitId = 0)
         {
-            Cue = cue; Side = side; X = x; Y = y;
+            Cue = cue; Side = side; X = x; Y = y; UnitId = unitId;
         }
     }
 
@@ -97,6 +98,7 @@ namespace ArknightsPlinko.Battle
 
         private BattleUnitState AddAt(FactionSide side, UnitDefinitionSO def, float x, float y)
         {
+            if (SingleLine) y = 0f;
             float windup = CustomWindupResolver?.Invoke(def) ?? def.attackInterval * def.attackWindupRatio;
             var unit = new BattleUnitState(_nextUnitId++, side, def, Mathf.Clamp(x, 0, LaneLength), y, windup);
             if (unit.IsCleaner) unit.CleanerReady = unit.Hidden = true;
@@ -135,7 +137,7 @@ namespace ArknightsPlinko.Battle
                         u.SealTime = 0;
                         var side = Other(u.Side);
                         var f = Fire(side);
-                        _bus.Publish(new TerraEvent(TerraCue.Detonate, side, u.X, u.VisualYOffset));
+                        _bus.Publish(new TerraEvent(TerraCue.Detonate, side, u.X, u.VisualYOffset, u.UnitId));
                         Blast(side, u.X, f.explosionRadius, f.targets, f.damage, f.burn, HitEffectKind.Dominion, u);
                     }
                 }
@@ -240,13 +242,13 @@ namespace ArknightsPlinko.Battle
                     int count = Family(u.Side).passengers;
                     for (int k = 0; k < count && CountAliveUnits(u.Side) < _setup.maxUnitsPerSide; ++k)
                         AddAt(u.Side, Infantry(u.Side), u.X - k * .24f * u.ForwardDirection, _rng.NextFloat(-.6f, .6f));
-                    _bus.Publish(new TerraEvent(TerraCue.Car, u.Side, u.X, u.VisualYOffset));
+                    _bus.Publish(new TerraEvent(TerraCue.Car, u.Side, u.X, u.VisualYOffset, u.UnitId));
                 }
                 else
                 {
                     var f = Fire(u.Side);
                     SmallFire(u.Side, u.X);
-                    _bus.Publish(new TerraEvent(TerraCue.Ignite, u.Side, u.X, u.VisualYOffset));
+                    _bus.Publish(new TerraEvent(TerraCue.Ignite, u.Side, u.X, u.VisualYOffset, u.UnitId));
                     Blast(u.Side, u.X, f.deathRadius, int.MaxValue, f.deathDamage, f.deathBurn, HitEffectKind.Ignition);
                     if (item.NewLife && CountAliveUnits(u.Side) < _setup.maxUnitsPerSide)
                     {
@@ -337,7 +339,7 @@ namespace ArknightsPlinko.Battle
                 if (count == 0) return false;
                 u.Sacrificed = true;
                 u.SetShield(f.shieldPerSoldier * count, f.shieldTime);
-                _bus.Publish(new TerraEvent(TerraCue.Shield, u.Side, u.X, u.VisualYOffset));
+                _bus.Publish(new TerraEvent(TerraCue.Shield, u.Side, u.X, u.VisualYOffset, u.UnitId));
                 return true;
             }
             var target = locked != null && locked.Targetable && !locked.IsInvincible && !locked.IsEmber &&

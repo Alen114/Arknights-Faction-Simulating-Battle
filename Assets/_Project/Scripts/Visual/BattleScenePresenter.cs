@@ -70,6 +70,8 @@ namespace ArknightsPlinko.Visual
             public float DieClipDuration;
             public bool IsBoss;
             public float VisualScale;
+            public float DisplayShift;
+            public bool Placed;
             public Vector3 LastWorldPos;
         }
 
@@ -384,6 +386,8 @@ namespace ArknightsPlinko.Visual
                 }
             }
             _unitViews.Clear();
+            _formation.Clear();
+            _formationX.Clear();
             _barBounds.Clear();
 
             for (int i = 0; i < _dyingGhosts.Count; i++)
@@ -479,7 +483,8 @@ namespace ArknightsPlinko.Visual
                 entry.Visual.TriggerHitReact(evt.HitDirection, heavy);
             }
 
-            Vector3 hitPos = new Vector3(_laneOriginX + evt.X, _laneBaseY + evt.VisualYOffset + 0.86f, 0f);
+            Vector3 hitPos = new Vector3(_laneOriginX + evt.X + DisplayOffset(evt.UnitId),
+                _laneBaseY + evt.VisualYOffset + 0.86f, 0f);
             bool shielded = evt.ShieldAbsorbed > 0f;
             int dir = evt.HitDirection >= 0 ? 1 : -1;
 
@@ -773,7 +778,7 @@ namespace ArknightsPlinko.Visual
         {
             Sprite orbSp = fxAttackOrbSprite != null ? fxAttackOrbSprite : GetSparkSprite();
             SpawnBurstVfx(
-                new Vector3(_laneOriginX + evt.X, _laneBaseY + evt.VisualYOffset + 0.65f, 0f),
+                new Vector3(_laneOriginX + evt.X + DisplayOffset(evt.UnitId), _laneBaseY + evt.VisualYOffset + 0.65f, 0f),
                 orbSp, new Color(0.28f, 0.98f, 0.64f, 0.92f), 0.28f, 1.25f, 0.30f, 0f, true);
         }
 
@@ -1250,6 +1255,7 @@ namespace ArknightsPlinko.Visual
             _seenScratch.Clear();
             _barBounds.Clear();
             IReadOnlyList<BattleUnitState> units = _sim.Units;
+            if (_sim.SingleLine) PlanFormation(units, dt);
 
             for (int i = 0; i < units.Count; i++)
             {
@@ -1265,10 +1271,15 @@ namespace ArknightsPlinko.Visual
                 // Simulation stops at victory, so finished bodies no longer age out via Tick().
                 if (entry.DeathComplete) continue;
 
-                Vector3 worldPos = new Vector3(_laneOriginX + u.X, _laneBaseY + u.VisualYOffset, 0f);
+                if (_sim.SingleLine && _formationX.TryGetValue(u.UnitId, out float displayX))
+                    entry.DisplayShift = displayX - u.X;
+                entry.Placed = true;
+                Vector3 worldPos = new Vector3(_laneOriginX + u.X + entry.DisplayShift, _laneBaseY + u.VisualYOffset, 0f);
                 entry.LastWorldPos = worldPos;
                 entry.SecondForm = u.SecondForm;
                 entry.Visual.SetWorldPosition(worldPos.x, worldPos.y);
+                if (_sim.SingleLine && entry.Visual is IFormationVisual formationVisual)
+                    formationVisual.SetFormationOrder(RenderOrder(u));
                 if (entry.HpFrame != null && u.IsAlive && !u.IsEmber) PlaceBar(entry, u.Mark > 0f, dt, u.Burn > 0 || u.Recovery > 0);
                 var skill = u.Side == FactionSide.Left ? _sim.LeftSkill : _sim.RightSkill;
                 bool sponsored = u.CanFight && !u.IsSummon && skill.IsActive && skill.Kind == FactionSkillKind.Sponsorship;
@@ -1515,12 +1526,13 @@ namespace ArknightsPlinko.Visual
                 }
 
                 float yH = _laneBaseY + p.VisualYOffset;
-                entry.Root.transform.position = new Vector3(_laneOriginX + p.X, yH, 0f) + LaunchOffset(p, out float angle)
+                float targetShift = p.TargetsBase ? 0f : DisplayOffset(p.TargetUnitId);
+                entry.Root.transform.position = new Vector3(_laneOriginX + p.X + targetShift * p.FlightProgress, yH, 0f) + LaunchOffset(p, out float angle)
                     + entry.BowOffset * (1f - p.FlightProgress);
                 if (entry.BowOffset != Vector3.zero)
                 {
                     float dy = p.EndYOffset - p.StartYOffset - entry.BowOffset.y + 4 * p.ArcHeight * (1 - 2 * p.FlightProgress);
-                    angle = Mathf.Atan2(dy, p.TargetX - p.StartX - entry.BowOffset.x) * Mathf.Rad2Deg;
+                    angle = Mathf.Atan2(dy, p.TargetX + targetShift - p.StartX - entry.BowOffset.x) * Mathf.Rad2Deg;
                 }
                 if (entry.FollowsFlightAngle && entry.VisualTransform != null)
                 {
@@ -1891,9 +1903,20 @@ namespace ArknightsPlinko.Visual
                 if (y == area.y) break;
                 area.y = y;
             }
-            float target = Mathf.Min(area.y + halfHeight - pos.y, entry.RestBarY + .75f);
+            float cap = _sim.SingleLine ? 4.66f : entry.RestBarY + .75f;
+            float target = Mathf.Min(area.y + halfHeight - pos.y, cap);
             float height = Mathf.Max(target, Mathf.MoveTowards(entry.BarY, target, dt * 1.8f));
             area.y = pos.y + height - halfHeight;
+            if (_sim.SingleLine && height > target)
+            {
+                foreach (var other in _barBounds)
+                {
+                    if (!area.Overlaps(other)) continue;
+                    height = target;
+                    area.y = pos.y + target - halfHeight;
+                    break;
+                }
+            }
             _barBounds.Add(area);
             if (Mathf.Approximately(entry.BarY, height)) return;
 
@@ -1917,7 +1940,7 @@ namespace ArknightsPlinko.Visual
                 float distance = bar.yMax - origin.y - height;
                 if (distance > -.3f && distance < 1.65f) height = bar.yMax - origin.y + .30f;
             }
-            return height;
+            return _sim != null && _sim.SingleLine ? Mathf.Min(height, 4.84f) : height;
         }
 
         private static void SetUnitBarsVisible(UnitViewEntry entry, bool visible)

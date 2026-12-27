@@ -51,7 +51,7 @@ namespace ArknightsPlinko.Battle
             float x = Mathf.Clamp(leader.X + leader.ForwardDirection * rules.fieldWidth * .4f, 0, LaneLength);
             _fields.Add(new FireField { Side = leader.Side, X = x, Width = rules.fieldWidth,
                 Spread = rules.spreadTime * .5f, Lifetime = rules.kindleDuration });
-            _bus.Publish(new TerraEvent(TerraCue.Kindle, leader.Side, leader.X, leader.VisualYOffset));
+            _bus.Publish(new TerraEvent(TerraCue.Kindle, leader.Side, leader.X, leader.VisualYOffset, leader.UnitId));
         }
 
         private void SmallFire(FactionSide side, float x)

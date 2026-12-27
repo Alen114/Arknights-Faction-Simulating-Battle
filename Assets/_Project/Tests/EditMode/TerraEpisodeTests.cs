@@ -95,6 +95,28 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
+        public void BothRostersAndSponsoringSkillShareTheFloorOnlyInEpisodeTwo()
+        {
+            for (int tier = 1; tier <= 4; ++tier)
+            {
+                Put(Left, tier, 5);
+                Put(Right, tier, 34);
+            }
+            Charge(Right, match.rightFaction.factionSkill.ballsRequired);
+            Step(2);
+            Assert.AreEqual(9, sim.Units.Count);
+            Assert.IsTrue(sim.Units.All(u => u.VisualYOffset == 0));
+            var first = Resources.Load<MatchSetupSO>("Episodes/EP01/MatchSetup_EP01");
+            using (var original = new BattleSimulation(first, new MatchEventBus(), new DeterministicRng(120)))
+            {
+                foreach (var unit in first.leftFaction.roster) original.EnqueueSpawn(Left, unit);
+                original.Tick(.02f);
+                Assert.IsFalse(original.SingleLine);
+                Assert.Greater(original.Units.Select(u => u.VisualYOffset).Distinct().Count(), 1);
+            }
+        }
+
+        [Test]
         public void BossSlotsIncludePendingOrdersAndUnlockPerTeamOnTheBattleClock()
         {
             Assert.AreEqual(1, sim.BossLimit);
@@ -200,7 +222,9 @@ namespace ArknightsPlinko.Tests.EditMode
             Hit(guard);
             Hit(guard); Hit(guard); Hit(guard);
             Step(249); Assert.IsTrue(guard.IsEmber);
+            Assert.AreEqual(0, guard.VisualYOffset);
             Step(1); Assert.IsTrue(guard.Returned);
+            Assert.AreEqual(0, guard.VisualYOffset);
             Assert.AreEqual(500f, guard.CurrentHp);
             Hit(guard);
             Assert.IsFalse(guard.IsAlive);
@@ -375,6 +399,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.IsTrue(car.CarEngaged);
             Hit(car); Step(34);
             Assert.AreEqual(3, sim.Units.Count(u => u.IsAlive && u.Ability == UnitAbility.FamilySoldier));
+            Assert.IsTrue(sim.Units.All(u => u.VisualYOffset == 0));
         }
 
         [TestCase(true, 130)]

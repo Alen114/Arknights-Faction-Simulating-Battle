@@ -9,7 +9,7 @@ using ArknightsPlinko.Visual;
 
 namespace ArknightsPlinko.Visual.Spine38
 {
-    public sealed class Spine38UnitVisual : MonoBehaviour, IUnitVisual, ICombatVisual, ITerraMount
+    public sealed class Spine38UnitVisual : MonoBehaviour, IUnitVisual, ICombatVisual, ITerraMount, IFormationVisual
     {
         private const int BattleUnitLayer = 13;
 
@@ -470,6 +470,11 @@ namespace ArknightsPlinko.Visual.Spine38
         {
             transform.position = new Vector3(x, yOffset + (_drone ? 0.58f : 0f), 0f);
             int order = _summon ? 320 : Mathf.RoundToInt((10f - yOffset) * 20f);
+            SetFormationOrder(order);
+        }
+
+        public void SetFormationOrder(int order)
+        {
             if (_meshRenderer != null)
             {
                 _meshRenderer.sortingOrder = order;

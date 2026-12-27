@@ -54,6 +54,7 @@ namespace ArknightsPlinko.Battle
         public FactionSkillController LeftSkill { get; }
         public FactionSkillController RightSkill { get; }
         public float LaneLength => _setup.laneLength;
+        public bool SingleLine => _setup.episodeNumber == 2;
         public bool IsEnded { get; private set; }
         public FactionSide? Winner { get; private set; }
         public Func<UnitDefinitionSO, float?> CustomWindupResolver { get; set; }
@@ -260,6 +261,7 @@ namespace ArknightsPlinko.Battle
                 PendingSpawn req = queue.Dequeue();
                 float startX = side == FactionSide.Left ? 0.25f : (_setup.laneLength - 0.25f);
                 float yOffset = _rng.NextFloat(-0.6f, 0.6f);
+                if (SingleLine) yOffset = 0f; // Keep the existing spread RNG sequence for shots.
                 float windup = req.CustomWindupSeconds
                     ?? CustomWindupResolver?.Invoke(req.Definition)
                     ?? (req.Definition.attackInterval * req.Definition.attackWindupRatio);

@@ -24,6 +24,7 @@ namespace ArknightsPlinko.UI
 
         [SerializeField, Range(0f, 1f)] private float sfxVolume = 0.8f;
         private BattleAudio _audio;
+        private float _stageSize;
         private Color _leftAccent, _rightAccent;
         private MatchSetupSO _activeSetup;
         private MatchSetupSO _ownedRuntimeSetup;
@@ -189,7 +190,20 @@ namespace ArknightsPlinko.UI
             if (damagePopups != null) damagePopups.SetCamera(battleCamera);
             if (cameraController != null)
             {
+                if (battleCamera != null)
+                {
+                    if (_stageSize <= 0) _stageSize = battleCamera.orthographicSize;
+                    battleCamera.orthographicSize = _stageSize;
+                }
                 BroadcastStage.Install(battleCamera, battleLaneOriginX, battleLaneBaseY, setup.laneLength);
+                if (Simulation.SingleLine && battleCamera != null)
+                {
+                    // Keep the top of the backdrop fixed, and give the ground line less empty floor.
+                    battleCamera.orthographicSize = _stageSize * .94f;
+                    var position = battleCamera.transform.position;
+                    position.y = battleLaneBaseY + 1.98f + _stageSize * .06f;
+                    battleCamera.transform.position = position;
+                }
                 cameraController.Configure(battleCamera, setup.laneLength, battleLaneOriginX);
             }
             if (tacticalMap != null)
@@ -221,6 +235,7 @@ namespace ArknightsPlinko.UI
         private Vector3 CombatTextPosition(int id, float x, float offset)
         {
             float height = battlePresenter != null ? battlePresenter.CombatTextHeight(id) : 2.16f;
+            if (battlePresenter != null) x += battlePresenter.DisplayOffset(id);
             return new Vector3(battleLaneOriginX + x, battleLaneBaseY + offset + height, 0f);
         }
 

@@ -138,7 +138,7 @@ namespace ArknightsPlinko.Visual
 
         private void OnTerraEvent(TerraEvent e)
         {
-            var pos = new Vector3(_laneOriginX + e.X, _laneBaseY + e.Y, 0);
+            var pos = new Vector3(_laneOriginX + e.X + DisplayOffset(e.UnitId), _laneBaseY + e.Y, 0);
             int dir = e.Side == FactionSide.Left ? 1 : -1;
             switch (e.Cue)
             {
@@ -221,7 +221,9 @@ namespace ArknightsPlinko.Visual
                 owner.Visual is ICombatVisual visual && visual.TryGetAnchor(Muzzle(shot.SourceDefinitionId), out var muzzle))
             {
                 offset = muzzle - new Vector3(_laneOriginX + shot.StartX, _laneBaseY + shot.StartYOffset, 0);
-                offset.x = Mathf.Clamp(offset.x * shot.Direction, -.2f, Mathf.Abs(shot.TargetX - shot.StartX) * .72f) * shot.Direction;
+                float shift = DisplayOffset(shot.SourceUnitId);
+                offset.x = shift + Mathf.Clamp((offset.x - shift) * shot.Direction, -.2f,
+                    Mathf.Abs(shot.TargetX - shot.StartX) * .72f) * shot.Direction;
                 offset.z = 0;
             }
             pos += offset * (1f - shot.FlightProgress);
@@ -347,6 +349,15 @@ namespace ArknightsPlinko.Visual
             e.LeaderReleaseCycle = u.AttackCycleId;
         }
 
+        // Keep the wolf's constant coat of smoke above its body but behind the
+        // cleaner's mask. Actual claw strikes and impact sparks remain in front.
+        private static void LayerWolfBody(GameObject fx)
+        {
+            if (fx == null) return;
+            foreach (var r in fx.GetComponentsInChildren<Renderer>(true))
+                r.sortingOrder = 406 + Mathf.Clamp(r.sortingOrder - 445, 0, 7);
+        }
+
         private void SyncWolf(UnitViewEntry e, BattleUnitState u, bool alive)
         {
             int dir = u.ForwardDirection;
@@ -354,12 +365,22 @@ namespace ArknightsPlinko.Visual
             float scale = e.VisualScale / .30f;
             // The source B_buff_01 is itself a dispatcher. Its five children
             // live for the same duration and use different attachment points.
+            bool newBody = e.BuffFx == null;
             FollowTerraBone(ref e.LeftPawFx, e, alive, Wolf + "b_buff_01", "B_L_Hand", scale, dir);
             FollowTerraBone(ref e.RightPawFx, e, alive, Wolf + "b_buff_01_02", "B_R_Hand", scale, dir);
             FollowTerraBone(ref e.ForearmFx, e, alive, Wolf + "b_buff_01_03", "B_L_Forearm", scale, dir);
             FollowTerraBone(ref e.ChestFx, e, alive, Wolf + "b_buff_01_04", "B_Chest", scale, dir);
             FollowTerraBone(ref e.EyeFx, e, alive, Wolf + "b_buff_03", "A_Eye", scale, dir, false);
             LoopFx(ref e.BuffFx, e, alive, Wolf + "b_buff_01_05", 0f, 1.65f, dir);
+            if (newBody && e.BuffFx != null)
+            {
+                LayerWolfBody(e.LeftPawFx);
+                LayerWolfBody(e.RightPawFx);
+                LayerWolfBody(e.ForearmFx);
+                LayerWolfBody(e.ChestFx);
+                LayerWolfBody(e.EyeFx);
+                LayerWolfBody(e.BuffFx);
+            }
             bool newRing = e.AuraFx == null;
             LoopFx(ref e.AuraFx, e, alive && u.Menacing, Wolf + "b_buff_02", .04f, 1f, dir);
             if (newRing && e.AuraFx != null)

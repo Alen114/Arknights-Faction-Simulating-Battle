@@ -26,6 +26,46 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator LateBossesShareOneFloorButNotOneSilhouetteAndCameraResets()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var first = game.ActiveSetup;
+            var cam = GameObject.Find("BattleCamera").GetComponent<Camera>();
+            float size = cam.orthographicSize, y = cam.transform.position.y;
+            var second = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(second));
+            Assert.Less(cam.orthographicSize, size);
+            var sim = game.Simulation;
+            sim.Tick(451f);
+            for (int i = 0; i < 3; i++)
+            {
+                game.ManualSpawnUnit(FactionSide.Left, 3);
+                game.ManualSpawnUnit(FactionSide.Right, 3);
+            }
+            sim.Tick(.02f);
+            Assert.AreEqual(4, sim.Units.Count);
+            foreach (var u in sim.Units) u.MoveForward(1, 14 / u.Definition.moveSpeed, sim.LaneLength);
+            yield return null;
+            yield return null;
+            foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                var pair = sim.Units.Where(u => u.Side == side).ToArray();
+                Assert.AreEqual(pair[0].X, pair[1].X, .001f);
+                var name = "SpineUnit_" + pair[0].Definition.unitId;
+                var roots = Object.FindObjectsOfType<Transform>().Where(t => t.name == name).ToArray();
+                Assert.AreEqual(2, roots.Length);
+                Assert.AreEqual(roots[0].position.y, roots[1].position.y, .001f);
+                Assert.Greater(Mathf.Abs(roots[0].position.x - roots[1].position.x), 2f);
+            }
+            Assert.IsTrue(game.StartMatch(first));
+            yield return null;
+            Assert.AreEqual(size, cam.orthographicSize, .001f);
+            Assert.AreEqual(y, cam.transform.position.y, .001f);
+        }
+
+        [UnityTest]
         public IEnumerator OriginalSoundsFollowContactAndGroupSimultaneousHits()
         {
             if (Resources.Load<AudioClip>("BattleSfx/e_atk_dmbullet_n") == null)
