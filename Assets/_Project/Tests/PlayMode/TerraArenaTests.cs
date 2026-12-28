@@ -66,6 +66,49 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator MenaceTracksTheRealRadiusAndReleasesItsNativeRingsOnDeath()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            game.enabled = false;
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            var sim = game.Simulation;
+            game.ManualSpawnUnit(FactionSide.Right, 3);
+            sim.Tick(.02f);
+            var wolf = sim.Units.Single();
+            const string name = "enemy_wlfmster_b_buff_02";
+            wolf.ApplyDamage(wolf.MaxHp - 1831);
+            sim.Tick(.02f);
+            view.SyncFromSimulation(.02f);
+            Assert.IsNull(GameObject.Find(name));
+
+            wolf.ApplyDamage(1);
+            sim.Tick(.02f);
+            view.SyncFromSimulation(.02f);
+            var aura = GameObject.Find(name);
+            Assert.IsNotNull(aura);
+            var meshes = aura.GetComponentsInChildren<MeshRenderer>();
+            var outer = meshes.Single(m => m.name == "huan");
+            Assert.AreEqual(wolf.MenaceRadius * 2, outer.bounds.size.x, .04f);
+            Assert.Greater(outer.bounds.size.y, 1.25f);
+            var inner = meshes.Single(m => m.name == "MenaceRipple");
+            Assert.AreSame(outer.sharedMaterial, inner.sharedMaterial);
+            Assert.AreSame(outer.GetComponent<MeshFilter>().sharedMesh, inner.GetComponent<MeshFilter>().sharedMesh);
+            Assert.IsTrue(outer.HasPropertyBlock() && inner.HasPropertyBlock());
+            Assert.Less(inner.bounds.size.x, outer.bounds.size.x * .5f);
+            for (int i = 0; i < 25; ++i) view.SyncFromSimulation(.02f);
+            Assert.That(inner.bounds.size.x / outer.bounds.size.x, Is.InRange(.85f, .98f));
+            Assert.AreEqual(7.6f, outer.bounds.size.x, .04f);
+
+            wolf.ApplyDamage(wolf.MaxHp);
+            view.SyncFromSimulation(.02f);
+            yield return null;
+            Assert.IsTrue(aura == null && inner == null);
+        }
+
+        [UnityTest]
         public IEnumerator StationaryBacklineHoldsItsSlotsWithoutMovingTheCombatants()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

@@ -44,6 +44,8 @@ namespace ArknightsPlinko.Visual
             public int LeaderExitDirection;
             public int WolfSwipeCycle = -1;
             public int WolfFollowCycle = -1;
+            public Transform MenaceRipple;
+            public float MenaceAge;
             public GameObject LeftPawFx, RightPawFx, ForearmFx, ChestFx, MenaceFx;
             public int ReleaseCycle = -1;
             public GameObject EyeFx, TailFx, WaistFx, WeaponFx, SpearFx, FingerFx, FingerGlowFx;
@@ -1312,7 +1314,7 @@ namespace ArknightsPlinko.Visual
                     (u.Enraged || skill.IsActive && (skill.Kind == FactionSkillKind.StatBuff || sponsored) && entry.SponsorFx == null));
                 if (entry.Visual is ICombatVisual combat) combat.SyncCombat(u);
                 SyncEffects(entry, u);
-                if (_sim.IsTerraMatch) SyncTerraEffects(entry, u);
+                if (_sim.IsTerraMatch) SyncTerraEffects(entry, u, dt);
 
                 if (u.Phase == UnitActionPhase.Dead)
                 {

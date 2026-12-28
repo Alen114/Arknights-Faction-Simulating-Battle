@@ -464,7 +464,46 @@ namespace ArknightsPlinko.Visual
                 r.sortingOrder = 406 + Mathf.Clamp(r.sortingOrder - 445, 0, 7);
         }
 
-        private void SyncWolf(UnitViewEntry e, BattleUnitState u, bool alive)
+        private static void PrepareMenace(UnitViewEntry e, float radius)
+        {
+            // The source ring and shadow are flat XY meshes. Keep the outer edge
+            // at combat range, even during the initial ripple inside the ring.
+            var tint = new MaterialPropertyBlock();
+            foreach (var mesh in e.AuraFx.GetComponentsInChildren<MeshRenderer>())
+            {
+                tint.Clear();
+                if (mesh.name == "an")
+                {
+                    mesh.sortingOrder = 214;
+                    mesh.transform.localScale = new Vector3(2.96f, 2.8f, 1f);
+                    tint.SetVector("_TintColor", new Vector4(.14f, .025f, .045f, .42f));
+                    mesh.SetPropertyBlock(tint);
+                }
+                else if (mesh.name == "huan")
+                {
+                    float nativeRadius = mesh.GetComponent<MeshFilter>().sharedMesh.bounds.extents.x * mesh.transform.localScale.x;
+                    e.AuraFx.transform.localScale = new Vector3(radius / nativeRadius, .56f, 1f);
+                    mesh.sortingOrder = 215;
+                    tint.SetVector("_MainColor", new Vector4(.07f, .024f, .028f, .96f));
+                    tint.SetFloat("_Amount", .015f);
+                    tint.SetFloat("_BorderWidth", .28f);
+                    mesh.SetPropertyBlock(tint);
+
+                    // Reuse huan's mesh, flow maps and shared material, with an
+                    // independent drift on the inner edge. Both die with the aura.
+                    var inner = Instantiate(mesh, mesh.transform, false);
+                    inner.name = "MenaceRipple";
+                    inner.sortingOrder = 216;
+                    tint.SetVector("_MainColor", new Vector4(.47f, .028f, .025f, .84f));
+                    tint.SetVector("_UVTween", new Vector4(-.25f, .62f, .07f, 0));
+                    inner.SetPropertyBlock(tint);
+                    e.MenaceRipple = inner.transform;
+                    e.MenaceAge = 0f;
+                }
+            }
+        }
+
+        private void SyncWolf(UnitViewEntry e, BattleUnitState u, bool alive, float dt)
         {
             int dir = u.ForwardDirection;
             var feet = e.LastWorldPos;
@@ -489,13 +528,13 @@ namespace ArknightsPlinko.Visual
             }
             bool newRing = e.AuraFx == null;
             LoopFx(ref e.AuraFx, e, alive && u.Menacing, Wolf + "b_buff_02", .04f, 1f, dir);
-            if (newRing && e.AuraFx != null)
+            if (newRing && e.AuraFx != null) PrepareMenace(e, u.MenaceRadius);
+            const float rise = .38f;
+            if (e.AuraFx != null && e.MenaceRipple != null && e.MenaceAge < rise)
             {
-                // huan has radius .4188 and local scale 3.6. Project the original
-                // top-down disk onto the same ground plane as the unit shadows.
-                e.AuraFx.transform.localScale = new Vector3(u.MenaceRadius / 1.508f, .34f, 1f);
-                foreach (var renderer in e.AuraFx.GetComponentsInChildren<Renderer>())
-                    renderer.sortingOrder = 215;
+                e.MenaceAge += dt;
+                float size = Mathf.SmoothStep(.32f, .92f, e.MenaceAge / rise);
+                e.MenaceRipple.localScale = new Vector3(size, size, 1f);
             }
             if (!alive || u.Phase == UnitActionPhase.Move || u.Sealed || u.Stun > 0) return;
             bool howl = u.Mode == AttackMode.Terror;
@@ -569,7 +608,7 @@ namespace ArknightsPlinko.Visual
             e.ReleaseCycle = u.AttackCycleId;
         }
 
-        private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u)
+        private void SyncTerraEffects(UnitViewEntry e, BattleUnitState u, float dt)
         {
             if (u.Ability < UnitAbility.FlameSoldier) return;
             e.NativeExit = true;
@@ -601,7 +640,7 @@ namespace ArknightsPlinko.Visual
                 LoopFx(ref e.BuffFx, e, alive && u.MarkedForNewLife, Leader + "buff_01", .08f, 1.28f, dir);
             if (u.IsCleaner) SyncCleaner(e, u, alive);
             if (u.Ability == UnitAbility.FamilyCar) LoopFx(ref e.AuraFx, e, alive, "enemy_sgcar_light", .55f, 1.1f, dir);
-            if (u.Ability == UnitAbility.Zaaro) SyncWolf(e, u, alive);
+            if (u.Ability == UnitAbility.Zaaro) SyncWolf(e, u, alive, dt);
             if (!u.IsAlive && !e.IsDying)
             {
                 if (u.Ability == UnitAbility.FamilyCar && !u.CarEngaged) Flash("enemy_sgcar_die_1", feet, 1.3f, 1.2f, dir);
