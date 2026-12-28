@@ -72,6 +72,7 @@ namespace ArknightsPlinko.Plinko
         private bool _isRunning;
         private float _elapsedSeconds;
         private float _upperLaunchTimer;
+        private float _minimumUpperFireInterval;
         private float _lowerLaunchTimer;
         private float _splitBurstFireCooldown;
         private float _lastPublishedFireInterval = 5f;
@@ -88,7 +89,7 @@ namespace ArknightsPlinko.Plinko
         public int ActiveSplitReturnCount => _activeReturnOrbs.Count;
         public int PendingSplitBurstCount => _splitImmediateBurstQueue.Count;
         public float ElapsedSeconds => _elapsedSeconds;
-        public float CurrentUpperFireInterval => GetUpperFireIntervalSeconds(_elapsedSeconds);
+        public float CurrentUpperFireInterval => GetUpperFireIntervalSeconds(_elapsedSeconds, _minimumUpperFireInterval);
         public int TotalOwnedBalls => ActivePermanentBallCount + UpperQueuedCount + LowerQueuedCount + _activeReturnOrbs.Count + _splitImmediateBurstQueue.Count;
         public int TotalPooledBalls => _pool != null ? _pool.TotalCreatedCount : 0;
 
@@ -96,13 +97,11 @@ namespace ArknightsPlinko.Plinko
         /// 上层大炮纯时间分段发射间隔（不受 SUPPLY 限制）：
         /// 0-60s: 5s | 60-120s: 4s | 120-180s: 3s | 180-240s: 2s | 240s+: 1s
         /// </summary>
-        public static float GetUpperFireIntervalSeconds(float elapsedSeconds)
+        public static float GetUpperFireIntervalSeconds(float elapsedSeconds, float minimumInterval = 0f)
         {
-            if (elapsedSeconds < 60f) return 5.0f;
-            if (elapsedSeconds < 120f) return 4.0f;
-            if (elapsedSeconds < 180f) return 3.0f;
-            if (elapsedSeconds < 240f) return 2.0f;
-            return 1.0f;
+            float interval = elapsedSeconds < 60f ? 5f : elapsedSeconds < 120f ? 4f :
+                elapsedSeconds < 180f ? 3f : elapsedSeconds < 240f ? 2f : 1f;
+            return Mathf.Max(interval, minimumInterval);
         }
 
         public void ConfigureVisualSprites(
@@ -151,9 +150,10 @@ namespace ArknightsPlinko.Plinko
         }
 
         public void Initialize(FactionSide side, FactionDefinitionSO faction, PlinkoBoardConfigSO config, MatchEventBus bus,
-            DeterministicRng rng, System.Func<FactionSide, bool> canDeployBoss = null)
+            DeterministicRng rng, System.Func<FactionSide, bool> canDeployBoss = null, float minimumUpperFireInterval = 0f)
         {
             _canDeployBoss = canDeployBoss;
+            _minimumUpperFireInterval = minimumUpperFireInterval;
             _side = side;
             _faction = faction;
             _config = config;
@@ -240,7 +240,7 @@ namespace ArknightsPlinko.Plinko
             _upperLaunchTimer = 4.2f;
             _lowerLaunchTimer = 0f;
             _splitBurstFireCooldown = 0f;
-            _lastPublishedFireInterval = GetUpperFireIntervalSeconds(0f);
+            _lastPublishedFireInterval = CurrentUpperFireInterval;
             _pegSparkCooldown = 0f;
             _upperRecoil = 0f;
             _lowerRecoil = 0f;
@@ -403,8 +403,8 @@ namespace ArknightsPlinko.Plinko
                 if (wasLocked || _board.UnitGates[i].IsLocked) PublishSlotCharge(i);
             }
 
-            // 1. Pure time-based upper cannon cadence (5s -> 4s -> 3s -> 2s -> 1s), completely independent of SUPPLY!
-            float upperInterval = GetUpperFireIntervalSeconds(_elapsedSeconds);
+            // The episode can slow regular shots without throttling split returns.
+            float upperInterval = CurrentUpperFireInterval;
             if (!Mathf.Approximately(upperInterval, _lastPublishedFireInterval))
             {
                 _lastPublishedFireInterval = upperInterval;
@@ -920,7 +920,7 @@ namespace ArknightsPlinko.Plinko
                 ActiveBallCount,
                 TotalOwnedBalls,
                 _config.maxTotalBallsPerSide,
-                GetUpperFireIntervalSeconds(_elapsedSeconds)));
+                CurrentUpperFireInterval));
         }
     }
 }

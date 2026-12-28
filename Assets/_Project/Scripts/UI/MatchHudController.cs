@@ -51,8 +51,8 @@ namespace ArknightsPlinko.UI
         private float _rightHpPulse;
         private bool _leftSkillActive;
         private bool _rightSkillActive;
-        private int _lastLeftSupply;
-        private int _lastRightSupply;
+        private float _lastLeftSupply;
+        private float _lastRightSupply;
         private float _leftSupplyPulse;
         private float _rightSupplyPulse;
         private readonly float[] _leftSlotPulses = new float[4];
@@ -509,9 +509,9 @@ namespace ArknightsPlinko.UI
         {
             bool isLeft = evt.Side == FactionSide.Left;
             TextMeshProUGUI target = isLeft ? leftSupplyText : rightSupplyText;
-            int intervalSec = Mathf.Max(1, Mathf.RoundToInt(evt.UpperFireIntervalSeconds));
+            float intervalSec = Mathf.Max(1f, evt.UpperFireIntervalSeconds);
             if (_interval != null && isLeft && intervalSec != _lastLeftSupply)
-                _interval.text = intervalSec + " 秒 / 球";
+                _interval.text = intervalSec.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " 秒 / 球";
             if (_interval == null && target != null)
             {
                 target.text = "FIRE " + intervalSec + "s";

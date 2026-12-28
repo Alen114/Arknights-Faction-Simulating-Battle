@@ -170,16 +170,18 @@ namespace ArknightsPlinko.UI
             _bus.Subscribe<UnitHealedEvent>(OnUnitHealed);
             _bus.Subscribe<MatchEndedEvent>(OnMatchEnded);
 
+            System.Func<FactionSide, bool> bossGate = null;
+            if (setup.secondBossUnlockAtSeconds > 0f) bossGate = Simulation.CanDeployBoss;
             if (leftPlinkoRig != null)
             {
                 leftPlinkoRig.Initialize(FactionSide.Left, setup.leftFaction, setup.plinkoConfig, _bus,
-                    new DeterministicRng(seed + 101), Simulation.CanDeployBoss);
+                    new DeterministicRng(seed + 101), bossGate, setup.minimumUpperFireInterval);
                 leftPlinkoRig.SetRunning(true);
             }
             if (rightPlinkoRig != null)
             {
                 rightPlinkoRig.Initialize(FactionSide.Right, setup.rightFaction, setup.plinkoConfig, _bus,
-                    new DeterministicRng(seed + 202), Simulation.CanDeployBoss);
+                    new DeterministicRng(seed + 202), bossGate, setup.minimumUpperFireInterval);
                 rightPlinkoRig.SetRunning(true);
             }
 

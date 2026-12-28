@@ -35,6 +35,7 @@ namespace ArknightsPlinko.Tests.EditMode
         public void Clear()
         {
             sim?.Dispose();
+            if (limitedMatch != null) Object.DestroyImmediate(limitedMatch);
             foreach (var clone in clones) Object.DestroyImmediate(clone);
             clones.Clear(); hits.Clear();
         }
@@ -85,8 +86,8 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(8, sim.LeftBase.AttackRange);
             Assert.AreEqual(8, sim.RightBase.AttackRange);
             Assert.AreEqual(0, first.towerDamageOverride);
-            Assert.AreEqual(55, sim.LeftBase.AttackDamage);
-            Assert.AreEqual(55, sim.RightBase.AttackDamage);
+            Assert.AreEqual(27.5f, sim.LeftBase.AttackDamage);
+            Assert.AreEqual(27.5f, sim.RightBase.AttackDamage);
             using (var original = new BattleSimulation(first, new MatchEventBus(), new DeterministicRng(120)))
             {
                 Assert.AreEqual(70, original.LeftBase.AttackDamage);
@@ -131,10 +132,44 @@ namespace ArknightsPlinko.Tests.EditMode
             }
         }
 
+        private MatchSetupSO limitedMatch;
+
+        private void UseOptionalBossSlots()
+        {
+            sim.Dispose();
+            limitedMatch = Object.Instantiate(match);
+            limitedMatch.secondBossUnlockAtSeconds = 600;
+            match = limitedMatch;
+            sim = new BattleSimulation(match, bus, new DeterministicRng(120));
+        }
+
+        [TestCase(Left)]
+        [TestCase(Right)]
+        public void NaturalBossOrdersAreNeverBlockedByPopulationOrPurge(FactionSide side)
+        {
+            var boss = (side == Left ? match.leftFaction : match.rightFaction).roster[3];
+            Assert.AreEqual(int.MaxValue, sim.BossLimit);
+            int count = 0;
+            bus.Subscribe<UnitSpawnedEvent>(evt => { if (evt.Definition == boss) ++count; });
+            for (int i = 0; i < 3; ++i) sim.EnqueueSpawn(side, boss);
+            Step(1);
+            Assert.AreEqual(3, count);
+            Call("ApplyHitToBase", side == Left ? sim.RightBase : sim.LeftBase,
+                3000f, HitEffectKind.MeleeSlash, null);
+            Assert.IsTrue(sim.CanDeployBoss(side));
+            sim.EnqueueSpawn(side, boss);
+            Step(1);
+            Assert.AreEqual(4, count);
+            Step(96);
+            Assert.AreEqual(4, count);
+            Assert.IsFalse(sim.Units.Any(u => u.Definition == boss && u.IsAlive));
+        }
+
         [TestCase(Left)]
         [TestCase(Right)]
         public void EnemyTowerSweepHoldsQueuedBossButLetsInfantryThrough(FactionSide attacking)
         {
+            UseOptionalBossSlots();
             var roster = (attacking == Left ? match.leftFaction : match.rightFaction).roster;
             var defending = attacking == Left ? Right : Left;
             sim.EnqueueSpawn(attacking, roster[3]);
@@ -161,6 +196,7 @@ namespace ArknightsPlinko.Tests.EditMode
         [Test]
         public void SimultaneousTowerSweepsHoldBothSidesOnlyUntilTheyPass()
         {
+            UseOptionalBossSlots();
             Call("ApplyHitToBase", sim.LeftBase, 3000f, HitEffectKind.MeleeSlash, null);
             Call("ApplyHitToBase", sim.RightBase, 3000f, HitEffectKind.MeleeSlash, null);
             Step(84);
@@ -174,6 +210,7 @@ namespace ArknightsPlinko.Tests.EditMode
         [Test]
         public void BossSlotsIncludePendingOrdersAndUnlockPerTeamOnTheBattleClock()
         {
+            UseOptionalBossSlots();
             Assert.AreEqual(1, sim.BossLimit);
             Assert.AreEqual(600f, match.secondBossUnlockAtSeconds);
             Step(Mathf.RoundToInt(match.secondBossUnlockAtSeconds / .02f) - 2);

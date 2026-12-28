@@ -39,8 +39,7 @@ namespace ArknightsPlinko.Tests.PlayMode
             Assert.IsTrue(game.StartMatch(second));
             Assert.Less(cam.orthographicSize, size);
             var sim = game.Simulation;
-            sim.Tick(second.secondBossUnlockAtSeconds + 1f);
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 2; i++)
             {
                 game.ManualSpawnUnit(FactionSide.Left, 3);
                 game.ManualSpawnUnit(FactionSide.Right, 3);
@@ -530,12 +529,13 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator TowerSweepLeavesThePaidBossInReserveUntilTheWaveEnds()
+        public IEnumerator OptionalSlotsLeaveThePaidBossInReserveUntilTheWaveEnds()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
             yield return null;
             var game = Object.FindObjectOfType<MatchController>();
-            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            var setup = Object.Instantiate(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02"));
+            setup.secondBossUnlockAtSeconds = 600f;
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
             {
@@ -574,6 +574,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                 Assert.AreNotSame(first, next);
                 Assert.AreEqual(next.MaxHp, next.CurrentHp);
             }
+            Object.Destroy(setup);
         }
 
         [UnityTest]
@@ -611,7 +612,7 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator FullBossSlotStoresOneReserveAndKeepsFeedingInfantry()
+        public IEnumerator EveryPaidBossDeploysAndTheFourthChargeStartsImmediately()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
             yield return null;
@@ -627,19 +628,22 @@ namespace ArknightsPlinko.Tests.PlayMode
                 if (e.Side == FactionSide.Left && e.SlotIndex == 3) current = e.CurrentBalls;
             });
             int cost = setup.leftFaction.roster[3].plinkoBallCost;
-            for (int i = 0; i < 3 * cost; i++) credit.Invoke(rig, new object[] {3});
-            game.ManualSpawnUnit(FactionSide.Left, 3);
+            Assert.AreEqual(1.5f, Plinko.FactionPlinkoRig.GetUpperFireIntervalSeconds(240f, setup.minimumUpperFireInterval));
+            Assert.AreEqual(2f, Plinko.FactionPlinkoRig.GetUpperFireIntervalSeconds(239f, setup.minimumUpperFireInterval));
+            for (int i = 0; i < 3 * cost + 1; i++)
+            {
+                credit.Invoke(rig, new object[] {3});
+                Assert.AreEqual((i + 1) % cost, current);
+            }
             var sim = game.Simulation;
             sim.Tick(.02f);
-            var first = sim.Units.Single(u => u.Definition.tier == 4);
-            Assert.AreEqual(3 * cost / 12, sim.Units.Count(u => u.Definition.tier == 1));
-            Assert.AreEqual(cost, current);
-            typeof(BattleSimulation).GetMethod("ApplyHitToUnit", flags).Invoke(sim,
-                new object[] {first, 100000f, 0f, HitEffectKind.MeleeSlash, 1, null, null});
+            Assert.AreEqual(3, sim.Units.Count(u => u.Definition.tier == 4));
+            Assert.AreEqual((3 * cost + 1) / 12, sim.Units.Count(u => u.Definition.tier == 1));
+            typeof(Plinko.FactionPlinkoRig).GetField("_elapsedSeconds", flags).SetValue(rig, 240f);
             yield return new WaitForFixedUpdate();
-            yield return new WaitForFixedUpdate();
-            Assert.AreEqual(0, current);
-            Assert.AreNotEqual(first, sim.Units.Single(u => u.IsAlive && u.Definition.tier == 4));
+            Assert.AreEqual(1, current);
+            Assert.AreEqual(1.5f, rig.CurrentUpperFireInterval);
+            Assert.AreEqual("1.5 秒 / 球", GameObject.Find("FireInterval").GetComponent<TMPro.TMP_Text>().text);
             game.RestartMatch();
             yield return new WaitForFixedUpdate();
             Assert.IsFalse(game.Simulation.Units.Any());

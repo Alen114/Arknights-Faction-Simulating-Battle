@@ -19,6 +19,8 @@ namespace ArknightsPlinko.Data
         [Min(10)] public int maxUnitsPerSide = 120;
         [Tooltip("0 沿用不限额规则。大于 0 时，每侧首领上限从 1 名在指定战斗秒数后增至 2 名。")]
         [Min(0)] public float secondBossUnlockAtSeconds;
+        [Tooltip("上层常规发射的最短间隔（秒），0 保留原节奏。分裂回运不受影响。")]
+        [Range(0, 5)] public float minimumUpperFireInterval;
         [Tooltip("两侧留声机的攻防覆盖半径。0 沿用原始设定。")]
         [Min(0)] public float towerRangeOverride;
         [Tooltip("两侧留声机的单发伤害。0 沿用原始设定。")]

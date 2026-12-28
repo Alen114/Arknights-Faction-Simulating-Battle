@@ -97,7 +97,7 @@ namespace ArknightsPlinko.Battle
 
         private bool HoldBossForTowerSweep(FactionSide side)
         {
-            if (_setup.episodeNumber != 2) return false;
+            if (_setup.episodeNumber != 2 || _setup.secondBossUnlockAtSeconds <= 0f) return false;
             foreach (var wave in _purgeWaves)
                 if (wave.DefendingSide != side) return true;
             return false;
