@@ -358,7 +358,7 @@ namespace ArknightsPlinko.Visual
         {
             if (_sim == null) return;
 
-            if (_sim.IsTerraMatch) SyncFires();
+            if (_sim.IsTerraMatch) SyncFires(dt);
             SyncUnits(dt);
             UpdateDyingGhosts(dt);
             SyncProjectiles(dt);

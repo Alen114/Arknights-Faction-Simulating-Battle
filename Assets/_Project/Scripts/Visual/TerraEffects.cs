@@ -18,8 +18,7 @@ namespace ArknightsPlinko.Visual
         private const string Leader = "enemy_ncrmcr_";
         private const string Wolf = "enemy_wlfmster_";
         private const string Igniter = "enemy_1290_duflm_";
-        private readonly Dictionary<int, GameObject> _reedTiles = new Dictionary<int, GameObject>();
-        private readonly HashSet<int> _litTiles = new HashSet<int>();
+        private readonly Dictionary<int, ReedTile> _reedTiles = new Dictionary<int, ReedTile>();
         private readonly List<int> _coolTiles = new List<int>();
 
         private void LoadTerraEffects()
@@ -47,7 +46,7 @@ namespace ArknightsPlinko.Visual
 
         private void ClearTerraEffects()
         {
-            foreach (var tile in _reedTiles.Values) SafeDestroy(tile);
+            foreach (var tile in _reedTiles.Values) SafeDestroy(tile.Root);
             _reedTiles.Clear();
             if (_igniterBolt != null) SafeDestroy(_igniterBolt);
             _igniterBolt = null;
@@ -57,84 +56,154 @@ namespace ArknightsPlinko.Visual
             _epMaterial = null;
         }
 
-        private void SyncFires()
+        private sealed class ReedTile
         {
-            // Several overlapping fields still draw a single strip on the ground.
-            _litTiles.Clear();
+            public GameObject Root;
+            public ParticleSystem[] Emitters;
+            public SpriteRenderer Heat;
+            public float Left = float.PositiveInfinity;
+            public float Right = float.NegativeInfinity;
+            public float Cooling = -1f;
+        }
+
+        private void SyncFires(float dt)
+        {
+            // A moving front can cover part of a cell. Share the emitters where
+            // fire from the faction skill, crossbows and the leader overlaps.
             foreach (var fire in _sim.Fields)
             {
-                int start = Mathf.Max(0, Mathf.CeilToInt(fire.X - fire.Radius - .5f));
-                int end = Mathf.Min(Mathf.CeilToInt(_sim.LaneLength), Mathf.CeilToInt(fire.X + fire.Radius - .5f));
-                for (int i = start; i < end; ++i)
+                float left = Mathf.Max(0, fire.X - fire.Radius);
+                float right = Mathf.Min(_sim.LaneLength, fire.X + fire.Radius);
+                for (int i = Mathf.FloorToInt(left); i < right; ++i)
                 {
-                    if (!_litTiles.Add(i) || _reedTiles.ContainsKey(i)) continue;
-                    var pos = new Vector3(_laneOriginX + i + .5f, _laneBaseY + .02f, 0);
-                    var tile = CreateFx(i % 2 == 0 ? "mapeff_reed_fire_02" : "mapeff_reed_fire_04", transform, pos, 1, 1);
-                    if (tile == null) continue;
-                    FitReedFire(tile, i);
-                    _reedTiles.Add(i, tile);
+                    if (!_reedTiles.TryGetValue(i, out var tile))
+                    {
+                        var root = CreateFx(i % 2 == 0 ? "mapeff_reed_fire_02" : "mapeff_reed_fire_04",
+                            transform, Vector3.zero, 1, 1);
+                        if (root == null) continue;
+                        tile = FitReedFire(root, i);
+                        _reedTiles.Add(i, tile);
+                    }
+                    tile.Left = Mathf.Min(tile.Left, Mathf.Max(i, left));
+                    tile.Right = Mathf.Max(tile.Right, Mathf.Min(i + 1, right));
                 }
             }
+
             _coolTiles.Clear();
-            foreach (var tile in _reedTiles)
+            foreach (var item in _reedTiles)
             {
-                if (_litTiles.Contains(tile.Key)) continue;
-                foreach (var ps in tile.Value.GetComponentsInChildren<ParticleSystem>())
-                    ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
-                var ground = tile.Value.GetComponentInChildren<SpriteRenderer>();
-                if (ground != null) ground.enabled = false;
-                _bursts.Add(new Burst { Root = tile.Value, Remaining = .68f });
-                _coolTiles.Add(tile.Key);
+                var tile = item.Value;
+                if (tile.Left < tile.Right)
+                {
+                    if (tile.Cooling >= 0)
+                        foreach (var ps in tile.Emitters) ps.Play(false);
+                    tile.Cooling = -1f;
+                    float width = tile.Right - tile.Left;
+                    tile.Root.transform.position = new Vector3(_laneOriginX + (tile.Left + tile.Right) * .5f,
+                        _laneBaseY + .02f, 0);
+                    tile.Root.transform.localScale = new Vector3(width, Mathf.Lerp(width, Mathf.Sqrt(width), .35f), 1);
+                    tile.Left = float.PositiveInfinity;
+                    tile.Right = float.NegativeInfinity;
+                }
+                else
+                {
+                    if (tile.Cooling < 0)
+                    {
+                        foreach (var ps in tile.Emitters) ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+                        tile.Cooling = 0;
+                    }
+                    tile.Cooling += dt;
+                    if (tile.Cooling >= .85f)
+                    {
+                        SafeDestroy(tile.Root);
+                        _coolTiles.Add(item.Key);
+                        continue;
+                    }
+                }
+                if (tile.Heat != null)
+                    tile.Heat.color = new Color(.46f, .117f, .046f, .77f * Mathf.Clamp01(1f - tile.Cooling / .45f));
             }
             foreach (int i in _coolTiles) _reedTiles.Remove(i);
         }
 
-        // The source map is viewed from above. Its square floor mask and rotating
-        // tile rims face the audience here. Keep the original flame flipbook and embers.
-        private void FitReedFire(GameObject tile, int cell)
+        // Side view of the native map effect. Put the tallest flames behind
+        // the silhouettes and use a low pass of the same flipbook at the feet.
+        private ReedTile FitReedFire(GameObject root, int cell)
         {
-            foreach (var mesh in tile.GetComponentsInChildren<MeshRenderer>(true))
+            var tile = new ReedTile { Root = root };
+            foreach (var mesh in root.GetComponentsInChildren<MeshRenderer>(true))
                 mesh.enabled = false;
             if (_fireFalloff != null)
             {
                 var footprint = new GameObject("ReedHeat") { layer = BattleVfxLayer };
-                footprint.transform.SetParent(tile.transform, false);
-                footprint.transform.localScale = new Vector3(2.65f, .77f, 1);
-                var renderer = footprint.AddComponent<SpriteRenderer>();
-                renderer.sprite = _fireFalloff;
-                renderer.sortingOrder = 12;
-                renderer.color = new Color32(153, 47, 14, 156);
+                footprint.transform.SetParent(root.transform, false);
+                footprint.transform.localScale = new Vector3(2.6f, .74f, 1);
+                tile.Heat = footprint.AddComponent<SpriteRenderer>();
+                tile.Heat.sprite = _fireFalloff;
+                tile.Heat.sortingOrder = 12;
             }
-            foreach (var ps in tile.GetComponentsInChildren<ParticleSystem>(true))
+            foreach (var ps in root.GetComponentsInChildren<ParticleSystem>(true))
             {
                 bool flame = ps.name.StartsWith("fire");
-                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-                ps.randomSeed = (uint)(173 + cell * 113 + (flame ? 3 : 7));
-                var main = ps.main;
-                var shape = ps.shape;
-                var emission = ps.emission;
-                shape.shapeType = ParticleSystemShapeType.Box;
-                shape.scale = new Vector3(.98f, flame ? .12f : .25f, .01f);
-                shape.position = new Vector3(0, flame ? .095f : .2f, 0);
                 if (flame)
                 {
-                    main.startSize3D = true;
-                    main.startSizeX = new ParticleSystem.MinMaxCurve(.52f, .92f);
-                    main.startSizeY = new ParticleSystem.MinMaxCurve(.71f, 1.18f + (cell * 17 % 5) * .11f);
-                    main.startLifetime = new ParticleSystem.MinMaxCurve(.39f, .67f);
-                    main.startRotation = new ParticleSystem.MinMaxCurve(-.18f, .18f);
-                    var rise = ps.velocityOverLifetime;
-                    rise.enabled = true;
-                    rise.space = ParticleSystemSimulationSpace.World;
-                    rise.x = 0f;
-                    rise.y = .44f;
-                    rise.z = 0f;
-                    emission.rateOverTime = 16 + (cell * 3 % 5);
+                    var fringe = Instantiate(ps, ps.transform.parent, false);
+                    fringe.name = "ReedFringe";
+                    FitReedEmitter(fringe, cell, true, true);
                 }
-                ps.GetComponent<ParticleSystemRenderer>().sortingOrder = flame ? 220 : 424;
-                ps.Simulate(.33f + (cell * 37 % 13) * .025f, false, true);
-                ps.Play(false);
+                FitReedEmitter(ps, cell, flame, false);
             }
+            tile.Emitters = root.GetComponentsInChildren<ParticleSystem>(true);
+            return tile;
+        }
+
+        private static void FitReedEmitter(ParticleSystem ps, int cell, bool flame, bool front)
+        {
+            ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.randomSeed = (uint)(173 + cell * 113 + (front ? 11 : flame ? 3 : 7));
+            ps.transform.localPosition += Vector3.up * (front ? .05f : .125f);
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(.95f, front ? .055f : .12f, .01f);
+            var rise = ps.velocityOverLifetime;
+            rise.enabled = true;
+            rise.space = ParticleSystemSimulationSpace.Local;
+            rise.x = new ParticleSystem.MinMaxCurve(-.16f, .33f);
+            rise.y = flame ? new ParticleSystem.MinMaxCurve(front ? .17f : .42f, front ? .32f : .84f)
+                : new ParticleSystem.MinMaxCurve(.78f, 2.25f);
+            rise.z = new ParticleSystem.MinMaxCurve(0, 0);
+            var emission = ps.emission;
+            if (flame)
+            {
+                float height = 1.2f + (cell * 17 % 7) * .14f;
+                main.startSize3D = true;
+                main.startSizeX = front ? new ParticleSystem.MinMaxCurve(.32f, .64f)
+                    : new ParticleSystem.MinMaxCurve(.68f, 1.06f);
+                main.startSizeY = front ? new ParticleSystem.MinMaxCurve(.3f, .62f)
+                    : new ParticleSystem.MinMaxCurve(.83f, height);
+                main.startLifetime = front ? new ParticleSystem.MinMaxCurve(.26f, .45f)
+                    : new ParticleSystem.MinMaxCurve(.41f, .7f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(-.22f, .16f);
+                emission.rateOverTime = front ? 17 : 15 + (cell * 3 % 5);
+            }
+            else
+            {
+                main.startLifetime = new ParticleSystem.MinMaxCurve(.43f, .83f);
+                main.startSize = new ParticleSystem.MinMaxCurve(.045f, .117f);
+                emission.rateOverTime = 5;
+            }
+            var renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.sortingOrder = front ? 420 : flame ? 220 : 424;
+            if (front)
+            {
+                var tint = new MaterialPropertyBlock();
+                tint.SetVector("_TintColor", new Vector4(1.06f, .76f, .46f, .44f));
+                renderer.SetPropertyBlock(tint);
+            }
+            ps.Simulate(.47f + (cell * 37 % 13) * .023f, false, true);
+            ps.Play(false);
         }
 
         private void OnTerraEvent(TerraEvent e)

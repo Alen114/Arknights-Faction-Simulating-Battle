@@ -490,6 +490,49 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ReedFireCoversFractionalEdgesOnceAndCanReigniteWhileCooling()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            game.enabled = false;
+            var sim = game.Simulation;
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            var light = typeof(BattleSimulation).GetMethod("SmallFire",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            void Ignite() => light.Invoke(sim, new object[] { FactionSide.Left, 20.25f });
+            SpriteRenderer[] Heat() => view.GetComponentsInChildren<SpriteRenderer>()
+                .Where(r => r.name == "ReedHeat").OrderBy(r => r.transform.position.x).ToArray();
+            Ignite();
+            Ignite();
+            view.SyncFromSimulation(.02f);
+            var hot = Heat();
+            Assert.AreEqual(3, hot.Length);
+            CollectionAssert.AreEqual(new[] { .75f, 1f, .25f },
+                hot.Select(r => r.transform.parent.localScale.x).ToArray());
+            Assert.AreEqual(3, view.GetComponentsInChildren<ParticleSystem>().Count(ps => ps.name == "ReedFringe"));
+            float alpha = hot[1].color.a;
+            void BurnOut()
+            {
+                for (int i = 0; i < 100; ++i) sim.Tick(.033f);
+                Assert.IsEmpty(sim.Fields);
+                view.SyncFromSimulation(.15f);
+            }
+            BurnOut();
+            Assert.That(hot[1].color.a, Is.InRange(.01f, alpha - .01f));
+            Ignite();
+            view.SyncFromSimulation(.02f);
+            CollectionAssert.AreEqual(hot, Heat());
+            Assert.AreEqual(alpha, hot[1].color.a);
+            Assert.IsTrue(hot[1].transform.parent.GetComponentsInChildren<ParticleSystem>().All(ps => ps.isPlaying));
+            BurnOut();
+            view.SyncFromSimulation(.8f);
+            yield return null;
+            Assert.IsEmpty(Heat());
+        }
+
+        [UnityTest]
         public IEnumerator ScorchBurstsFitTheVictimAndOutliveALethalHit()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
