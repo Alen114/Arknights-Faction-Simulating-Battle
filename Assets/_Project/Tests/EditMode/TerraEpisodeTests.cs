@@ -757,7 +757,8 @@ namespace ArknightsPlinko.Tests.EditMode
                 Assert.AreEqual(expected, hits.Where(e => e.UnitId == t.UnitId && e.HitKind == HitEffectKind.Terror).Sum(e => e.DamageDealt));
                 var claws = hits.Where(e => e.UnitId == t.UnitId && e.SourceDefinitionId == wolf.Definition.unitId &&
                     e.HitKind != HitEffectKind.Terror).ToArray();
-                CollectionAssert.AreEqual(new[] { HitEffectKind.ArtsBurst, HitEffectKind.WolfSecond }, claws.Select(e => e.HitKind));
+                CollectionAssert.AreEqual(new[] { HitEffectKind.ArtsBurst, HitEffectKind.WolfSecond,
+                    HitEffectKind.ArtsBurst, HitEffectKind.WolfSecond }, claws.Select(e => e.HitKind));
                 Assert.IsTrue(claws.All(e => e.DamageDealt == wolf.Power));
             }
         }
@@ -955,6 +956,29 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
+        public void WolfAdvancesFasterAndRepeatsBothClawsAtTheOriginalImpactFrames()
+        {
+            var wolf = Put(Right, 4, 28);
+            float start = wolf.X;
+            Step(50);
+            Assert.AreEqual(2.34f, start - wolf.X, .001f);
+            Assert.AreEqual(2.1f / 1.3f, wolf.Definition.attackInterval, .00001f);
+            Assert.AreEqual(19f / 30f, wolf.WindupSeconds, .00001f);
+
+            typeof(BattleUnitState).GetField("CastDelay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(wolf, 20f);
+            var target = Put(Left, 1, wolf.X - 4, 4000);
+            Step(1);
+            Assert.AreEqual(UnitActionPhase.Windup, wolf.Phase);
+            var impacts = new List<int>();
+            int tick = 0;
+            bus.Subscribe<UnitDamagedEvent>(e => { if (e.UnitId == target.UnitId) impacts.Add(tick); });
+            for (tick = 1; tick <= 135; tick++) Step(1);
+            // 0.02 s simulation rounds the windup and recovery up separately.
+            CollectionAssert.AreEqual(new[] { 32, 47, 114, 129 }, impacts);
+            Assert.AreEqual(4000f - 4 * 158f, target.CurrentHp);
+        }
+
+        [Test]
         public void ClawSkipsHiddenEmbersAndRespectsTheGuardsFireReduction()
         {
             var front = Put(Left, 1, 20, 1000);
@@ -970,8 +994,28 @@ namespace ArknightsPlinko.Tests.EditMode
             wolf.BeginWindup(front.UnitId);
             Call("StrikeWolf", wolf, false);
             Assert.AreEqual(durability, ember.CurrentHp);
-            Assert.AreEqual(guard.MaxHp - 79f, guard.CurrentHp);
+            Assert.AreEqual(guard.MaxHp - 110.6f, guard.CurrentHp, .001f);
             Assert.AreEqual(rear.MaxHp - 158f, rear.CurrentHp);
+            Call("StrikeWolf", wolf, true);
+            Assert.AreEqual(guard.MaxHp - 221.2f, guard.CurrentHp, .001f);
+            Assert.AreEqual(rear.MaxHp - 316f, rear.CurrentHp);
+        }
+
+        [Test]
+        public void GuardGainsFireReductionBetweenClawsOnlyWithinOneAndAHalfTilesOfTheEdge()
+        {
+            var guard = Put(Left, 3, 20);
+            var wolf = Put(Right, 4, 24);
+            Call("SmallFire", Left, guard.X - fire.smallWidth / 2f - 1.6f);
+            Step(1);
+            Assert.IsFalse(guard.NearFlame);
+            Call("StrikeWolf", wolf, false);
+            Assert.AreEqual(guard.MaxHp - 158f, guard.CurrentHp);
+            Call("SmallFire", Left, guard.X - fire.smallWidth / 2f - 1.4f);
+            Step(1);
+            Assert.IsTrue(guard.NearFlame);
+            Call("StrikeWolf", wolf, true);
+            Assert.AreEqual(guard.MaxHp - 158f - 110.6f, guard.CurrentHp, .001f);
         }
 
         [Test]

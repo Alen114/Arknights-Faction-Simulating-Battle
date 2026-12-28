@@ -25,11 +25,11 @@ MonoBehaviour:
   maxHp: 3050
   initialShield: 0
   attackDamage: 158
-  attackInterval: 2.1
-  attackWindupRatio: 0.3015873
+  attackInterval: 1.6153846
+  attackWindupRatio: 0.3920635
   attackRange: 4.5
   maxTargets: 3
-  moveSpeed: 1.8
+  moveSpeed: 2.34
   knockbackForce: 0.8
   knockbackResist: 0.88
   projectileSpeed: 0
