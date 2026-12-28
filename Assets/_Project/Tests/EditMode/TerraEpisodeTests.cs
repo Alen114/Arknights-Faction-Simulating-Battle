@@ -556,8 +556,8 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [TestCase(true, 130)]
-        [TestCase(false, 240)]
-        public void TerrorAcceleratesAndStopsWhenWolfLosesThreeHundred(bool interrupt, int expected)
+        [TestCase(false, 380)]
+        public void TerrorAcceleratesAndStopsWhenWolfLosesSixHundred(bool interrupt, int expected)
         {
             int cages = 0;
             bus.Subscribe<TerraEvent>(e => { if (e.Cue == TerraCue.FearCage) cages++; });
@@ -567,8 +567,8 @@ namespace ArknightsPlinko.Tests.EditMode
             Step(125);
             Assert.IsTrue(a.Frightened && b.Frightened);
             Assert.AreEqual(1, cages, "Fear uses one impact cue even when two opponents are caught.");
-            if (interrupt) Hit(wolf, 300);
-            Step(60);
+            if (interrupt) Hit(wolf, 600);
+            Step(100);
             Assert.AreEqual(1, cages, "Damage ticks and interruptions cannot replay the capture sound.");
             foreach (var t in new[] { a, b })
             {
@@ -579,7 +579,29 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
-        public void MenaceDoesNotCompoundAndAnElementBreakFreesThreeFearTargets()
+        public void TerrorTicksExactlyFourTimesEvenAfterOneScorchBurst()
+        {
+            var target = Put(Left, 3, 20f, 4000);
+            var wolf = Put(Right, 4, 24f);
+            Call("CastTerror", wolf);
+            Call("AddBurn", wolf, fire, fire.bossLimit);
+            Assert.AreEqual(wolf.MaxHp - 400f, wolf.CurrentHp);
+            float[] Losses() => hits.Where(e => e.HitKind == HitEffectKind.Terror)
+                .Select(e => e.DamageDealt).ToArray();
+            Step(49);
+            Assert.AreEqual(.65f, target.AnimationSpeed, .001f);
+            Assert.IsEmpty(Losses());
+            Step(150);
+            Assert.IsTrue(target.Frightened);
+            CollectionAssert.AreEqual(new[] { 50f, 80f, 110f }, Losses());
+            Step(1);
+            Assert.IsFalse(target.Frightened);
+            Assert.AreEqual(1f, target.AnimationSpeed);
+            CollectionAssert.AreEqual(new[] { 50f, 80f, 110f, 140f }, Losses());
+        }
+
+        [Test]
+        public void MenaceOverridesFearAndOneScorchPlusTwoHundredReleasesAllTargets()
         {
             var troops = Enumerable.Range(0, 4).Select(i => Put(Left, 1, 20f - .1f * i, 4000)).ToList();
             var outside = Put(Left, 1, 16, 4000);
@@ -587,16 +609,39 @@ namespace ArknightsPlinko.Tests.EditMode
             Hit(wolf, wolf.MaxHp * .45f);
             Step(22);
             Assert.AreEqual(3, troops.Count(t => t.Frightened));
-            Assert.AreEqual(.65f, troops.First(t => t.Frightened).AnimationSpeed, .001f);
-            Assert.AreEqual(.8f, troops.Single(t => !t.Frightened).AnimationSpeed, .001f);
+            Assert.IsTrue(troops.All(t => Mathf.Approximately(.6f, t.AnimationSpeed)));
             Assert.AreEqual(1, outside.AnimationSpeed);
             Call("AddBurn", wolf, fire, fire.bossLimit);
+            Hit(wolf, 199);
+            Step(1);
+            Assert.AreEqual(3, troops.Count(t => t.Frightened));
+            Hit(wolf, 1);
             Step(1);
             Assert.IsFalse(troops.Any(t => t.Frightened));
-            Assert.IsTrue(troops.All(t => Mathf.Approximately(.8f, t.AnimationSpeed)));
+            Assert.IsTrue(troops.All(t => Mathf.Approximately(.6f, t.AnimationSpeed)));
             Hit(wolf, 10000);
             Step(1);
             Assert.IsTrue(troops.All(t => t.AnimationSpeed == 1));
+        }
+
+        [Test]
+        public void OverlappingWolvesDoNotStackAndOnlyTheCasterCanMaintainTerror()
+        {
+            var target = Put(Left, 3, 20, 4000);
+            var caster = Put(Right, 4, 23);
+            var other = Put(Right, 4, 23.5f);
+            Hit(caster, caster.MaxHp - 500);
+            Hit(other, other.MaxHp - 1830);
+            Step(22);
+            Assert.IsTrue(caster.Menacing && other.Menacing && target.Frightened);
+            Assert.AreEqual(.6f, target.AnimationSpeed, .001f);
+            Hit(caster, 500);
+            Assert.IsFalse(target.Frightened, "Death stops fear even before the 600 HP threshold.");
+            Step(1);
+            Assert.AreEqual(.6f, target.AnimationSpeed, .001f);
+            Hit(other, 2000);
+            Step(1);
+            Assert.AreEqual(1f, target.AnimationSpeed);
         }
 
         [Test]

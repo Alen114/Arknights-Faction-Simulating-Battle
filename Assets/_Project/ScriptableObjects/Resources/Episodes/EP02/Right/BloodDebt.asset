@@ -34,13 +34,14 @@ MonoBehaviour:
   clawSplashMultiplier: 0.5
   terrorRange: 5
   terrorCooldown: 14
-  breakDamage: 300
+  breakDamage: 600
   attackSlow: 0.35
   terrorTargets: 3
   menaceAt: 0.6
   menaceRadius: 3.8
-  menaceSlow: 0.2
+  menaceSlow: 0.4
   fearLoss:
   - 50
   - 80
   - 110
+  - 140
