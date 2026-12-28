@@ -27,7 +27,7 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator LateBossesShareOneFloorButNotOneSilhouetteAndCameraResets()
+        public IEnumerator StackedBossesStayOnTheirSimulatedPositionsAndCameraResets()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
             yield return null;
@@ -57,7 +57,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                 var roots = Object.FindObjectsOfType<Transform>().Where(t => t.name == name).ToArray();
                 Assert.AreEqual(2, roots.Length);
                 Assert.AreEqual(roots[0].position.y, roots[1].position.y, .001f);
-                Assert.Greater(Mathf.Abs(roots[0].position.x - roots[1].position.x), 2f);
+                Assert.AreEqual(roots[0].position.x, roots[1].position.x, .001f);
             }
             Assert.IsTrue(game.StartMatch(first));
             yield return null;
@@ -109,7 +109,7 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator StationaryBacklineHoldsItsSlotsWithoutMovingTheCombatants()
+        public IEnumerator CrowdedUnitsUseSimulatedXOnBothSides()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
             yield return null;
@@ -124,17 +124,25 @@ namespace ArknightsPlinko.Tests.PlayMode
             }
             sim.Tick(.02f);
             Assert.AreEqual(16, sim.Units.Count);
-            foreach (var u in sim.Units) u.MoveForward(1, 12 / u.Definition.moveSpeed, sim.LaneLength);
+            // Mix identical positions and sub-tile gaps in a single row.
+            for (int i = 0; i < sim.Units.Count; i++)
+            {
+                var u = sim.Units[i];
+                u.MoveForward(1, (12f + i / 4 * .35f) / u.Definition.moveSpeed, sim.LaneLength);
+            }
             var physical = sim.Units.Select(u => u.X).ToArray();
             view.SyncFromSimulation(.033f);
-            var shifts = sim.Units.Select(u => view.DisplayOffset(u.UnitId)).ToArray();
+            var origin = new System.Collections.Generic.List<float>();
             foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
             {
-                var row = sim.Units.Where(u => u.Side == side)
-                    .Select(u => u.X + view.DisplayOffset(u.UnitId)).OrderBy(x => x).ToArray();
-                Assert.Greater(row.Last() - row.First(), 3.4f);
-                for (int i = 1; i < row.Length; i++) Assert.Greater(row[i] - row[i - 1], .26f);
+                var row = sim.Units.Where(u => u.Side == side).OrderBy(u => u.X).ToArray();
+                var name = "SpineUnit_" + row[0].Definition.unitId;
+                var roots = Object.FindObjectsOfType<Transform>().Where(t => t.name == name)
+                    .Select(t => t.position.x).OrderBy(x => x).ToArray();
+                Assert.AreEqual(row.Length, roots.Length);
+                for (int i = 0; i < row.Length; i++) origin.Add(roots[i] - row[i].X);
             }
+            Assert.AreEqual(origin.Min(), origin.Max(), .0001f, "Both sides must use the same world origin.");
             for (int frame = 0; frame < 60; ++frame)
             {
                 view.SyncFromSimulation(.033f);
@@ -143,7 +151,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                     var u = sim.Units[i];
                     Assert.AreEqual(physical[i], u.X);
                     Assert.AreEqual(0f, u.VisualYOffset);
-                    Assert.AreEqual(shifts[i], view.DisplayOffset(u.UnitId), .001f);
+                    Assert.AreEqual(0f, view.DisplayOffset(u.UnitId), .0001f);
                 }
             }
         }
@@ -182,7 +190,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                     var u = casters[i];
                     float x = u.X + view.DisplayOffset(u.UnitId);
                     float delta = (x - before[i]) * u.ForwardDirection;
-                    Assert.That(delta, Is.InRange(0f, u.Definition.moveSpeed * .02f * 1.26f));
+                    Assert.AreEqual(u.Definition.moveSpeed * .02f, delta, .0001f);
                     before[i] = x;
                 }
             }

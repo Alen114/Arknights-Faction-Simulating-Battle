@@ -208,7 +208,7 @@ namespace ArknightsPlinko.Visual
 
         private void OnTerraEvent(TerraEvent e)
         {
-            var pos = new Vector3(_laneOriginX + e.X + DisplayOffset(e.UnitId), _laneBaseY + e.Y, 0);
+            var pos = new Vector3(_laneOriginX + e.X, _laneBaseY + e.Y, 0);
             int dir = e.Side == FactionSide.Left ? 1 : -1;
             switch (e.Cue)
             {
@@ -311,8 +311,7 @@ namespace ArknightsPlinko.Visual
                 owner.Visual is ICombatVisual visual && visual.TryGetAnchor(Muzzle(shot.SourceDefinitionId), out var muzzle))
             {
                 offset = muzzle - new Vector3(_laneOriginX + shot.StartX, _laneBaseY + shot.StartYOffset, 0);
-                float shift = DisplayOffset(shot.SourceUnitId);
-                offset.x = shift + Mathf.Clamp((offset.x - shift) * shot.Direction, -.2f,
+                offset.x = Mathf.Clamp(offset.x * shot.Direction, -.2f,
                     Mathf.Abs(shot.TargetX - shot.StartX) * .72f) * shot.Direction;
                 offset.z = 0;
             }

@@ -73,9 +73,8 @@ namespace ArknightsPlinko.Visual
             public float DieClipDuration;
             public bool IsBoss;
             public float VisualScale;
-            public float DisplayShift, LastSimX;
+            public float LastSimX;
             public float ScorchSize;
-            public bool Placed;
             public Vector3 LastWorldPos;
         }
 
@@ -131,7 +130,6 @@ namespace ArknightsPlinko.Visual
             public Transform StarSpinTransform;
             public bool FollowsFlightAngle;
             public Vector3 BowOffset;
-            public float? FixedAimOffset;
         }
 
         private sealed class GramophoneTowerRig
@@ -393,8 +391,6 @@ namespace ArknightsPlinko.Visual
                 }
             }
             _unitViews.Clear();
-            _formation.Clear();
-            _formationX.Clear();
             _barBounds.Clear();
 
             for (int i = 0; i < _dyingGhosts.Count; i++)
@@ -494,7 +490,7 @@ namespace ArknightsPlinko.Visual
 
             bool directBolt = evt.HitKind == HitEffectKind.ArtsBurst &&
                 (evt.SourceDefinitionId == "enemy_1290_duflm" || evt.SourceDefinitionId == "enemy_1280_sgmag");
-            Vector3 hitPos = new Vector3(_laneOriginX + evt.X + DisplayOffset(evt.UnitId),
+            Vector3 hitPos = new Vector3(_laneOriginX + evt.X,
                 _laneBaseY + evt.VisualYOffset + (directBolt ? ProjectileState.DirectAimHeight : .86f), 0f);
             bool shielded = evt.ShieldAbsorbed > 0f;
             int dir = evt.HitDirection >= 0 ? 1 : -1;
@@ -791,7 +787,7 @@ namespace ArknightsPlinko.Visual
         {
             Sprite orbSp = fxAttackOrbSprite != null ? fxAttackOrbSprite : GetSparkSprite();
             SpawnBurstVfx(
-                new Vector3(_laneOriginX + evt.X + DisplayOffset(evt.UnitId), _laneBaseY + evt.VisualYOffset + 0.65f, 0f),
+                new Vector3(_laneOriginX + evt.X, _laneBaseY + evt.VisualYOffset + 0.65f, 0f),
                 orbSp, new Color(0.28f, 0.98f, 0.64f, 0.92f), 0.28f, 1.25f, 0.30f, 0f, true);
         }
 
@@ -1281,7 +1277,7 @@ namespace ArknightsPlinko.Visual
             {
                 ReserveTowerMeter(_leftTower);
                 ReserveTowerMeter(_rightTower);
-                PlanFormation(units);
+                ReserveHeadSpace(units);
             }
 
             for (int i = 0; i < units.Count; i++)
@@ -1298,11 +1294,8 @@ namespace ArknightsPlinko.Visual
                 // Simulation stops at victory, so finished bodies no longer age out via Tick().
                 if (entry.DeathComplete) continue;
 
-                if (_sim.SingleLine && _formationX.TryGetValue(u.UnitId, out float displayX))
-                    entry.DisplayShift = displayX - u.X;
                 entry.LastSimX = u.X;
-                entry.Placed = true;
-                Vector3 worldPos = new Vector3(_laneOriginX + u.X + entry.DisplayShift, _laneBaseY + u.VisualYOffset, 0f);
+                Vector3 worldPos = new Vector3(_laneOriginX + u.X, _laneBaseY + u.VisualYOffset, 0f);
                 entry.LastWorldPos = worldPos;
                 entry.SecondForm = u.SecondForm;
                 entry.Visual.SetWorldPosition(worldPos.x, worldPos.y);
@@ -1551,21 +1544,16 @@ namespace ArknightsPlinko.Visual
                 if (!_projectileViews.TryGetValue(p.ProjectileId, out ProjectileViewEntry entry))
                 {
                     entry = CreateProjectileView(p, whiteSprite, orbSprite);
-                    // Straight shots retain the displayed aim point even if the target
-                    // moves in the formation or is removed before this shot arrives.
-                    if (!p.TargetsBase && !p.IsHoming && p.ArcHeight == 0f)
-                        entry.FixedAimOffset = DisplayOffset(p.TargetUnitId);
                     _projectileViews[p.ProjectileId] = entry;
                 }
 
                 float yH = _laneBaseY + p.VisualYOffset;
-                float targetShift = entry.FixedAimOffset ?? (p.TargetsBase ? 0f : DisplayOffset(p.TargetUnitId));
-                entry.Root.transform.position = new Vector3(_laneOriginX + p.X + targetShift * p.FlightProgress, yH, 0f) + LaunchOffset(p, out float angle)
+                entry.Root.transform.position = new Vector3(_laneOriginX + p.X, yH, 0f) + LaunchOffset(p, out float angle)
                     + entry.BowOffset * (1f - p.FlightProgress);
                 if (entry.BowOffset != Vector3.zero)
                 {
                     float dy = p.EndYOffset - p.StartYOffset - entry.BowOffset.y + 4 * p.ArcHeight * (1 - 2 * p.FlightProgress);
-                    angle = Mathf.Atan2(dy, p.TargetX + targetShift - p.StartX - entry.BowOffset.x) * Mathf.Rad2Deg;
+                    angle = Mathf.Atan2(dy, p.TargetX - p.StartX - entry.BowOffset.x) * Mathf.Rad2Deg;
                 }
                 if (entry.FollowsFlightAngle && entry.VisualTransform != null)
                 {

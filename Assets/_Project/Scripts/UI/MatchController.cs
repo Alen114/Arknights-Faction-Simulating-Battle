@@ -246,7 +246,6 @@ namespace ArknightsPlinko.UI
         private Vector3 CombatTextPosition(int id, float x, float offset)
         {
             float height = battlePresenter != null ? battlePresenter.CombatTextHeight(id) : 2.16f;
-            if (battlePresenter != null) x += battlePresenter.DisplayOffset(id);
             return new Vector3(battleLaneOriginX + x, battleLaneBaseY + offset + height, 0f);
         }
 
