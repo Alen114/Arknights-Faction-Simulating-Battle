@@ -330,12 +330,37 @@ namespace ArknightsPlinko.Battle
             }
         }
 
+        // Only absorb rounding error from subtracting two lane coordinates.
+        // No reach extension for the unit that happened to start the animation.
+        private static bool InMeleeReach(BattleUnitState attacker, float x, float reach)
+        {
+            const float epsilon = .00001f;
+            float ahead = (x - attacker.X) * attacker.ForwardDirection;
+            return ahead >= -epsilon && ahead <= reach + epsilon;
+        }
+
+        // Take a fresh snapshot per impact, before a death can create an ember or passengers.
+        private void CollectMeleeSweep(BattleUnitState attacker, float reach, List<BattleUnitState> output)
+        {
+            output.Clear();
+            foreach (var u in _units)
+                if (u.Side != attacker.Side && u.Targetable && !u.IsInvincible && InMeleeReach(attacker, u.X, reach))
+                    output.Add(u);
+        }
+
+        private static bool UsesProjectile(BattleUnitState unit, AttackMode mode) =>
+            mode == AttackMode.Grenade || mode == AttackMode.BloodShot ||
+            (mode != AttackMode.LeaderMelee && (unit.Ability == UnitAbility.Eblana ||
+                unit.Definition.archetype == UnitArchetype.Ranged) && unit.Definition.projectileSpeed > 0f);
+
         private bool TryAcquireTargetForWindup(BattleUnitState attacker, out int targetUnitId, out bool targetIsBase)
         {
             targetUnitId = 0;
             targetIsBase = false;
 
             float range = attacker.Reach;
+            bool forwardOnly = _setup.meleeHitsAllInReach && !attacker.SecondForm &&
+                (attacker.Ability == UnitAbility.Eblana || !UsesProjectile(attacker, AttackMode.Normal));
             BattleUnitState bestUnit = null;
             float bestAbsDist = float.MaxValue;
 
@@ -344,7 +369,8 @@ namespace ArknightsPlinko.Battle
                 BattleUnitState candidate = _units[i];
                 if (candidate.Side == attacker.Side || !candidate.Targetable) continue;
                 float signedDist = (candidate.X - attacker.X) * attacker.ForwardDirection;
-                if (signedDist >= -MeleeBackDetectMargin && signedDist <= range)
+                if (forwardOnly ? !candidate.IsInvincible && InMeleeReach(attacker, candidate.X, range)
+                    : signedDist >= -MeleeBackDetectMargin && signedDist <= range)
                 {
                     float absDist = Mathf.Abs(candidate.X - attacker.X);
                     if (bestUnit != null && bestUnit.IsBlade && !candidate.IsBlade) continue;
@@ -366,7 +392,8 @@ namespace ArknightsPlinko.Battle
 
             BaseTowerState enemyBase = attacker.Side == FactionSide.Left ? RightBase : LeftBase;
             float baseDist = (enemyBase.X - attacker.X) * attacker.ForwardDirection;
-            if (enemyBase.IsAlive && baseDist >= -MeleeBackDetectMargin && baseDist <= range)
+            if (enemyBase.IsAlive && (forwardOnly ? InMeleeReach(attacker, enemyBase.X, range)
+                : baseDist >= -MeleeBackDetectMargin && baseDist <= range))
             {
                 targetIsBase = true;
                 return true;
@@ -385,8 +412,7 @@ namespace ArknightsPlinko.Battle
                 return CastTerraSkill(attacker);
             if (attacker.Ability == UnitAbility.Zaaro) return StrikeWolf(attacker, false);
             bool grenade = attacker.Mode == AttackMode.Grenade;
-            bool isRanged = grenade || attacker.Mode == AttackMode.BloodShot ||
-                (attacker.Ability == UnitAbility.Eblana || attacker.Definition.archetype == UnitArchetype.Ranged) && attacker.Definition.projectileSpeed > 0f;
+            bool isRanged = UsesProjectile(attacker, attacker.Mode);
             float damage = (grenade ? attacker.Skull.grenadeDamage * (attacker.Enraged ? attacker.Skull.rageAttack : 1f) : attacker.Power) * attackMultiplier;
             CollectTargetsForImpact(attacker, isRanged, _targetScratch);
             BaseTowerState enemyBase = attacker.Side == FactionSide.Left ? RightBase : LeftBase;
@@ -433,7 +459,8 @@ namespace ArknightsPlinko.Battle
                         : HitEffectKind.MeleeSlash;
                     for (int i = 0; i < _targetScratch.Count; i++)
                     {
-                        float dealt = attacker.Mode == AttackMode.Slam && i > 0 ? damage * attacker.Skull.secondaryDamageMultiplier : damage;
+                        float dealt = !_setup.meleeHitsAllInReach && attacker.Mode == AttackMode.Slam && i > 0
+                            ? damage * attacker.Skull.secondaryDamageMultiplier : damage;
                         ApplyHitToUnit(_targetScratch[i], dealt, attacker.ForwardDirection * attacker.Definition.knockbackForce, MeleeEffect(attacker, meleeHitKind), attacker.ForwardDirection,
                             sourceDefinitionId: attacker.Definition.unitId);
                         if (attacker.NearFlame)
@@ -451,7 +478,10 @@ namespace ArknightsPlinko.Battle
             float baseReachGrace = isRanged
                 ? RangedImpactReachGrace
                 : (attacker.LockedTargetIsBase ? MeleeLockedTargetMaxGrace : MeleeImpactReachGrace);
-            if (!enemyBase.IsAlive || baseDist < -MeleeImpactBackGrace || baseDist > (attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : attacker.Reach + baseReachGrace))
+            bool inBaseRange = !isRanged && _setup.meleeHitsAllInReach
+                ? InMeleeReach(attacker, enemyBase.X, MeleeReach(attacker))
+                : baseDist >= -MeleeImpactBackGrace && baseDist <= (attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : attacker.Reach + baseReachGrace);
+            if (!enemyBase.IsAlive || !inBaseRange)
             {
                 attacker.ClearTargetLock();
                 return false;
@@ -569,8 +599,16 @@ namespace ArknightsPlinko.Battle
             }
         }
 
+        private static float MeleeReach(BattleUnitState attacker) =>
+            attacker.Mode == AttackMode.Slam ? attacker.Skull.slamRadius : attacker.Reach;
+
         private void CollectTargetsForImpact(BattleUnitState attacker, bool isRanged, List<BattleUnitState> output)
         {
+            if (!isRanged && _setup.meleeHitsAllInReach)
+            {
+                CollectMeleeSweep(attacker, MeleeReach(attacker), output);
+                return;
+            }
             output.Clear();
             float range = attacker.Reach;
             float backMargin = isRanged ? MeleeBackDetectMargin : MeleeImpactBackGrace;

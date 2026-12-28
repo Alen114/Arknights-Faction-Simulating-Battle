@@ -82,6 +82,8 @@ namespace ArknightsPlinko.Tests.EditMode
         {
             var first = Resources.Load<MatchSetupSO>("Episodes/EP01/MatchSetup_EP01");
             Assert.AreNotSame(first.plinkoConfig, match.plinkoConfig);
+            Assert.IsFalse(first.meleeHitsAllInReach);
+            Assert.IsTrue(match.meleeHitsAllInReach);
             Assert.AreEqual(0, first.towerRangeOverride);
             Assert.AreEqual(8, sim.LeftBase.AttackRange);
             Assert.AreEqual(8, sim.RightBase.AttackRange);
@@ -763,6 +765,67 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(1f, target.AnimationSpeed);
         }
 
+        [TestCase(Left, 1)]
+        [TestCase(Left, 3)]
+        [TestCase(Right, 1)]
+        [TestCase(Right, 3)]
+        [TestCase(Left, 4)]
+        [TestCase(Right, 4)]
+        public void EveryMeleeStrikeCoversTheWholeFrontIncludingItsExactBoundary(FactionSide side, int tier)
+        {
+            var enemy = side == Left ? Right : Left;
+            int sign = side == Left ? 1 : -1;
+            bool spear = side == Left && tier == 4;
+            var definition = (side == Left ? match.leftFaction : match.rightFaction).roster[tier - 1];
+            float reach = spear ? fire.spearReach : definition.attackRange;
+            BattleUnitState At(float distance) => Put(enemy, 1, 20f + distance * sign, 1000);
+            var crowd = new[] { At(0f), At(.1f), At(.1f), At(.65f), At(reach * .8f), At(reach) };
+            var outside = At(reach + .01f);
+            var behind = At(-.01f);
+            var ally = Put(side, 1, 20 + .25f * sign, 1000);
+            var unit = Put(side, tier, 20);
+            // The unit which triggered the windup has left. It has no special reach.
+            unit.BeginWindup(outside.UnitId);
+            if (spear) Call("StrikeSpear", unit, false);
+            else Call("ExecuteUnitAttack", unit, 1f);
+            var dealt = hits.Where(h => h.SourceDefinitionId == unit.Definition.unitId).ToArray();
+            CollectionAssert.AreEquivalent(crowd.Select(u => u.UnitId), dealt.Select(h => h.UnitId));
+            foreach (var victim in crowd) Assert.AreEqual(1000f - unit.Power, victim.CurrentHp, .001f);
+            foreach (var skipped in new[] { outside, behind, ally }) Assert.AreEqual(1000f, skipped.CurrentHp);
+        }
+
+        [Test]
+        public void NoMeleeWindupForSomeoneBehindTheAttacker()
+        {
+            Put(Right, 1, 19.8f, 1000);
+            var unit = Put(Left, 1, 20f);
+            Step(1);
+            Assert.AreEqual(UnitActionPhase.Move, unit.Phase);
+            Assert.Greater(unit.X, 20f);
+        }
+
+        [Test]
+        public void EmpoweredSpearRechecksEveryEnemyWhenThrusting()
+        {
+            var group = Enumerable.Range(0, 6).Select(i => Put(Right, 1, 21f, 3000)).ToArray();
+            var entering = Put(Right, 1, 22.3f, 3000);
+            var leader = Put(Left, 4, 20f);
+            Hit(leader, leader.MaxHp * .55f);
+            Call("StartTerraSkill", leader);
+            Assert.IsTrue(leader.Kindled);
+            Call("StrikeSpear", leader, false);
+            foreach (var target in new[] { entering, group[0] })
+            {
+                target.Definition.moveSpeed = 1f;
+                target.MoveForward(1f, 1.2f, sim.LaneLength);
+            }
+            Call("StrikeSpear", leader, true);
+            CollectionAssert.AreEquivalent(group.Select(u => u.UnitId),
+                hits.Where(h => h.HitKind == HitEffectKind.LeaderSweep).Select(h => h.UnitId));
+            CollectionAssert.AreEquivalent(group.Skip(1).Append(entering).Select(u => u.UnitId),
+                hits.Where(h => h.HitKind == HitEffectKind.LeaderThrust).Select(h => h.UnitId));
+        }
+
         [Test]
         public void BothClawsHitEveryEnemyInTheCrowdOnceAtFullPower()
         {
@@ -790,8 +853,8 @@ namespace ArknightsPlinko.Tests.EditMode
         public void SecondClawSamplesTheCrowdAgainAtImpact()
         {
             var front = Put(Left, 1, 20, 1000);
-            var crossing = Put(Left, 1, 21.25f, 1000);
-            var entering = Put(Left, 1, 18.25f, 1000);
+            var crossing = Put(Left, 1, 21.75f, 1000);
+            var entering = Put(Left, 1, 17.25f, 1000);
             var wolf = Put(Right, 4, 22);
             wolf.BeginWindup(front.UnitId);
             Call("StrikeWolf", wolf, false);
@@ -809,22 +872,23 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
-        public void ClawNeighboursMustBeCloseToTheImpactAndInReach()
+        public void ClawCoversSeparatedRanksWithoutExtendingPastTheWolfReach()
         {
-            var front = Put(Left, 1, 20, 1000);
-            var edge = Put(Left, 1, 18.5f, 1000);
-            var tooFar = Put(Left, 1, 18.45f, 1000);
+            var front = Put(Left, 1, 21, 1000);
+            var edge = Put(Left, 1, 17.5f, 1000);
+            var tooFar = Put(Left, 1, 17.45f, 1000);
             var wolf = Put(Right, 4, 22);
             wolf.BeginWindup(front.UnitId);
             Call("StrikeWolf", wolf, false);
             Assert.AreEqual(edge.MaxHp - 158f, edge.CurrentHp);
             Assert.AreEqual(tooFar.MaxHp, tooFar.CurrentHp);
 
-            // A locked victim near maximum reach must not extend the claw into the backline.
-            var back = Put(Left, 2, 17.3f, 1000);
+            Assert.AreEqual(front.MaxHp - 158f, front.CurrentHp);
             wolf.BeginWindup(edge.UnitId);
             Call("StrikeWolf", wolf, true);
-            Assert.AreEqual(back.MaxHp, back.CurrentHp);
+            Assert.AreEqual(front.MaxHp - 316f, front.CurrentHp);
+            Assert.AreEqual(edge.MaxHp - 316f, edge.CurrentHp);
+            Assert.AreEqual(tooFar.MaxHp, tooFar.CurrentHp);
         }
 
         [Test]

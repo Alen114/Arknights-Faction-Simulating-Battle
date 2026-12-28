@@ -19,6 +19,7 @@ MonoBehaviour:
   plinkoConfig: {fileID: 11400000, guid: 89197ac7c3c206b409d9f33b82438e45, type: 2}
   laneLength: 40
   maxUnitsPerSide: 120
+  meleeHitsAllInReach: 1
   secondBossUnlockAtSeconds: 0
   minimumUpperFireInterval: 1.5
   towerRangeOverride: 8

@@ -132,24 +132,31 @@ namespace ArknightsPlinko.Battle
             }
         }
 
-        // B_Attack hits on frames 19 and 28. Stay on the first victim while it
-        // is valid. If it fell or escaped, the next claw can catch the next rank.
+        // B_Attack hits on frames 19 and 28. Each claw samples the lane independently.
         private bool StrikeWolf(BattleUnitState wolf, bool second)
         {
-            wolf.SecondStrike = false;
+            // Even a missed opening swing can connect on the follow-through.
+            wolf.SecondStrike = !second;
             var kind = second ? HitEffectKind.WolfSecond : HitEffectKind.ArtsBurst;
             bool hitTower = wolf.LockedTargetIsBase &&
                 Mathf.Abs(EnemyBaseX(wolf.Side) - wolf.X) <= wolf.Reach + RangedImpactReachGrace;
-            if (!hitTower)
+            if (_setup.meleeHitsAllInReach)
+            {
+                wolf.ClearTargetLock();
+                CollectMeleeSweep(wolf, wolf.Reach, _area);
+                foreach (var victim in _area)
+                    ApplyHitToUnit(victim, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
+
+                // Defenders absorb the swing. A later claw can reach an undefended tower.
+                hitTower = _area.Count == 0;
+                if (hitTower && !InMeleeReach(wolf, EnemyBaseX(wolf.Side), wolf.Reach)) return !second;
+            }
+            else if (!hitTower)
             {
                 var target = FindAliveUnitById(wolf.LockedTargetUnitId);
                 if (target == null || !target.Targetable || Mathf.Abs(target.X - wolf.X) > wolf.Reach + RangedImpactReachGrace)
                 {
-                    if (!TryAcquireTargetForWindup(wolf, out int next, out hitTower))
-                    {
-                        wolf.SecondStrike = !second;
-                        return !second;
-                    }
+                    if (!TryAcquireTargetForWindup(wolf, out int next, out hitTower)) return !second;
                     target = hitTower ? null : FindAliveUnitById(next);
                     if (!second && !hitTower) wolf.Relock(next);
                 }
@@ -158,7 +165,6 @@ namespace ArknightsPlinko.Battle
             if (hitTower)
                 ApplyHitToBase(wolf.Side == FactionSide.Left ? RightBase : LeftBase, wolf.Power, kind, wolf.Definition.unitId);
             if (second) _bus.Publish(new TerraEvent(TerraCue.WolfStrike, wolf.Side, wolf.X, wolf.VisualYOffset));
-            wolf.SecondStrike = !second;
             return true;
         }
 

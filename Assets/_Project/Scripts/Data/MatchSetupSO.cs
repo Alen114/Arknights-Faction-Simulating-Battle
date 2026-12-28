@@ -17,6 +17,8 @@ namespace ArknightsPlinko.Data
 
         [Min(10f)] public float laneLength = 40f;
         [Min(10)] public int maxUnitsPerSide = 120;
+        [Tooltip("每段近战命中正前方射程内的全部可受击敌军，忽略主目标、人数上限和溅射衰减。")]
+        public bool meleeHitsAllInReach;
         [Tooltip("0 沿用不限额规则。大于 0 时，每侧首领上限从 1 名在指定战斗秒数后增至 2 名。")]
         [Min(0)] public float secondBossUnlockAtSeconds;
         [Tooltip("上层常规发射的最短间隔（秒），0 保留原节奏。分裂回运不受影响。")]

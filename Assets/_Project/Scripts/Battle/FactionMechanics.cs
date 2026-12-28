@@ -284,10 +284,16 @@ namespace ArknightsPlinko.Battle
             }
             if (unit.IsCleaner && !tower && unit.CleanerReady) BeginExecution(unit);
             if (unit.Executing && !tower) id = ExecutionTarget(unit)?.UnitId ?? id;
-            if (unit.Ability == UnitAbility.Eblana && !tower &&
-                Mathf.Abs(FindAliveUnitById(id).X - unit.X) <= Fire(unit.Side).spearReach)
-                mode = AttackMode.LeaderMelee;
+            if (unit.Ability == UnitAbility.Eblana && !tower)
+            {
+                float targetX = FindAliveUnitById(id).X;
+                float reach = Fire(unit.Side).spearReach;
+                if (_setup.meleeHitsAllInReach ? InMeleeReach(unit, targetX, reach) : Mathf.Abs(targetX - unit.X) <= reach)
+                    mode = AttackMode.LeaderMelee;
+            }
             if (unit.Ability == UnitAbility.FamilyCar && !tower) unit.CarEngaged = true;
+            // Proximity selects an animation, never a privileged victim for a sweep.
+            if (_setup.meleeHitsAllInReach && !UsesProjectile(unit, mode)) id = 0;
             StartWindup(unit, mode, id, tower);
             return true;
         }

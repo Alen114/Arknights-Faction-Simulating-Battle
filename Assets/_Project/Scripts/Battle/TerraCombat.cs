@@ -400,21 +400,27 @@ namespace ArknightsPlinko.Battle
             var rules = Fire(caster.Side);
             caster.SecondStrike = caster.Kindled && !second;
             caster.ClearTargetLock();
-            _area.Clear();
-            foreach (var enemy in _units)
+            if (_setup.meleeHitsAllInReach)
+                CollectMeleeSweep(caster, rules.spearReach, _area);
+            else
             {
-                if (enemy.Side == caster.Side || !enemy.Targetable) continue;
-                float distance = (enemy.X - caster.X) * caster.ForwardDirection;
-                if (distance >= -MeleeImpactBackGrace && distance <= rules.spearReach + .35f) _area.Add(enemy);
+                _area.Clear();
+                foreach (var enemy in _units)
+                {
+                    if (enemy.Side == caster.Side || !enemy.Targetable) continue;
+                    float distance = (enemy.X - caster.X) * caster.ForwardDirection;
+                    if (distance >= -MeleeImpactBackGrace && distance <= rules.spearReach + .35f) _area.Add(enemy);
+                }
+                _area.Sort((a, b) =>
+                {
+                    int cmp = Mathf.Abs(a.X - caster.X).CompareTo(Mathf.Abs(b.X - caster.X));
+                    return cmp == 0 ? a.UnitId.CompareTo(b.UnitId) : cmp;
+                });
             }
-            _area.Sort((a, b) =>
-            {
-                int cmp = Mathf.Abs(a.X - caster.X).CompareTo(Mathf.Abs(b.X - caster.X));
-                return cmp == 0 ? a.UnitId.CompareTo(b.UnitId) : cmp;
-            });
             var kind = !caster.Kindled ? HitEffectKind.LeaderSpear :
                 second ? HitEffectKind.LeaderThrust : HitEffectKind.LeaderSweep;
-            for (int i = 0; i < Mathf.Min(rules.spearTargets, _area.Count); i++)
+            int count = _setup.meleeHitsAllInReach ? _area.Count : Mathf.Min(rules.spearTargets, _area.Count);
+            for (int i = 0; i < count; i++)
             {
                 float push = caster.SecondStrike ? 0 : caster.ForwardDirection * caster.Definition.knockbackForce;
                 var target = _area[i];
