@@ -614,6 +614,33 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(HitEffectKind.WolfSecond, hits.Last().HitKind);
         }
 
+        [TestCase(Left)]
+        [TestCase(Right)]
+        public void CasterBoltsUseStraightLinesWithoutHoming(FactionSide side)
+        {
+            var caster = Put(side, 2, side == Left ? 17 : 23);
+            var enemy = side == Left ? Right : Left;
+            var target = Put(enemy, 1, side == Left ? 23 : 17, 5000);
+            Put(enemy, 1, side == Left ? 22 : 18, 5000);
+            Call("StartWindup", caster, AttackMode.Normal, target.UnitId, false);
+            Call("ExecuteUnitAttack", caster, 1f);
+            var shots = sim.Projectiles.Where(p => p.SourceUnitId == caster.UnitId).ToArray();
+            Assert.AreEqual(side == Left ? 1 : 2, shots.Length);
+            foreach (var p in shots)
+            {
+                Assert.IsFalse(p.IsHoming);
+                Assert.AreEqual(0f, p.ArcHeight);
+                Assert.AreEqual(ProjectileState.DirectAimHeight, p.EndYOffset);
+                float angle = p.FlightAngleDeg;
+                for (int i = 0; i < 8; ++i)
+                {
+                    Assert.IsFalse(p.Advance(.02f));
+                    Assert.AreEqual(Mathf.Lerp(p.StartYOffset, p.EndYOffset, p.FlightProgress), p.VisualYOffset, .0001f);
+                    Assert.AreEqual(angle, p.FlightAngleDeg, .0001f);
+                }
+            }
+        }
+
         [Test]
         public void IgniterAlreadyAimingAtTheTowerDoesNotShootANewArrival()
         {
@@ -623,6 +650,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Call("ExecuteUnitAttack", unit, 1f);
             var shot = sim.Projectiles.Single(p => p.SourceUnitId == unit.UnitId);
             Assert.IsTrue(shot.TargetsBase);
+            Assert.AreEqual(0, shot.ArcHeight);
             Assert.AreEqual(unit.Power, shot.Damage);
         }
 
@@ -640,6 +668,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Call("ExecuteUnitAttack", unit, 1f);
             var shots = sim.Projectiles.Where(p => p.SourceUnitId == unit.UnitId).ToList();
             Assert.AreEqual(2, shots.Count);
+            Assert.IsTrue(shots.All(p => leader ? p.ArcHeight > 0 : p.ArcHeight == 0));
             Assert.AreEqual(enemies, shots.Count(p => !p.TargetsBase));
             if (enemies == 1) Assert.AreEqual(leader ? fire.secondaryDamage : unit.Power, shots.Single(p => p.TargetsBase).Damage);
         }

@@ -6,6 +6,7 @@ namespace ArknightsPlinko.Battle
     public sealed class ProjectileState
     {
         public const float DefaultSingleHitRadius = 0.68f;
+        public const float DirectAimHeight = 1.15f;
         public const float DefaultArtillerySplashRadius = 1.45f;
 
         private readonly float _duration;

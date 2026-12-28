@@ -220,7 +220,7 @@ namespace ArknightsPlinko.Battle
             if (unit.Definition.archetype == UnitArchetype.Ranged || unit.SecondForm)
             {
                 drone.ShotInFlight = true;
-                SpawnUnitParabolicProjectile(unit, drone.X, drone.VisualYOffset, unit.Power, drone.UnitId, false);
+                SpawnUnitProjectile(unit, drone.X, drone.VisualYOffset, unit.Power, drone.UnitId, false);
             }
             else FinishSponsor(drone);
             unit.ClearTargetLock();

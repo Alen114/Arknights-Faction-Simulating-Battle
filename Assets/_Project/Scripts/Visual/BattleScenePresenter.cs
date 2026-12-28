@@ -128,6 +128,7 @@ namespace ArknightsPlinko.Visual
             public Transform StarSpinTransform;
             public bool FollowsFlightAngle;
             public Vector3 BowOffset;
+            public float? FixedAimOffset;
         }
 
         private sealed class GramophoneTowerRig
@@ -486,8 +487,10 @@ namespace ArknightsPlinko.Visual
                 entry.Visual.TriggerHitReact(evt.HitDirection, heavy);
             }
 
+            bool directBolt = evt.HitKind == HitEffectKind.ArtsBurst &&
+                (evt.SourceDefinitionId == "enemy_1290_duflm" || evt.SourceDefinitionId == "enemy_1280_sgmag");
             Vector3 hitPos = new Vector3(_laneOriginX + evt.X + DisplayOffset(evt.UnitId),
-                _laneBaseY + evt.VisualYOffset + 0.86f, 0f);
+                _laneBaseY + evt.VisualYOffset + (directBolt ? ProjectileState.DirectAimHeight : .86f), 0f);
             bool shielded = evt.ShieldAbsorbed > 0f;
             int dir = evt.HitDirection >= 0 ? 1 : -1;
 
@@ -1540,11 +1543,15 @@ namespace ArknightsPlinko.Visual
                 if (!_projectileViews.TryGetValue(p.ProjectileId, out ProjectileViewEntry entry))
                 {
                     entry = CreateProjectileView(p, whiteSprite, orbSprite);
+                    // Straight shots retain the displayed aim point even if the target
+                    // moves in the formation or is removed before this shot arrives.
+                    if (!p.TargetsBase && !p.IsHoming && p.ArcHeight == 0f)
+                        entry.FixedAimOffset = DisplayOffset(p.TargetUnitId);
                     _projectileViews[p.ProjectileId] = entry;
                 }
 
                 float yH = _laneBaseY + p.VisualYOffset;
-                float targetShift = p.TargetsBase ? 0f : DisplayOffset(p.TargetUnitId);
+                float targetShift = entry.FixedAimOffset ?? (p.TargetsBase ? 0f : DisplayOffset(p.TargetUnitId));
                 entry.Root.transform.position = new Vector3(_laneOriginX + p.X + targetShift * p.FlightProgress, yH, 0f) + LaunchOffset(p, out float angle)
                     + entry.BowOffset * (1f - p.FlightProgress);
                 if (entry.BowOffset != Vector3.zero)

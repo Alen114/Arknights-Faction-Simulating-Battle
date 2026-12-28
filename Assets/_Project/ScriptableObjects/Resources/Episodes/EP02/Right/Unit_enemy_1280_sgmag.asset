@@ -34,7 +34,7 @@ MonoBehaviour:
   knockbackResist: 0.1
   projectileSpeed: 16
   projectileKind: 4
-  projectileArcHeight: 0.42
+  projectileArcHeight: 0
   projectileSplashRadius: 0
   visualScale: 0.5
   placeholderColor: {r: 0.9843137, g: 0.39607844, b: 0.34509805, a: 1}

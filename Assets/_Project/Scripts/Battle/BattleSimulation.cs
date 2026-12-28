@@ -413,7 +413,7 @@ namespace ArknightsPlinko.Battle
                         // A tower uses one of the existing projectiles. Only unit hits can
                         // receive family bonuses or trigger the cleaner's execution damage.
                         targets = Mathf.Min(targets, shots - 1);
-                        SpawnUnitParabolicProjectile(attacker, enemyBase.X, .35f,
+                        SpawnUnitProjectile(attacker, enemyBase.X, .35f,
                             lockedTower ? attacker.Power : extra, -1, true);
                     }
                     for (int i = 0; i < targets; i++)
@@ -423,7 +423,7 @@ namespace ArknightsPlinko.Battle
                         float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
                         float hit = attacker.IsCleaner && attacker.Executing ? Family(attacker.Side).executionDamage :
                             attacker.Ability == UnitAbility.Eblana && (i > 0 || lockedTower) ? extra : damage;
-                        SpawnUnitParabolicProjectile(attacker, aimX, t.VisualYOffset, hit, t.UnitId, false);
+                        SpawnUnitProjectile(attacker, aimX, t.VisualYOffset, hit, t.UnitId, false);
                     }
                 }
                 else
@@ -459,7 +459,7 @@ namespace ArknightsPlinko.Battle
 
             if (isRanged)
             {
-                SpawnUnitParabolicProjectile(attacker, enemyBase.X, 0.35f, damage, -1, true);
+                SpawnUnitProjectile(attacker, enemyBase.X, 0.35f, damage, -1, true);
             }
             else
             {
@@ -479,7 +479,7 @@ namespace ArknightsPlinko.Battle
             return attacker.IsKnight ? HitEffectKind.BloodStrike : fallback;
         }
 
-        private void SpawnUnitParabolicProjectile(
+        private void SpawnUnitProjectile(
             BattleUnitState attacker,
             float aimX,
             float targetVisualYOffset,
@@ -497,7 +497,8 @@ namespace ArknightsPlinko.Battle
             float startY = attacker.VisualYOffset + 0.95f;
             float endY = targetsBase
                 ? (kind == ProjectileVisualKind.ArtilleryShell ? 0.45f : 1.15f)
-                : (targetVisualYOffset + (kind == ProjectileVisualKind.ArtilleryShell ? 0.25f : 0.62f));
+                : targetVisualYOffset + (arcHeight == 0f ? ProjectileState.DirectAimHeight :
+                    kind == ProjectileVisualKind.ArtilleryShell ? 0.25f : 0.62f);
 
             _projectiles.Add(new ProjectileState(
                 _nextProjectileId++,
@@ -531,7 +532,10 @@ namespace ArknightsPlinko.Battle
 
         private static float ResolveProjectileArcHeight(UnitDefinitionSO def, ProjectileVisualKind kind, float distance)
         {
-            if (def != null && def.projectileArcHeight > 0f)
+            // These two casters use zero as a literal straight trajectory. Older units
+            // keep their visual-kind fallback when the serialized height is zero.
+            if (def != null && (def.projectileArcHeight > 0f ||
+                def.ability == UnitAbility.Igniter || def.ability == UnitAbility.FamilyCaster))
             {
                 return def.projectileArcHeight;
             }
@@ -722,7 +726,7 @@ namespace ArknightsPlinko.Battle
                 }
                 else
                 {
-                    // Parabolic non-homing arrow / bolt / arts orb:
+                    // Non-homing arrow / bolt / arts orb:
                     // Shots aimed at the tall stationary base tower hit the tower; unit-aimed shots use pure spatial check so moving enemies can dodge!
                     if (proj.TargetsBase)
                     {
