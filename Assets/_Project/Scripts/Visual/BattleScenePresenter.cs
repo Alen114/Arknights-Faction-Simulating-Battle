@@ -72,6 +72,7 @@ namespace ArknightsPlinko.Visual
             public bool IsBoss;
             public float VisualScale;
             public float DisplayShift, LastSimX;
+            public float ScorchSize;
             public bool Placed;
             public Vector3 LastWorldPos;
         }
@@ -498,6 +499,8 @@ namespace ArknightsPlinko.Visual
                 Flash(KnightFx + (entry.SecondForm ? "c2_buff_01" : "c1_buff_01"),
                     entry.LastWorldPos, 0.48f, 1.6f, -dir, entry);
             if (entry != null && entry.BladeSeen) Flash(BladeFx + "hit_01", hitPos, 0.65f, 0.9f, dir);
+            if (evt.HitKind == HitEffectKind.Scorch && ScorchImpact(entry,
+                new Vector3(hitPos.x, _laneBaseY + evt.VisualYOffset, 0f), dir)) return;
             if (entry != null && entry.ShieldFill != null && shielded && entry.AuraFx != null &&
                 entry.AuraFx.name == Leader + "skill_02_shield_01")
                 Flash(Leader + "skill_02_shield_hit_01", entry.LastWorldPos, .5f, 2.14f, -dir, entry);

@@ -191,6 +191,8 @@ namespace ArknightsPlinko.Visual.Spine38
         private Color _tint = Color.white;
         private string IdleClip => _kindled ? "Idle_b" : _secondForm ? "B_Idle" : _map.idleAnimation;
 
+        public Vector2 BodySize => _meshRenderer != null ? (Vector2)_meshRenderer.bounds.size : Vector2.zero;
+
         public bool TryGetAnchor(string name, out Vector3 world)
             => TryGetMount(name, out world, out _);
 

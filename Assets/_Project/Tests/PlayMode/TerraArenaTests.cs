@@ -490,6 +490,46 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ScorchBurstsFitTheVictimAndOutliveALethalHit()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            game.ManualSpawnUnit(FactionSide.Right, 0);
+            game.ManualSpawnUnit(FactionSide.Right, 3);
+            var sim = game.Simulation;
+            sim.Tick(.02f);
+            var wolf = sim.Units.Single(u => u.Definition.tier == 4);
+            var soldier = sim.Units.Single(u => u.Definition.tier == 1);
+            soldier.MoveForward(1, 12f / soldier.Definition.moveSpeed, sim.LaneLength);
+            wolf.MoveForward(1, 7f / wolf.Definition.moveSpeed, sim.LaneLength);
+            yield return null;
+            yield return null;
+            var ignite = typeof(BattleSimulation).GetMethod("AddBurn",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            foreach (var unit in new[] { soldier, wolf })
+                ignite.Invoke(sim, new object[] { unit, setup.leftFaction.factionSkill, 500f });
+            yield return null;
+            var rings = Object.FindObjectsOfType<Transform>().Where(t => t.name == "common_firedamage_hit")
+                .OrderBy(t => t.position.x).ToArray();
+            Assert.IsFalse(soldier.IsAlive);
+            Assert.AreEqual(wolf.MaxHp - 400f, wolf.CurrentHp);
+            Assert.AreEqual(2, rings.Length);
+            Assert.Greater(rings[0].localScale.x, 1.16f);
+            Assert.Greater(rings[1].localScale.x, rings[0].localScale.x * 1.3f);
+            Assert.Greater(rings[1].position.y, rings[0].position.y);
+            var residual = GameObject.Find("SpineUnit_enemy_1535_wlfmster").transform.Find("common_firedamage_debuff");
+            Assert.NotNull(residual);
+            Assert.Greater(residual.localScale.x, 1f);
+            game.RestartMatch();
+            yield return null;
+            Assert.IsNull(GameObject.Find("common_firedamage_hit"));
+            Assert.IsNull(GameObject.Find("common_firedamage_debuff"));
+        }
+
+        [UnityTest]
         public IEnumerator CleanerMeterClearsBothTowerFramesAndSettlesAfterLeaving()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

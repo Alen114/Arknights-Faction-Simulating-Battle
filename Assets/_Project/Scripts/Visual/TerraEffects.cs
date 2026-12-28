@@ -7,6 +7,7 @@ namespace ArknightsPlinko.Visual
 {
     public interface ITerraMount
     {
+        Vector2 BodySize { get; }
         bool TryGetMount(string boneName, out Vector3 position, out float localAngle);
     }
 
@@ -161,11 +162,31 @@ namespace ArknightsPlinko.Visual
             }
         }
 
+        // Use the skeleton alone. A weapon at full extension, a shield, or another
+        // effect parented to the unit must not inflate the burst to screen size.
+        private static float ScorchSpan(UnitViewEntry target)
+        {
+            if (target == null) return 2.25f;
+            float rest = target.VisualScale * (target.IsBoss ? 4.6f : 3.95f);
+            Vector2 body = target.Visual is ITerraMount mount ? mount.BodySize : Vector2.zero;
+            if (body.y < .1f) return rest;
+            float height = Mathf.Clamp(body.y, rest * .72f, rest * 1.28f);
+            return height + .25f * Mathf.Clamp(body.x - height, 0f, height * .7f);
+        }
+
+        private bool ScorchImpact(UnitViewEntry target, Vector3 feet, int dir)
+        {
+            float span = ScorchSpan(target);
+            if (target != null) target.ScorchSize = span;
+            // The one-shot stays at the impact even if the victim dies this tick.
+            return Flash("common_firedamage_hit", feet + Vector3.up * (.43f * span),
+                .92f, span * .82f, dir);
+        }
+
         private bool TerraImpact(HitEffectKind kind, string source, Vector3 pos, int dir)
         {
             switch (kind)
             {
-                case HitEffectKind.Scorch: return Flash("common_firedamage_hit", pos, .92f, 1.16f, dir);
                 case HitEffectKind.Execution: return Flash("enemy_sgkill_attack_01_hit", pos, .76f, 1.66f, dir);
                 case HitEffectKind.Dominion: return Flash(Leader + "skill_01_hit_01", pos, .85f, 1.1f, dir);
                 case HitEffectKind.Ignition: return Flash(Igniter + "die_hit_01", pos, .8f, 1, dir);
@@ -497,7 +518,10 @@ namespace ArknightsPlinko.Visual
             LoopFx(ref e.TerrorFx, e, alive && u.Frightened, Wolf + "a_skill_end_buff", 0, e.IsBoss ? 1.96f : 1.52f);
             LoopFx(ref e.MenaceFx, e, alive && u.MenaceSlow > 0 && !u.Frightened,
                 Wolf + "b_buff_02_02", 0, e.IsBoss ? 1.86f : 1.38f);
-            LoopFx(ref e.BurnFx, e, alive && u.Recovery > 0, "common_firedamage_debuff", .2f, .82f);
+            bool recovering = alive && u.Recovery > 0;
+            if (recovering && e.ScorchSize <= 0f) e.ScorchSize = ScorchSpan(e);
+            LoopFx(ref e.BurnFx, e, recovering, "common_firedamage_debuff",
+                e.ScorchSize * .15f, e.ScorchSize * .65f);
             if (e.HpFrame != null) SyncGauge(e, u);
             if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.FlameSoldier)
                 SyncFlameTroop(e, u, alive);
