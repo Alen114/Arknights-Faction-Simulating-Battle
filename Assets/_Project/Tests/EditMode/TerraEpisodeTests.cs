@@ -574,8 +574,11 @@ namespace ArknightsPlinko.Tests.EditMode
             {
                 Assert.IsFalse(t.Frightened);
                 Assert.AreEqual(expected, hits.Where(e => e.UnitId == t.UnitId && e.HitKind == HitEffectKind.Terror).Sum(e => e.DamageDealt));
+                var claws = hits.Where(e => e.UnitId == t.UnitId && e.SourceDefinitionId == wolf.Definition.unitId &&
+                    e.HitKind != HitEffectKind.Terror).ToArray();
+                CollectionAssert.AreEqual(new[] { HitEffectKind.ArtsBurst, HitEffectKind.WolfSecond }, claws.Select(e => e.HitKind));
+                Assert.IsTrue(claws.All(e => e.DamageDealt == wolf.Power));
             }
-            Assert.AreEqual(2, hits.Count(e => e.SourceDefinitionId == wolf.Definition.unitId && e.HitKind != HitEffectKind.Terror && e.DamageDealt == wolf.Power));
         }
 
         [Test]
@@ -645,12 +648,12 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
-        public void BothClawsSweepTheTwoClosestNeighboursOncePerImpact()
+        public void BothClawsHitEveryEnemyInTheCrowdOnceAtFullPower()
         {
             var host = Put(Left, 1, 20, 1000);
-            var far = Put(Left, 2, 18.65f, 1000);
-            var near = Put(Left, 3, 19.75f, 1000);
-            var middle = Put(Left, 1, 19.2f, 1000);
+            var crowd = new List<BattleUnitState> { host };
+            for (int i = 0; i < 12; ++i)
+                crowd.Add(Put(Left, 1 + i % 3, 18.625f + i * .25f, 1000));
             var ally = Put(Right, 1, 20.1f, 1000);
             var wolf = Put(Right, 4, 23);
             wolf.BeginWindup(host.UnitId);
@@ -660,11 +663,33 @@ namespace ArknightsPlinko.Tests.EditMode
             foreach (var kind in new[] { HitEffectKind.ArtsBurst, HitEffectKind.WolfSecond })
             {
                 var contacts = hits.Where(e => e.SourceDefinitionId == wolf.Definition.unitId && e.HitKind == kind).ToList();
-                CollectionAssert.AreEqual(new[] { host.UnitId, near.UnitId, middle.UnitId }, contacts.Select(e => e.UnitId));
-                CollectionAssert.AreEqual(new[] { 158f, 79f, 79f }, contacts.Select(e => e.DamageDealt));
+                CollectionAssert.AreEquivalent(crowd.Select(u => u.UnitId), contacts.Select(e => e.UnitId));
+                Assert.IsTrue(contacts.All(e => e.DamageDealt == 158f));
             }
-            Assert.AreEqual(far.MaxHp, far.CurrentHp);
+            foreach (var enemy in crowd) Assert.AreEqual(enemy.MaxHp - 316f, enemy.CurrentHp);
             Assert.AreEqual(ally.MaxHp, ally.CurrentHp);
+        }
+
+        [Test]
+        public void SecondClawSamplesTheCrowdAgainAtImpact()
+        {
+            var front = Put(Left, 1, 20, 1000);
+            var crossing = Put(Left, 1, 21.25f, 1000);
+            var entering = Put(Left, 1, 18.25f, 1000);
+            var wolf = Put(Right, 4, 22);
+            wolf.BeginWindup(front.UnitId);
+            Call("StrikeWolf", wolf, false);
+            foreach (var target in new[] { crossing, entering })
+            {
+                target.Definition.moveSpeed = 1;
+                target.MoveForward(.5f, 1, sim.LaneLength);
+            }
+            Call("StrikeWolf", wolf, true);
+            Assert.AreEqual(front.MaxHp - 316, front.CurrentHp);
+            Assert.AreEqual(crossing.MaxHp - 158, crossing.CurrentHp);
+            Assert.AreEqual(entering.MaxHp - 158, entering.CurrentHp);
+            Assert.AreEqual(HitEffectKind.ArtsBurst, hits.Single(h => h.UnitId == crossing.UnitId).HitKind);
+            Assert.AreEqual(HitEffectKind.WolfSecond, hits.Single(h => h.UnitId == entering.UnitId).HitKind);
         }
 
         [Test]
@@ -676,7 +701,7 @@ namespace ArknightsPlinko.Tests.EditMode
             var wolf = Put(Right, 4, 22);
             wolf.BeginWindup(front.UnitId);
             Call("StrikeWolf", wolf, false);
-            Assert.AreEqual(edge.MaxHp - 79f, edge.CurrentHp);
+            Assert.AreEqual(edge.MaxHp - 158f, edge.CurrentHp);
             Assert.AreEqual(tooFar.MaxHp, tooFar.CurrentHp);
 
             // A locked victim near maximum reach must not extend the claw into the backline.
@@ -702,8 +727,8 @@ namespace ArknightsPlinko.Tests.EditMode
             wolf.BeginWindup(front.UnitId);
             Call("StrikeWolf", wolf, false);
             Assert.AreEqual(durability, ember.CurrentHp);
-            Assert.AreEqual(guard.MaxHp - 39.5f, guard.CurrentHp);
-            Assert.AreEqual(rear.MaxHp - 79f, rear.CurrentHp);
+            Assert.AreEqual(guard.MaxHp - 79f, guard.CurrentHp);
+            Assert.AreEqual(rear.MaxHp - 158f, rear.CurrentHp);
         }
 
         [Test]
@@ -731,9 +756,9 @@ namespace ArknightsPlinko.Tests.EditMode
             typeof(BattleUnitState).GetField("CastDelay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(wolf, 20f);
             Step(36);
             Assert.IsFalse(weak.IsAlive);
-            Assert.AreEqual(reserve.MaxHp - 79f, reserve.CurrentHp);
+            Assert.AreEqual(reserve.MaxHp - wolf.Power, reserve.CurrentHp);
             Step(14);
-            Assert.AreEqual(reserve.MaxHp - 79f - wolf.Power, reserve.CurrentHp);
+            Assert.AreEqual(reserve.MaxHp - 2 * wolf.Power, reserve.CurrentHp);
             Assert.AreEqual(HitEffectKind.WolfSecond, hits.Last().HitKind);
         }
 
@@ -747,7 +772,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Call("StrikeWolf", wolf, false);
             Call("StrikeWolf", wolf, true);
             Assert.AreEqual(a.MaxHp - 316, a.CurrentHp);
-            Assert.AreEqual(b.MaxHp - 158, b.CurrentHp);
+            Assert.AreEqual(b.MaxHp - 316, b.CurrentHp);
             Assert.AreEqual(sim.LeftBase.MaxHp, sim.LeftBase.CurrentHp);
         }
 

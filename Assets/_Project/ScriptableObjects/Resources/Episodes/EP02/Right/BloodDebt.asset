@@ -30,8 +30,9 @@ MonoBehaviour:
   executionInterval: 1.08
   executionReduction: 0.15
   familyAttackBonus: 0.15
+  clawHitsAll: 1
   clawRadius: 1.5
-  clawSplashMultiplier: 0.5
+  clawSplashMultiplier: 1
   terrorRange: 5
   terrorCooldown: 14
   breakDamage: 600

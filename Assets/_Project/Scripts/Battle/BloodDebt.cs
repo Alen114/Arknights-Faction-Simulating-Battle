@@ -167,10 +167,9 @@ namespace ArknightsPlinko.Battle
         private void SweepClaw(BattleUnitState wolf, BattleUnitState primary, HitEffectKind kind)
         {
             var rules = Family(wolf.Side);
-            int extra = wolf.Definition.maxTargets - 1;
             float center = primary.X;
             _area.Clear();
-            if (extra > 0 && rules.clawRadius > 0 && rules.clawSplashMultiplier > 0)
+            if (rules.clawRadius > 0 && rules.clawSplashMultiplier > 0)
             {
                 foreach (var enemy in _units)
                 {
@@ -179,15 +178,20 @@ namespace ArknightsPlinko.Battle
                     if (ahead >= 0 && ahead <= wolf.Reach && Mathf.Abs(enemy.X - center) <= rules.clawRadius)
                         _area.Add(enemy);
                 }
+            }
+            int count = _area.Count;
+            if (!rules.clawHitsAll)
+            {
                 _area.Sort((a, b) =>
                 {
                     int distance = Mathf.Abs(a.X - center).CompareTo(Mathf.Abs(b.X - center));
                     return distance != 0 ? distance : a.UnitId.CompareTo(b.UnitId);
                 });
+                count = Mathf.Min(count, wolf.Definition.maxTargets - 1);
             }
             ApplyHitToUnit(primary, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
             float splash = wolf.Power * rules.clawSplashMultiplier;
-            for (int i = 0; i < extra && i < _area.Count; i++)
+            for (int i = 0; i < count; i++)
                 ApplyHitToUnit(_area[i], splash, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
         }
     }
