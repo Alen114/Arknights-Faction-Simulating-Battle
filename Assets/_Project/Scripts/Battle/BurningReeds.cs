@@ -85,17 +85,35 @@ namespace ArknightsPlinko.Battle
             }
             // Being lit is independent of the post-burst elemental recovery timer.
             u.InHostileFire = exposed;
-            if (u.Recovery > 0)
-            {
-                u.Recovery = Countdown(u.Recovery, dt);
-                return;
-            }
+            if (u.Recovery > 0) return;
             if (!exposed || u.IsInvincible) { u.FlameTime = 0; return; }
             u.FlameTime += dt;
             if (u.FlameTime < 1f - .0001f) return;
             u.FlameTime = Mathf.Max(0, u.FlameTime - 1f);
             var fire = Fire(Other(u.Side));
             AddBurn(u, fire, fire.firePerSecond);
+        }
+
+        // Use the same countdown as the debuff and gauge. Crossing the last
+        // whole second still deals damage, even when the timer just reached zero.
+        private void TickScorchRecovery(BattleUnitState target, float dt)
+        {
+            float duration = target.RecoveryDuration;
+            int before = Mathf.FloorToInt(duration - target.Recovery + .0001f);
+            target.Recovery = Countdown(target.Recovery, dt);
+            int after = Mathf.FloorToInt(duration - target.Recovery + .0001f);
+            if (after == before) return;
+            float damage = Fire(Other(target.Side)).scorchDamagePerSecond;
+            if (damage <= 0f) return;
+            for (int tick = before; tick < after && target.CanFight && !target.IsEmber; ++tick)
+                ApplyHitToUnit(target, damage, 0f, HitEffectKind.ScorchTick, -target.ForwardDirection);
+        }
+
+        // Only direct hits from the Igniter and Eblana receive the bonus.
+        private float ScorchAttackDamage(BattleUnitState target, float damage)
+        {
+            if (target.Recovery <= 0f) return damage;
+            return damage + damage * Fire(Other(target.Side)).scorchAttackBonus;
         }
 
         private void AddBurn(BattleUnitState target, DublinnSkillSO f, float amount)
@@ -127,7 +145,10 @@ namespace ArknightsPlinko.Battle
             for (int i = 0; i < Mathf.Min(limit, _area.Count); ++i)
             {
                 var target = _area[i];
-                ApplyHitToUnit(target, damage, 0, kind, -target.ForwardDirection);
+                // Check each victim before this explosion adds elemental damage.
+                float dealt = kind == HitEffectKind.Ignition || kind == HitEffectKind.Dominion
+                    ? ScorchAttackDamage(target, damage) : damage;
+                ApplyHitToUnit(target, dealt, 0, kind, -target.ForwardDirection);
                 AddBurn(target, Fire(side), burn);
             }
             // Dominion can catch the tower at the host's feet. No tower debuff,

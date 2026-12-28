@@ -272,6 +272,7 @@ namespace ArknightsPlinko.UI
             switch (kind)
             {
                 case HitEffectKind.Scorch: Play(Scorch, side); return;
+                case HitEffectKind.ScorchTick: return;
                 case HitEffectKind.Execution: Play(ExecutionHit, side, true); return;
                 case HitEffectKind.WolfSecond: Play(WolfSecond, side); return;
                 case HitEffectKind.LeaderSpear: Play(SpearHit, side, true); return;

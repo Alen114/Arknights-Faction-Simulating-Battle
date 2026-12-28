@@ -636,6 +636,15 @@ namespace ArknightsPlinko.Battle
             }
         }
 
+        private void ApplyProjectileHit(ProjectileState proj, BattleUnitState victim, HitEffectKind kind)
+        {
+            float damage = proj.Damage;
+            if (proj.Source != null && (proj.Source.Ability == UnitAbility.Igniter || proj.Source.Ability == UnitAbility.Eblana))
+                damage = ScorchAttackDamage(victim, damage);
+            ApplyHitToUnit(victim, damage, proj.Direction * proj.KnockbackForce, kind,
+                proj.Direction, proj.StartX, proj.SourceDefinitionId);
+        }
+
         private void TickProjectiles(float dt)
         {
             for (int i = _projectiles.Count - 1; i >= 0; i--)
@@ -680,7 +689,7 @@ namespace ArknightsPlinko.Battle
                         BattleUnitState victim = FindAliveUnitById(proj.TargetUnitId) ?? FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
                         if (victim != null && victim.Targetable)
                         {
-                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
+                            ApplyProjectileHit(proj, victim, hitKind);
                             hitAny = true;
                         }
                     }
@@ -708,7 +717,7 @@ namespace ArknightsPlinko.Battle
                     for (int u = 0; u < _targetScratch.Count; u++)
                     {
                         BattleUnitState victim = _targetScratch[u];
-                        ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
+                        ApplyProjectileHit(proj, victim, hitKind);
                         if (proj.AppliesFracture && victim.CanFight && !victim.IsInvincible)
                         {
                             victim.Mark = proj.Fracture.fractureSeconds;
@@ -749,7 +758,7 @@ namespace ArknightsPlinko.Battle
                         else victim = FindNearestEnemyNearX(proj.Side, proj.TargetX, proj.HitRadius);
                         if (victim != null && victim.Targetable)
                         {
-                            ApplyHitToUnit(victim, proj.Damage, proj.Direction * proj.KnockbackForce, hitKind, proj.Direction, proj.StartX, proj.SourceDefinitionId);
+                            ApplyProjectileHit(proj, victim, hitKind);
                             if (proj.Source != null && proj.Source.Ability == UnitAbility.Igniter)
                                 IgniteImpact(proj.Source, victim, proj.TargetX);
                             hitAny = true;
@@ -788,7 +797,7 @@ namespace ArknightsPlinko.Battle
             string sourceDefinitionId = null)
         {
             if (!victim.CanFight || victim.IsInvincible) return;
-            bool fixedDamage = hitKind == HitEffectKind.Scorch || hitKind == HitEffectKind.Terror;
+            bool fixedDamage = hitKind == HitEffectKind.Scorch || hitKind == HitEffectKind.ScorchTick || hitKind == HitEffectKind.Terror;
             if (victim.IsEmber)
             {
                 if (fixedDamage || hitKind == HitEffectKind.BloodBind || damage <= 0) return;

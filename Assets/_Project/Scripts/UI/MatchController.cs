@@ -281,7 +281,7 @@ namespace ArknightsPlinko.UI
 
         private bool IsRoutineHit(UnitDamagedEvent hit)
         {
-            if (hit.HitKind == HitEffectKind.TowerArts) return true;
+            if (hit.HitKind == HitEffectKind.TowerArts || hit.HitKind == HitEffectKind.ScorchTick) return true;
             // A Boss follow-up can deal less than 90, and tower purges have no attacker ID.
             if (string.IsNullOrEmpty(hit.SourceDefinitionId)) return false;
             if (hit.HitKind != HitEffectKind.MeleeSlash && hit.HitKind != HitEffectKind.HeavySlam &&

@@ -371,6 +371,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                 game.EventBus.Publish(new UnitDamagedEvent(10, victim, 24, 0, 5, 0, kind, sourceDefinitionId: source));
 
             game.EventBus.Publish(new CombatActionEvent(CombatAction.Windup, Left(0)));
+            Hit(null, HitEffectKind.ScorchTick);
             Assert.IsFalse(voices.Any(v => v.clip != null));
             Hit("enemy_1288_duskls", HitEffectKind.MeleeSlash);
             Hit("enemy_1277_sgman", HitEffectKind.MeleeSlash, FactionSide.Left);
@@ -573,6 +574,41 @@ namespace ArknightsPlinko.Tests.PlayMode
             view.SyncFromSimulation(.8f);
             yield return null;
             Assert.IsEmpty(Heat());
+        }
+
+        [UnityTest]
+        public IEnumerator ScorchDamageFollowsOneNativeDebuffUntilTheLastTick()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var setup = Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02");
+            Assert.IsTrue(game.StartMatch(setup));
+            game.enabled = false;
+            var sim = game.Simulation;
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            game.ManualSpawnUnit(FactionSide.Right, 3);
+            sim.Tick(.02f);
+            var wolf = sim.Units.Single();
+            wolf.MoveForward(1f, 9f / wolf.Definition.moveSpeed, sim.LaneLength);
+            view.SyncFromSimulation(.02f);
+            typeof(BattleSimulation).GetMethod("AddBurn",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(sim, new object[] { wolf, setup.leftFaction.factionSkill, 400f });
+            view.SyncFromSimulation(.02f);
+            var flames = GameObject.Find("common_firedamage_debuff");
+            Assert.IsNotNull(flames);
+            for (int second = 1; second <= 10; second++)
+            {
+                for (int tick = 0; tick < 50; tick++) sim.Tick(.02f);
+                view.SyncFromSimulation(1f);
+                yield return null;
+                Assert.AreEqual(wolf.MaxHp - 400 - second * 30, wolf.CurrentHp);
+                Assert.IsNull(GameObject.Find("common_firedamage_hit"));
+                if (second < 10) Assert.AreSame(flames, GameObject.Find("common_firedamage_debuff"));
+            }
+            Assert.IsTrue(flames == null);
+            Assert.IsNull(GameObject.Find("common_firedamage_debuff"));
         }
 
         [UnityTest]

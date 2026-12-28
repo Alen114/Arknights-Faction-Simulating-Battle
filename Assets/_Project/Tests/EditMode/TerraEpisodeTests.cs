@@ -259,10 +259,126 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(800, b.CurrentHp);
             Assert.AreEqual(10, b.Recovery);
             Step(499); Call("AddBurn", b, fire, 500f);
-            Assert.AreEqual(800, b.CurrentHp);
+            Assert.AreEqual(530, b.CurrentHp);
             Step(1); Call("AddBurn", b, fire, 10f);
+            Assert.AreEqual(500, b.CurrentHp);
             Assert.AreEqual(10, b.Burn);
             Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Scorch));
+        }
+
+        [Test]
+        public void ScorchTicksOnlyOnWholeSecondsOfTheRecoveryWindow()
+        {
+            var target = Put(Right, 3, 20, 2000);
+            Call("AddBurn", target, fire, 200f);
+            for (int second = 1; second <= 10; second++)
+            {
+                Step(49);
+                Assert.AreEqual(1600 - 30 * (second - 1), target.CurrentHp);
+                Assert.Greater(target.Recovery, 0f);
+                Step(1);
+                Assert.AreEqual(1600 - 30 * second, target.CurrentHp);
+            }
+            Assert.AreEqual(0, target.Recovery);
+            Step(55);
+            Assert.AreEqual(10, hits.Count(e => e.HitKind == HitEffectKind.ScorchTick && e.DamageDealt == 30));
+            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Scorch));
+            Call("Blast", Left, 20f, 1.5f, 3, 200f, 120f, HitEffectKind.Dominion, target);
+            Assert.AreEqual(1100, target.CurrentHp);
+            Assert.AreEqual(120, target.Burn);
+        }
+
+        [Test]
+        public void ScorchTicksConsumeShieldAndStopAtDeath()
+        {
+            var target = Put(Right, 1, 20, 430);
+            Call("AddBurn", target, fire, 200f);
+            typeof(BattleUnitState).GetMethod("SetShield", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(target, new object[] { 30f, 6f });
+            Step(50);
+            Assert.AreEqual(0, target.CurrentShield);
+            Assert.AreEqual(30, target.CurrentHp);
+            Step(50);
+            Assert.IsFalse(target.IsAlive);
+            Step(400);
+            Assert.AreEqual(2, hits.Count(e => e.HitKind == HitEffectKind.ScorchTick));
+        }
+
+        [TestCase(2, 32f)]
+        [TestCase(4, 170f)]
+        [TestCase(4, 90f)]
+        public void ScorchBonusChecksTheVictimWhenTheProjectileLands(int tier, float damage)
+        {
+            var target = Put(Right, 3, 20, 2000);
+            var caster = Put(Left, tier, 16);
+            Call("SpawnUnitProjectile", caster, target.X, 0f, damage, target.UnitId, false);
+            Call("AddBurn", target, fire, 200f);
+            Call("TickProjectiles", 1f);
+            Assert.AreEqual(1600 - damage * 1.2f, target.CurrentHp, .001f);
+            Assert.AreEqual(0, target.Burn);
+        }
+
+        [TestCase(HitEffectKind.Dominion, 200f)]
+        [TestCase(HitEffectKind.Ignition, 45f)]
+        public void ScorchBoostsOnlyTheAlreadyBurningVictimOfABlast(HitEffectKind kind, float power)
+        {
+            var burning = Put(Right, 3, 39, 2000);
+            var fresh = Put(Right, 3, 39.5f, 2000);
+            Call("AddBurn", burning, fire, 200f);
+            Call("AddBurn", fresh, fire, 190f);
+            Call("Blast", Left, 39f, 1.5f, 3, power, 120f, kind, burning);
+            Assert.AreEqual(1600 - power * 1.2f, burning.CurrentHp, .001f);
+            Assert.AreEqual(1600 - power, fresh.CurrentHp);
+            float towerDamage = kind == HitEffectKind.Dominion ? power : 0f;
+            Assert.AreEqual(sim.RightBase.MaxHp - towerDamage, sim.RightBase.CurrentHp);
+        }
+
+        [Test]
+        public void ScorchBoostsTheLeadersSpearButNotOrdinaryMelee()
+        {
+            var target = Put(Right, 3, 20, 2000);
+            var soldier = Put(Left, 1, 19);
+            var leader = Put(Left, 4, 18.5f);
+            Call("AddBurn", target, fire, 200f);
+            Call("StrikeSpear", leader, false);
+            Assert.AreEqual(leader.Power * 1.2f, hits.Last().DamageDealt, .001f);
+            soldier.BeginWindup(target.UnitId);
+            Call("ExecuteUnitAttack", soldier, 1f);
+            Assert.AreEqual(soldier.Power, hits.Last().DamageDealt);
+        }
+
+        [Test]
+        public void ScorchTickCanFinishBreakingTheWolfsFear()
+        {
+            var target = Put(Left, 3, 20, 2000);
+            var wolf = Put(Right, 4, 24);
+            Call("CastTerror", wolf);
+            Call("AddBurn", wolf, fire, fire.bossLimit);
+            Hit(wolf, 170);
+            Step(49);
+            Assert.IsTrue(target.Frightened);
+            Step(1);
+            Assert.AreEqual(wolf.MaxHp - 600, wolf.CurrentHp);
+            Assert.IsFalse(target.Frightened);
+        }
+
+        [Test]
+        public void ScorchBonusOnBothEmpoweredSpearHitsIsPerTarget()
+        {
+            var leader = Put(Left, 4, 18);
+            var burning = Put(Right, 3, 19.5f, 3000);
+            var fresh = Put(Right, 3, 19.7f, 3000);
+            Hit(leader, leader.MaxHp * .55f);
+            Call("StartTerraSkill", leader);
+            Assert.IsTrue(leader.Kindled);
+            Call("AddBurn", burning, fire, 200f);
+            Call("StrikeSpear", leader, false);
+            Call("StrikeSpear", leader, true);
+            foreach (var kind in new[] { HitEffectKind.LeaderSweep, HitEffectKind.LeaderThrust })
+            {
+                Assert.AreEqual(leader.Power * 1.2f, hits.Single(h => h.HitKind == kind && h.UnitId == burning.UnitId).DamageDealt, .001f);
+                Assert.AreEqual(leader.Power, hits.Single(h => h.HitKind == kind && h.UnitId == fresh.UnitId).DamageDealt, .001f);
+            }
         }
 
         [Test]

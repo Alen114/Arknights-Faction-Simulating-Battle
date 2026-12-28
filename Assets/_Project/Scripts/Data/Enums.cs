@@ -53,6 +53,6 @@ namespace ArknightsPlinko.Data
         BloodBind,
         SkullSlam,
         SponsorDrone, Scorch, Dominion, Terror, Ignition, WolfSecond,
-        LeaderSpear, LeaderSweep, LeaderThrust, Execution, TowerPurge
+        LeaderSpear, LeaderSweep, LeaderThrust, Execution, TowerPurge, ScorchTick
     }
 }

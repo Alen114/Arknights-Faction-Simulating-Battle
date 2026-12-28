@@ -134,7 +134,11 @@ namespace ArknightsPlinko.Battle
         {
             _leaderPresent[0] = _leaderPresent[1] = false;
             foreach (var unit in _units)
+            {
+                // Age existing burns before any explosions can start a new one.
+                if (unit.CanFight && unit.Recovery > 0) TickScorchRecovery(unit, dt);
                 if (unit.CanFight && unit.Ability == UnitAbility.Eblana) _leaderPresent[(int)unit.Side] = true;
+            }
             for (int i = 0; i < 2; ++i)
             {
                 _newLifeDelay[i] = Countdown(_newLifeDelay[i], dt);
@@ -206,6 +210,7 @@ namespace ArknightsPlinko.Battle
             foreach (var u in _units)
             {
                 u.SealTime = u.ExecutionTime = 0;
+                u.Recovery = 0f;
                 u.FearCaster = null;
                 u.MenaceRadius = 0f;
                 u.MenaceSlow = 0f;
@@ -223,6 +228,7 @@ namespace ArknightsPlinko.Battle
         private readonly List<Aftermath> _aftermath = new List<Aftermath>();
         private bool HandleTerraDeath(BattleUnitState u)
         {
+            u.Recovery = 0f;
             if (u.IsEmber) return false;
             if (u.Ability == UnitAbility.FlameSoldier || u.Ability == UnitAbility.FlameGuard)
             {
@@ -411,7 +417,9 @@ namespace ArknightsPlinko.Battle
             for (int i = 0; i < Mathf.Min(rules.spearTargets, _area.Count); i++)
             {
                 float push = caster.SecondStrike ? 0 : caster.ForwardDirection * caster.Definition.knockbackForce;
-                ApplyHitToUnit(_area[i], caster.Power, push, kind, caster.ForwardDirection, caster.X, caster.Definition.unitId);
+                var target = _area[i];
+                ApplyHitToUnit(target, ScorchAttackDamage(target, caster.Power), push, kind,
+                    caster.ForwardDirection, caster.X, caster.Definition.unitId);
             }
             return _area.Count > 0 || caster.SecondStrike;
         }

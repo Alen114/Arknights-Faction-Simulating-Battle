@@ -10,6 +10,9 @@ namespace ArknightsPlinko.Data
         public float proximity = 1.5f, guardReduction = .15f, deathDamage = 45, deathRadius = 1.5f;
         [Header("灼燃损伤 · 积累与爆发")]
         public float normalLimit = 200, bossLimit = 400, burstDamage = 400, recovery = 10;
+        [Min(0f)] public float scorchDamagePerSecond;
+        [Tooltip("爆发恢复期内，引火者与领袖对该目标的直接伤害加成。")]
+        [Min(0f)] public float scorchAttackBonus;
         public float firePerSecond = 20, soldierBurn = 30, guardBurn = 60, igniterBurn = 50, deathBurn = 60;
         [Header("主宰")]
         public float castRange = 5, sealDuration = 2, explosionRadius = 1.5f, damage = 200, burn = 120;

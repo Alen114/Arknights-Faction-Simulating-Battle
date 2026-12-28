@@ -481,6 +481,8 @@ namespace ArknightsPlinko.Visual
 
         private void OnUnitDamaged(UnitDamagedEvent evt)
         {
+            // The ongoing fire already follows the victim. Only the initial burst flinches.
+            if (evt.HitKind == HitEffectKind.ScorchTick) return;
             bool heavy = evt.HitKind == HitEffectKind.HeavySlam || evt.HitKind == HitEffectKind.SkullSlam
                 || evt.HitKind == HitEffectKind.ArtilleryBlast
                 || evt.DamageDealt >= 90f;
