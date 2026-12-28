@@ -71,7 +71,7 @@ namespace ArknightsPlinko.Visual
             public float DieClipDuration;
             public bool IsBoss;
             public float VisualScale;
-            public float DisplayShift;
+            public float DisplayShift, LastSimX;
             public bool Placed;
             public Vector3 LastWorldPos;
         }
@@ -1274,7 +1274,7 @@ namespace ArknightsPlinko.Visual
             {
                 ReserveTowerMeter(_leftTower);
                 ReserveTowerMeter(_rightTower);
-                PlanFormation(units, dt);
+                PlanFormation(units);
             }
 
             for (int i = 0; i < units.Count; i++)
@@ -1293,6 +1293,7 @@ namespace ArknightsPlinko.Visual
 
                 if (_sim.SingleLine && _formationX.TryGetValue(u.UnitId, out float displayX))
                     entry.DisplayShift = displayX - u.X;
+                entry.LastSimX = u.X;
                 entry.Placed = true;
                 Vector3 worldPos = new Vector3(_laneOriginX + u.X + entry.DisplayShift, _laneBaseY + u.VisualYOffset, 0f);
                 entry.LastWorldPos = worldPos;

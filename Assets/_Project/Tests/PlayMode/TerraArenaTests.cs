@@ -106,6 +106,46 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator StationaryUnitsKeepTheirFeetWhenAFrontRankDisappears()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));
+            yield return null;
+            var game = Object.FindObjectOfType<MatchController>();
+            var view = Object.FindObjectOfType<BattleScenePresenter>();
+            Assert.IsTrue(game.StartMatch(Resources.Load<MatchSetupSO>("Episodes/EP02/MatchSetup_EP02")));
+            var sim = game.Simulation;
+            foreach (var side in new[] { FactionSide.Left, FactionSide.Right })
+            {
+                game.ManualSpawnUnit(side, 3);
+                game.ManualSpawnUnit(side, 1);
+                game.ManualSpawnUnit(side, 1);
+            }
+            sim.Tick(.02f);
+            foreach (var u in sim.Units) u.MoveForward(1, 12 / u.Definition.moveSpeed, sim.LaneLength);
+            view.SyncFromSimulation(.02f);
+            var casters = sim.Units.Where(u => u.Definition.tier == 2).ToArray();
+            var before = casters.Select(u => u.X + view.DisplayOffset(u.UnitId)).ToArray();
+            foreach (var boss in sim.Units.Where(u => u.Definition.tier == 4))
+                boss.ApplyDamage(boss.MaxHp);
+            for (int i = 0; i < 30; ++i) view.SyncFromSimulation(.033f);
+            for (int i = 0; i < casters.Length; ++i)
+                Assert.AreEqual(before[i], casters[i].X + view.DisplayOffset(casters[i].UnitId), .0001f);
+            for (int step = 0; step < 55; ++step)
+            {
+                foreach (var u in casters) u.MoveForward(1, .02f, sim.LaneLength);
+                view.SyncFromSimulation(.02f);
+                for (int i = 0; i < casters.Length; ++i)
+                {
+                    var u = casters[i];
+                    float x = u.X + view.DisplayOffset(u.UnitId);
+                    float delta = (x - before[i]) * u.ForwardDirection;
+                    Assert.That(delta, Is.InRange(0f, u.Definition.moveSpeed * .02f * 1.26f));
+                    before[i] = x;
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator LateVolleyAndHealLeaveTheLeadersMeterVisible()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Arena, new LoadSceneParameters(LoadSceneMode.Additive));

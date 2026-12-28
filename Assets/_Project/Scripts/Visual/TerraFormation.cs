@@ -24,7 +24,8 @@ namespace ArknightsPlinko.Visual
             u.IsEmber ? 0 : u.IsCleaner ? 4 : u.Definition.tier >= 4 ? 5 : u.Definition.tier;
 
         private static int RenderOrder(BattleUnitState u) =>
-            !u.IsAlive ? 310 : u.IsCleaner ? 414 : u.Definition.tier == 4 ? 405 : 340 + Priority(u) * 11;
+            !u.IsAlive ? 310 : u.IsCleaner ? (u.Executing ? 415 : 414) :
+                u.Definition.tier == 4 ? 405 : 340 + Priority(u) * 11;
 
         private float OrderKey(BattleUnitState u)
         {
@@ -41,7 +42,6 @@ namespace ArknightsPlinko.Visual
             if (side != 0) return side;
             int rank = Priority(b) - Priority(a);
             if (rank != 0) return rank;
-            if (a.IsCleaner && b.IsCleaner && a.Executing != b.Executing) return a.Executing ? -1 : 1;
             // Retain the previous order when tiny differences in attack timing move
             // one boss past the other by only a fraction of a tile.
             int front = OrderKey(b).CompareTo(OrderKey(a));
@@ -58,7 +58,7 @@ namespace ArknightsPlinko.Visual
             return .32f;
         }
 
-        private void PlanFormation(IReadOnlyList<BattleUnitState> units, float dt)
+        private void PlanFormation(IReadOnlyList<BattleUnitState> units)
         {
             _formation.Clear();
             _formationX.Clear();
@@ -72,6 +72,15 @@ namespace ArknightsPlinko.Visual
             for (int i = 0; i < _formation.Count; ++i)
             {
                 var u = _formation[i];
+                bool placed = _unitViews.TryGetValue(u.UnitId, out var entry) && entry.Placed;
+                float stride = placed ? (u.X - entry.LastSimX) * u.ForwardDirection : 0f;
+                // Feet stay planted through windup, recoil, and changes in neighbouring ranks.
+                // Only genuine forward travel can pay for a spacing adjustment.
+                if (placed && stride <= 0f)
+                {
+                    _formationX[u.UnitId] = Mathf.Clamp(u.X + entry.DisplayShift, 0f, _sim.LaneLength);
+                    continue;
+                }
                 int rank = Priority(u);
                 int limit = rank == 5 ? 15 : rank == 4 ? 21 : rank == 2 ? 24 : rank == 3 ? 9 : 6;
                 int front = rank == 4 ? 6 : rank == 2 ? 3 : rank == 5 ? 0 : 1;
@@ -105,18 +114,21 @@ namespace ArknightsPlinko.Visual
                     x = candidate;
                     if (best <= 0) break;
                 }
+                if (placed)
+                {
+                    float desired = (x - u.X - entry.DisplayShift) * u.ForwardDirection;
+                    float adjust = Mathf.Clamp(desired, -.72f * stride, .24f * stride);
+                    x = Mathf.Clamp(u.X + entry.DisplayShift + adjust * u.ForwardDirection, 0f, _sim.LaneLength);
+                }
+                // Later ranks see the actual occupied space, never an unreachable ideal slot.
                 _formationX[u.UnitId] = x;
             }
 
-            // Ease the display offset, never the movement itself. Death retains the last
-            // visible position. Reserve the space occupied by heads before placing any bars.
+            // Reserve the space occupied by heads before placing any bars.
             foreach (var u in _formation)
             {
-                float x = _formationX[u.UnitId];
-                if (_unitViews.TryGetValue(u.UnitId, out var entry) && entry.Placed)
-                    x = u.X + Mathf.MoveTowards(entry.DisplayShift, x - u.X, dt * 3.4f);
-                _formationX[u.UnitId] = x;
                 if (Priority(u) < 4) continue;
+                float x = _formationX[u.UnitId];
                 bool wolf = u.Ability == UnitAbility.Zaaro;
                 if (wolf) x += u.ForwardDirection * 1.16f;
                 float width = u.IsCleaner ? 1.16f : wolf ? 3.14f : 1.82f;
