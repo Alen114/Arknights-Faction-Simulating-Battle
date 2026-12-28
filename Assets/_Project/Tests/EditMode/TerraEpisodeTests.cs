@@ -994,10 +994,10 @@ namespace ArknightsPlinko.Tests.EditMode
             wolf.BeginWindup(front.UnitId);
             Call("StrikeWolf", wolf, false);
             Assert.AreEqual(durability, ember.CurrentHp);
-            Assert.AreEqual(guard.MaxHp - 110.6f, guard.CurrentHp, .001f);
+            Assert.AreEqual(guard.MaxHp - 79f, guard.CurrentHp, .001f);
             Assert.AreEqual(rear.MaxHp - 158f, rear.CurrentHp);
             Call("StrikeWolf", wolf, true);
-            Assert.AreEqual(guard.MaxHp - 221.2f, guard.CurrentHp, .001f);
+            Assert.AreEqual(guard.MaxHp - 158f, guard.CurrentHp, .001f);
             Assert.AreEqual(rear.MaxHp - 316f, rear.CurrentHp);
         }
 
@@ -1015,7 +1015,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Step(1);
             Assert.IsTrue(guard.NearFlame);
             Call("StrikeWolf", wolf, true);
-            Assert.AreEqual(guard.MaxHp - 158f - 110.6f, guard.CurrentHp, .001f);
+            Assert.AreEqual(guard.MaxHp - 158f - 79f, guard.CurrentHp, .001f);
         }
 
         [Test]

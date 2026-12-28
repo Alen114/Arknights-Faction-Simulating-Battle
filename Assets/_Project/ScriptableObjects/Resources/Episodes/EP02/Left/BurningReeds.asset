@@ -27,7 +27,7 @@ MonoBehaviour:
   smallDuration: 3
   igniteInterval: 3
   proximity: 1.5
-  guardReduction: 0.3
+  guardReduction: 0.5
   deathDamage: 45
   deathRadius: 1.5
   normalLimit: 200
