@@ -308,7 +308,7 @@ namespace ArknightsPlinko.Tests.EditMode
 
         [TestCase(2, 32f)]
         [TestCase(4, 170f)]
-        [TestCase(4, 90f)]
+        [TestCase(4, 204f)]
         public void ScorchBonusChecksTheVictimWhenTheProjectileLands(int tier, float damage)
         {
             var target = Put(Right, 3, 20, 2000);
@@ -403,7 +403,7 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
-        public void GroundWaitsForCombatAndOverlapsOnce()
+        public void OverlappingFireWaitsForCombatAndBreaksAnEliteOnTheSeventhSecond()
         {
             Charge(Left);
             Step(100);
@@ -412,12 +412,17 @@ namespace ArknightsPlinko.Tests.EditMode
             var target = Put(Right, 3, 20, 5000);
             Call("SmallFire", Left, 20f);
             Step(150);
-            Assert.AreEqual(60, target.Burn);
-            Step(200);
-            Assert.AreEqual(140, target.Burn);
+            Assert.AreEqual(90, target.Burn);
+            Step(199);
+            Assert.AreEqual(180, target.Burn);
+            Assert.AreEqual(5000, target.CurrentHp);
+            Step(1);
+            Assert.AreEqual(0, target.Burn);
+            Assert.AreEqual(4600, target.CurrentHp);
             Assert.IsEmpty(sim.Fields);
             Step(180);
-            Assert.AreEqual(140, target.Burn);
+            Assert.AreEqual(4510, target.CurrentHp);
+            Assert.AreEqual(1, hits.Count(h => h.HitKind == HitEffectKind.Scorch));
         }
 
         [Test]
@@ -483,19 +488,60 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
-        public void LeaderTakesTwoSoldiersAndGeneratesOnlyOneExtraEmber()
+        public void LeaderSacrificesAtMostTwoSoldiersAcrossTheLaneOnce()
         {
-            var a = Put(Left, 1, 20);
-            var b = Put(Left, 1, 20);
+            var soldiers = new[] { Put(Left, 1, 1), Put(Left, 1, 30), Put(Left, 1, 6) };
             var boss = Put(Left, 4, 20);
             Hit(boss, boss.MaxHp * (1f - fire.sacrificeAt + .03f));
-            Step(40);
-            Assert.AreEqual(2 * fire.shieldPerSoldier, boss.CurrentShield);
-            Assert.IsTrue(a.IsEmber && b.IsEmber);
-            Hit(Put(Left, 2, 21)); Hit(Put(Left, 2, 21)); Step(25);
-            Assert.AreEqual(3, sim.Units.Count(u => u.IsEmber));
+            Step(1);
+            Assert.AreEqual(AttackMode.Sacrifice, boss.Mode);
+            var marked = new[] { boss.LockedTargetUnitId, boss.SecondRitualTargetId };
+            Step(39);
+            Assert.AreEqual(420, boss.CurrentShield);
+            CollectionAssert.AreEquivalent(marked, soldiers.Where(u => u.IsEmber).Select(u => u.UnitId));
             Step(310);
             Assert.AreEqual(0, boss.CurrentShield);
+            Assert.AreEqual(2, soldiers.Count(u => u.Returned));
+        }
+
+        [Test]
+        public void SacrificeSkipsEmbersAndOtherTiersAndCanUseJustOneSoldier()
+        {
+            var ash = Put(Left, 1, 20);
+            Hit(ash);
+            var guard = Put(Left, 3, 20);
+            var boss = Put(Left, 4, 20);
+            Hit(boss, boss.MaxHp * .4f);
+            Step(5);
+            Assert.AreEqual(0, boss.CurrentShield);
+            var soldier = Put(Left, 1, 1);
+            Step(40);
+            Assert.AreEqual(210, boss.CurrentShield);
+            Assert.IsTrue(ash.IsEmber && soldier.IsEmber);
+            Assert.AreEqual(guard.MaxHp, guard.CurrentHp);
+        }
+
+        [Test]
+        public void NewLifeTriggersPerIgniterEvenOnTheSameTickAndNeverPerLeader()
+        {
+            var first = Put(Left, 4, 18);
+            var second = Put(Left, 4, 19);
+            var a = Put(Left, 2, 15);
+            var b = Put(Left, 2, 20);
+            var c = Put(Left, 2, 22);
+            Hit(a);
+            Hit(b);
+            Step(25);
+            Assert.AreEqual(2, sim.Units.Count(u => u.IsEmber && u.Ability == UnitAbility.FlameSoldier));
+            Assert.IsTrue(c.MarkedForNewLife);
+            Hit(c);
+            Step(25);
+            Assert.AreEqual(3, sim.Units.Count(u => u.IsEmber));
+            Hit(first);
+            Hit(second);
+            Hit(Put(Left, 2, 21));
+            Step(25);
+            Assert.AreEqual(3, sim.Units.Count(u => u.IsEmber));
         }
 
         [Test]
@@ -551,7 +597,24 @@ namespace ArknightsPlinko.Tests.EditMode
             Step(155);
             Assert.AreEqual(2, sim.Units.Count(u => u.Sealed));
             Step(93);
-            Assert.AreEqual(3, sim.Projectiles.Where(p => p.SourceUnitId == boss.UnitId).Select(p => p.TargetUnitId).Distinct().Count());
+            var shots = sim.Projectiles.Where(p => p.SourceUnitId == boss.UnitId).ToArray();
+            Assert.AreEqual(3, shots.Length);
+            Assert.AreEqual(3, shots.Select(p => p.TargetUnitId).Distinct().Count());
+            foreach (var shot in shots) Assert.AreEqual(204f, shot.Damage, .001f);
+        }
+
+        [Test]
+        public void EveryLeaderShotUsesCurrentPowerAndChecksScorchOnItsOwnVictim()
+        {
+            var boss = Put(Left, 4, 17);
+            var first = Put(Right, 3, 20, 2000);
+            var other = Put(Right, 3, 22, 2000);
+            Call("StartWindup", boss, AttackMode.Normal, first.UnitId, false);
+            Call("ExecuteUnitAttack", boss, 1f);
+            Call("AddBurn", other, fire, fire.normalLimit);
+            Call("TickProjectiles", 1f);
+            Assert.AreEqual(2000 - 170, first.CurrentHp, .001f);
+            Assert.AreEqual(2000 - 400 - 204, other.CurrentHp, .001f);
         }
 
         [Test]
@@ -1012,7 +1075,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(2, shots.Count);
             Assert.IsTrue(shots.All(p => leader ? p.ArcHeight > 0 : p.ArcHeight == 0));
             Assert.AreEqual(enemies, shots.Count(p => !p.TargetsBase));
-            if (enemies == 1) Assert.AreEqual(leader ? fire.secondaryDamage : unit.Power, shots.Single(p => p.TargetsBase).Damage);
+            foreach (var p in shots) Assert.AreEqual(unit.Power, p.Damage, .001f);
         }
 
         [Test]

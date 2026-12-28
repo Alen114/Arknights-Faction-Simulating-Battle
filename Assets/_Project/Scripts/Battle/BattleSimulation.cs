@@ -431,8 +431,8 @@ namespace ArknightsPlinko.Battle
                 {
                     int shots = attacker.Definition.maxTargets + (attacker.Kindled ? 1 : 0);
                     int targets = _targetScratch.Count;
-                    float extra = attacker.Ability == UnitAbility.Eblana ? Fire(attacker.Side).secondaryDamage *
-                        (attacker.Kindled ? attacker.EmpoweredAttack : 1f) : attacker.Power;
+                    float secondary = attacker.Ability == UnitAbility.Eblana ? Fire(attacker.Side).secondaryDamage : 0f;
+                    if (attacker.Kindled) secondary *= attacker.EmpoweredAttack;
                     if (terraVolley && enemyBase.IsAlive &&
                         (lockedTower || targets < shots && Mathf.Abs(enemyBase.X - attacker.X) <= attacker.Reach))
                     {
@@ -440,7 +440,7 @@ namespace ArknightsPlinko.Battle
                         // receive family bonuses or trigger the cleaner's execution damage.
                         targets = Mathf.Min(targets, shots - 1);
                         SpawnUnitProjectile(attacker, enemyBase.X, .35f,
-                            lockedTower ? attacker.Power : extra, -1, true);
+                            !lockedTower && secondary > 0f ? secondary : attacker.Power, -1, true);
                     }
                     for (int i = 0; i < targets; i++)
                     {
@@ -448,7 +448,7 @@ namespace ArknightsPlinko.Battle
                         float jitter = attacker.IsCleaner && attacker.Executing ? 0 : _rng.NextFloat(-0.14f, 0.14f);
                         float aimX = Mathf.Clamp(t.X + jitter, 0f, _setup.laneLength);
                         float hit = attacker.IsCleaner && attacker.Executing ? Family(attacker.Side).executionDamage :
-                            attacker.Ability == UnitAbility.Eblana && (i > 0 || lockedTower) ? extra : damage;
+                            secondary > 0f && (i > 0 || lockedTower) ? secondary : damage;
                         SpawnUnitProjectile(attacker, aimX, t.VisualYOffset, hit, t.UnitId, false);
                     }
                 }

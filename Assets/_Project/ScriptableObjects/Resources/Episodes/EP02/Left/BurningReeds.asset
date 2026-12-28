@@ -36,7 +36,7 @@ MonoBehaviour:
   recovery: 10
   scorchDamagePerSecond: 30
   scorchAttackBonus: 0.2
-  firePerSecond: 20
+  firePerSecond: 30
   soldierBurn: 30
   guardBurn: 60
   igniterBurn: 50
@@ -49,17 +49,17 @@ MonoBehaviour:
   targets: 3
   cooldown: 12
   retargetDelay: 8
-  secondaryDamage: 90
+  secondaryDamage: 0
   kindleAt: 0.5
   empoweredAttack: 1.2
   spearReach: 2.15
   spearTargets: 3
   kindleDuration: 4
   sacrificeAt: 0.62
-  sacrificeRange: 4
+  sacrificeRange: 0
   shieldPerSoldier: 210
   shieldTime: 6
-  newLifeInterval: 10
+  newLifeInterval: 0
   sacrifices: 2
   soldierDelay: 4
   guardDelay: 5

@@ -432,9 +432,11 @@ namespace ArknightsPlinko.Battle
 
         private BattleUnitState FindSoldier(BattleUnitState u, BattleUnitState skip = null)
         {
+            float range = Fire(u.Side).sacrificeRange;
             foreach (var ally in _units)
-                if (ally != skip && ally.Side == u.Side && ally.CanFight && !ally.IsEmber && ally.Ability == UnitAbility.FlameSoldier &&
-                    Mathf.Abs(u.X - ally.X) <= Fire(u.Side).sacrificeRange) return ally;
+                if (ally != skip && ally.Side == u.Side && ally.CanFight && !ally.IsEmber &&
+                    ally.Definition.tier == 1 && ally.Ability == UnitAbility.FlameSoldier &&
+                    (range <= 0f || Mathf.Abs(u.X - ally.X) <= range)) return ally;
             return null;
         }
     }

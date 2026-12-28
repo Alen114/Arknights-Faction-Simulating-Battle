@@ -17,13 +17,20 @@ namespace ArknightsPlinko.Data
         [Header("主宰")]
         public float castRange = 5, sealDuration = 2, explosionRadius = 1.5f, damage = 200, burn = 120;
         public int targets = 3;
-        public float cooldown = 12, retargetDelay = 8, secondaryDamage = 80;
+        public float cooldown = 12, retargetDelay = 8;
+        [Tooltip("领袖齐射副弹的基础伤害。0 表示每发均使用当前普攻伤害。")]
+        [Min(0)] public float secondaryDamage = 80;
         [Header("领袖 · 单命转形与长枪")]
         [Range(0f, 1f)] public float kindleAt = .5f;
         public float empoweredAttack = 1.2f, spearReach = 2.15f, kindleDuration = 4f;
         [Min(1)] public int spearTargets = 3;
         [Header("予取予夺与新生")]
-        public float sacrificeAt = .5f, sacrificeRange = 4, shieldPerSoldier = 150, shieldTime = 6, newLifeInterval = 10;
+        public float sacrificeAt = .5f;
+        [Tooltip("献祭距离（格）。0 表示全场。")]
+        [Min(0)] public float sacrificeRange = 4;
+        public float shieldPerSoldier = 150, shieldTime = 6;
+        [Tooltip("新生的全队冷却（秒）。0 表示每名阵亡的引火者均可触发。")]
+        [Min(0)] public float newLifeInterval = 10;
         public int sacrifices = 2;
         [Header("余烬")]
         public float soldierDelay = 4, guardDelay = 5, emberSpeed = .45f, detectionRange = 2, reviveHp = .5f;
