@@ -130,6 +130,9 @@ namespace ArknightsPlinko.Battle
 
         private void Blast(FactionSide side, float x, float radius, int limit, float damage, float burn, HitEffectKind kind, BattleUnitState host = null)
         {
+            // An exact two-tile hit can round to 2.000002. Preserve the old
+            // boundary for saved, target-capped versions of Dominion.
+            if (kind == HitEffectKind.Dominion && limit == int.MaxValue) radius += .00001f;
             _area.Clear();
             foreach (var u in _units)
                 if (u.Side != side && u.CanFight && !u.IsDrone && Mathf.Abs(x - u.X) <= radius)

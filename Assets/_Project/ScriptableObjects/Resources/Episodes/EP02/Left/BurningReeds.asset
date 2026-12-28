@@ -41,11 +41,12 @@ MonoBehaviour:
   guardBurn: 60
   igniterBurn: 50
   deathBurn: 60
-  castRange: 5.8
+  castRange: 7
   sealDuration: 2
-  explosionRadius: 1.5
-  damage: 200
+  explosionRadius: 2
+  damage: 300
   burn: 120
+  dominionHitsAll: 1
   targets: 3
   cooldown: 12
   retargetDelay: 8

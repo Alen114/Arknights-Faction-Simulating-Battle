@@ -11,11 +11,11 @@ namespace ArknightsPlinko.Battle
     {
         public readonly TerraCue Cue;
         public readonly FactionSide Side;
-        public readonly float X, Y;
+        public readonly float X, Y, Radius;
         public readonly int UnitId;
-        public TerraEvent(TerraCue cue, FactionSide side, float x, float y = 0, int unitId = 0)
+        public TerraEvent(TerraCue cue, FactionSide side, float x, float y = 0, int unitId = 0, float radius = 0)
         {
-            Cue = cue; Side = side; X = x; Y = y; UnitId = unitId;
+            Cue = cue; Side = side; X = x; Y = y; UnitId = unitId; Radius = radius;
         }
     }
 
@@ -157,8 +157,9 @@ namespace ArknightsPlinko.Battle
                         u.SealTime = 0;
                         var side = Other(u.Side);
                         var f = Fire(side);
-                        _bus.Publish(new TerraEvent(TerraCue.Detonate, side, u.X, u.VisualYOffset, u.UnitId));
-                        Blast(side, u.X, f.explosionRadius, f.targets, f.damage, f.burn, HitEffectKind.Dominion, u);
+                        _bus.Publish(new TerraEvent(TerraCue.Detonate, side, u.X, u.VisualYOffset, u.UnitId, f.explosionRadius));
+                        int limit = f.dominionHitsAll ? int.MaxValue : f.targets;
+                        Blast(side, u.X, f.explosionRadius, limit, f.damage, f.burn, HitEffectKind.Dominion, u);
                         if (IsEnded) return;
                     }
                 }

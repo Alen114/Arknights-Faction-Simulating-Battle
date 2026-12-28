@@ -16,6 +16,9 @@ namespace ArknightsPlinko.Data
         public float firePerSecond = 20, soldierBurn = 30, guardBurn = 60, igniterBurn = 50, deathBurn = 60;
         [Header("主宰")]
         public float castRange = 5, sealDuration = 2, explosionRadius = 1.5f, damage = 200, burn = 120;
+        [Tooltip("爆炸命中半径内全部敌军和敌塔，不改变封锁人数。")]
+        public bool dominionHitsAll;
+        [Tooltip("关闭全体命中时，每个爆心最多命中的目标数。")]
         public int targets = 3;
         public float cooldown = 12, retargetDelay = 8;
         [Tooltip("领袖齐射副弹的基础伤害。0 表示每发均使用当前普攻伤害。")]

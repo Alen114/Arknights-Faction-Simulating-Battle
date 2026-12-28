@@ -249,21 +249,73 @@ namespace ArknightsPlinko.Tests.EditMode
                 Assert.AreEqual(int.MaxValue, first.BossLimit);
         }
 
+        private void Detonate(BattleUnitState host)
+        {
+            // Expire the seal through the same path as a natural cast.
+            typeof(BattleUnitState).GetField("SealTime", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(host, .02f);
+            Call("TickTerra", .02f);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LeaderAcquiresAtSevenTilesButNotBeyond(bool dominion)
+        {
+            var target = Put(Right, 3, 23, 4000);
+            var boss = Put(Left, 4, 15.9f);
+            Assert.AreEqual(7f, boss.Reach);
+            Assert.AreEqual(7f, fire.castRange);
+            if (!dominion)
+                typeof(BattleUnitState).GetField("CastDelay", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .SetValue(boss, 20f);
+            Step(1);
+            Assert.AreEqual(UnitActionPhase.Move, boss.Phase);
+            boss.MoveForward((16f - boss.X) / boss.Definition.moveSpeed, 1, sim.LaneLength);
+            Step(1);
+            Assert.AreEqual(UnitActionPhase.Windup, boss.Phase);
+            Assert.AreEqual(dominion ? AttackMode.Dominion : AttackMode.Normal, boss.Mode);
+            Assert.AreEqual(target.UnitId, boss.LockedTargetUnitId);
+        }
+
         [Test]
-        public void DominanceDealsTwoHundredAndChecksEachMeterIndependently()
+        public void DominionHitsEveryoneOnceThroughBothTwoTileEdges()
+        {
+            var host = Put(Right, 3, 20, 2000);
+            var victims = new[] { host, Put(Right, 3, 20, 2000), Put(Right, 3, 20, 2000),
+                Put(Right, 3, 18, 2000), Put(Right, 3, 22, 2000), Put(Right, 3, 21.8f, 2000) };
+            var outside = Put(Right, 3, 22.01f, 2000);
+            var ally = Put(Left, 3, 20, 2000);
+            var bursts = new List<TerraEvent>();
+            bus.Subscribe<TerraEvent>(e => { if (e.Cue == TerraCue.Detonate) bursts.Add(e); });
+            Detonate(host);
+            Assert.AreEqual(2f, bursts.Single().Radius);
+            CollectionAssert.AreEquivalent(victims.Select(u => u.UnitId),
+                hits.Where(h => h.HitKind == HitEffectKind.Dominion).Select(h => h.UnitId));
+            foreach (var u in victims)
+            {
+                Assert.AreEqual(1700, u.CurrentHp);
+                Assert.AreEqual(120, u.Burn);
+            }
+            Assert.AreEqual(2000, outside.CurrentHp);
+            Assert.AreEqual(0, outside.Burn);
+            Assert.AreEqual(2000, ally.CurrentHp);
+        }
+
+        [Test]
+        public void DominionDealsThreeHundredAndChecksEachMeterIndependently()
         {
             var a = Put(Right, 3, 20, 1400);
             var b = Put(Right, 3, 20, 1400);
             Call("AddBurn", a, fire, 79f); Call("AddBurn", b, fire, 80f);
-            Call("Blast", Left, 20f, 1.5f, 3, 200f, 120f, HitEffectKind.Dominion, a);
-            Assert.AreEqual(1200, a.CurrentHp);
+            Detonate(a);
+            Assert.AreEqual(1100, a.CurrentHp);
             Assert.AreEqual(199, a.Burn);
-            Assert.AreEqual(800, b.CurrentHp);
+            Assert.AreEqual(700, b.CurrentHp);
             Assert.AreEqual(10, b.Recovery);
             Step(499); Call("AddBurn", b, fire, 500f);
-            Assert.AreEqual(530, b.CurrentHp);
+            Assert.AreEqual(430, b.CurrentHp);
             Step(1); Call("AddBurn", b, fire, 10f);
-            Assert.AreEqual(500, b.CurrentHp);
+            Assert.AreEqual(400, b.CurrentHp);
             Assert.AreEqual(10, b.Burn);
             Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Scorch));
         }
@@ -285,8 +337,8 @@ namespace ArknightsPlinko.Tests.EditMode
             Step(55);
             Assert.AreEqual(10, hits.Count(e => e.HitKind == HitEffectKind.ScorchTick && e.DamageDealt == 30));
             Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Scorch));
-            Call("Blast", Left, 20f, 1.5f, 3, 200f, 120f, HitEffectKind.Dominion, target);
-            Assert.AreEqual(1100, target.CurrentHp);
+            Detonate(target);
+            Assert.AreEqual(1000, target.CurrentHp);
             Assert.AreEqual(120, target.Burn);
         }
 
@@ -320,7 +372,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(0, target.Burn);
         }
 
-        [TestCase(HitEffectKind.Dominion, 200f)]
+        [TestCase(HitEffectKind.Dominion, 300f)]
         [TestCase(HitEffectKind.Ignition, 45f)]
         public void ScorchBoostsOnlyTheAlreadyBurningVictimOfABlast(HitEffectKind kind, float power)
         {
@@ -328,7 +380,8 @@ namespace ArknightsPlinko.Tests.EditMode
             var fresh = Put(Right, 3, 39.5f, 2000);
             Call("AddBurn", burning, fire, 200f);
             Call("AddBurn", fresh, fire, 190f);
-            Call("Blast", Left, 39f, 1.5f, 3, power, 120f, kind, burning);
+            if (kind == HitEffectKind.Dominion) Detonate(burning);
+            else Call("Blast", Left, 39f, fire.deathRadius, int.MaxValue, power, fire.deathBurn, kind, burning);
             Assert.AreEqual(1600 - power * 1.2f, burning.CurrentHp, .001f);
             Assert.AreEqual(1600 - power, fresh.CurrentHp);
             float towerDamage = kind == HitEffectKind.Dominion ? power : 0f;
@@ -601,6 +654,10 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.AreEqual(3, shots.Length);
             Assert.AreEqual(3, shots.Select(p => p.TargetUnitId).Distinct().Count());
             foreach (var shot in shots) Assert.AreEqual(204f, shot.Damage, .001f);
+            Step(15);
+            var blasts = hits.Where(h => h.HitKind == HitEffectKind.Dominion).GroupBy(h => h.UnitId).ToArray();
+            Assert.AreEqual(4, blasts.Length);
+            Assert.IsTrue(blasts.All(group => group.Count() == 2));
         }
 
         [Test]
@@ -1148,16 +1205,16 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
-        public void DominionMustBeInsideSplashRangeAndHaveAFreeTargetToReachTheTower()
+        public void DominionHitsTheTowerOnceAtTwoTilesEvenWithACrowdedFrontLine()
         {
-            var host = Put(Right, 3, sim.LaneLength - 1, 4000);
-            void Burst(float x, int cap) => Call("Blast", Left, x, fire.explosionRadius, cap, fire.damage, fire.burn,
-                HitEffectKind.Dominion, host);
-            Burst(sim.LaneLength - fire.explosionRadius - .1f, fire.targets);
-            Burst(host.X, 1);
+            var outside = Put(Right, 3, sim.RightBase.X - 2.01f, 4000);
+            var edge = Put(Right, 3, sim.RightBase.X - 2, 4000);
+            for (int i = 0; i < 4; i++) Put(Right, 3, edge.X, 4000);
+            Detonate(outside);
             Assert.AreEqual(sim.RightBase.MaxHp, sim.RightBase.CurrentHp);
-            Burst(host.X, fire.targets);
-            Assert.AreEqual(sim.RightBase.MaxHp - 200, sim.RightBase.CurrentHp);
+            Detonate(edge);
+            Assert.AreEqual(sim.RightBase.MaxHp - 300, sim.RightBase.CurrentHp);
+            Assert.AreEqual(12, hits.Count(e => e.HitKind == HitEffectKind.Dominion && e.DamageDealt == 300));
         }
 
         [Test]
@@ -1181,7 +1238,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.IsTrue(host.Sealed);
             Hit(host);
             Step(2);
-            Assert.AreEqual(800, neighbor.CurrentHp);
+            Assert.AreEqual(700, neighbor.CurrentHp);
             Assert.AreEqual(120, neighbor.Burn);
             Step(115);
             Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Dominion));
@@ -1197,7 +1254,7 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.IsTrue(target.Sealed);
             Step(100);
             Assert.IsFalse(target.Sealed);
-            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Dominion && e.DamageDealt == 200));
+            Assert.AreEqual(1, hits.Count(e => e.HitKind == HitEffectKind.Dominion && e.DamageDealt == 300));
             Assert.GreaterOrEqual(target.Burn, 170f);
             Assert.IsNotEmpty(sim.Fields);
         }

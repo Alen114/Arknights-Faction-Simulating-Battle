@@ -213,7 +213,9 @@ namespace ArknightsPlinko.Visual
             switch (e.Cue)
             {
                 case TerraCue.Detonate:
-                    var nova = CreateFx(Leader + "skill_01_range_01", transform, pos + Vector3.up * .9f, .91f, 1);
+                    // The native burst was fitted at scale .91 for a 1.5-tile radius.
+                    float scale = e.Radius > 0f ? .91f * e.Radius / 1.5f : .91f;
+                    var nova = CreateFx(Leader + "skill_01_range_01", transform, pos + Vector3.up * .9f, scale, 1);
                     if (nova == null) break;
                     // The original marks the impacted grid with a cross of square billboards.
                     // Preserve its mesh flash, smoke and trails in the side-on arena.
