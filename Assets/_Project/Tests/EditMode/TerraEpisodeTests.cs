@@ -600,6 +600,84 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
+        public void BothClawsSweepTheTwoClosestNeighboursOncePerImpact()
+        {
+            var host = Put(Left, 1, 20, 1000);
+            var far = Put(Left, 2, 18.65f, 1000);
+            var near = Put(Left, 3, 19.75f, 1000);
+            var middle = Put(Left, 1, 19.2f, 1000);
+            var ally = Put(Right, 1, 20.1f, 1000);
+            var wolf = Put(Right, 4, 23);
+            wolf.BeginWindup(host.UnitId);
+            Call("StrikeWolf", wolf, false);
+            Call("StrikeWolf", wolf, true);
+
+            foreach (var kind in new[] { HitEffectKind.ArtsBurst, HitEffectKind.WolfSecond })
+            {
+                var contacts = hits.Where(e => e.SourceDefinitionId == wolf.Definition.unitId && e.HitKind == kind).ToList();
+                CollectionAssert.AreEqual(new[] { host.UnitId, near.UnitId, middle.UnitId }, contacts.Select(e => e.UnitId));
+                CollectionAssert.AreEqual(new[] { 158f, 79f, 79f }, contacts.Select(e => e.DamageDealt));
+            }
+            Assert.AreEqual(far.MaxHp, far.CurrentHp);
+            Assert.AreEqual(ally.MaxHp, ally.CurrentHp);
+        }
+
+        [Test]
+        public void ClawNeighboursMustBeCloseToTheImpactAndInReach()
+        {
+            var front = Put(Left, 1, 20, 1000);
+            var edge = Put(Left, 1, 18.5f, 1000);
+            var tooFar = Put(Left, 1, 18.45f, 1000);
+            var wolf = Put(Right, 4, 22);
+            wolf.BeginWindup(front.UnitId);
+            Call("StrikeWolf", wolf, false);
+            Assert.AreEqual(edge.MaxHp - 79f, edge.CurrentHp);
+            Assert.AreEqual(tooFar.MaxHp, tooFar.CurrentHp);
+
+            // A locked victim near maximum reach must not extend the claw into the backline.
+            var back = Put(Left, 2, 17.3f, 1000);
+            wolf.BeginWindup(edge.UnitId);
+            Call("StrikeWolf", wolf, true);
+            Assert.AreEqual(back.MaxHp, back.CurrentHp);
+        }
+
+        [Test]
+        public void ClawSkipsHiddenEmbersAndRespectsTheGuardsFireReduction()
+        {
+            var front = Put(Left, 1, 20, 1000);
+            var ember = Put(Left, 1, 19.8f);
+            var guard = Put(Left, 3, 19.4f);
+            var rear = Put(Left, 1, 19, 1000);
+            var wolf = Put(Right, 4, 23);
+            Hit(ember);
+            Call("SmallFire", Left, guard.X);
+            Step(1);
+            Assert.IsTrue(ember.IsEmber && ember.Hidden && guard.NearFlame);
+            float durability = ember.CurrentHp;
+            wolf.BeginWindup(front.UnitId);
+            Call("StrikeWolf", wolf, false);
+            Assert.AreEqual(durability, ember.CurrentHp);
+            Assert.AreEqual(guard.MaxHp - 39.5f, guard.CurrentHp);
+            Assert.AreEqual(rear.MaxHp - 79f, rear.CurrentHp);
+        }
+
+        [Test]
+        public void TerrorChoosesTheStrongestThreeAndDrainsLifeThroughShields()
+        {
+            var troops = Enumerable.Range(0, 4).Select(i => Put(Left, 1, 20f - i * .1f, 1000)).ToArray();
+            for (int i = 0; i < troops.Length; ++i) troops[i].Definition.attackDamage = i + 1;
+            var strongest = troops.Last();
+            typeof(BattleUnitState).GetMethod("SetShield", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(strongest, new object[] { 210f, 6f });
+            Put(Right, 4, 23f);
+            Step(75);
+            Assert.IsFalse(troops[0].Frightened);
+            Assert.IsTrue(troops.Skip(1).All(u => u.Frightened));
+            Assert.AreEqual(210f, strongest.CurrentShield);
+            Assert.AreEqual(strongest.MaxHp - 50f, strongest.CurrentHp);
+        }
+
+        [Test]
         public void WolfFollowsThroughOnTheNextInfantrymanWhenFirstHitKills()
         {
             var weak = Put(Left, 1, 20, 110);
@@ -608,10 +686,24 @@ namespace ArknightsPlinko.Tests.EditMode
             typeof(BattleUnitState).GetField("CastDelay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(wolf, 20f);
             Step(36);
             Assert.IsFalse(weak.IsAlive);
-            Assert.AreEqual(reserve.MaxHp, reserve.CurrentHp);
+            Assert.AreEqual(reserve.MaxHp - 79f, reserve.CurrentHp);
             Step(14);
-            Assert.AreEqual(reserve.MaxHp - wolf.Power, reserve.CurrentHp);
+            Assert.AreEqual(reserve.MaxHp - 79f - wolf.Power, reserve.CurrentHp);
             Assert.AreEqual(HitEffectKind.WolfSecond, hits.Last().HitKind);
+        }
+
+        [Test]
+        public void AClawSweepingDefendersNeverSplashesTheTower()
+        {
+            var a = Put(Left, 1, 1, 1000);
+            var b = Put(Left, 1, .5f, 1000);
+            var wolf = Put(Right, 4, 4);
+            wolf.BeginWindup(a.UnitId);
+            Call("StrikeWolf", wolf, false);
+            Call("StrikeWolf", wolf, true);
+            Assert.AreEqual(a.MaxHp - 316, a.CurrentHp);
+            Assert.AreEqual(b.MaxHp - 158, b.CurrentHp);
+            Assert.AreEqual(sim.LeftBase.MaxHp, sim.LeftBase.CurrentHp);
         }
 
         [TestCase(Left)]

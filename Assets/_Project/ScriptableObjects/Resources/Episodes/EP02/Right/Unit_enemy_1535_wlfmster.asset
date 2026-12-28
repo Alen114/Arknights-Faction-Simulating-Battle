@@ -28,7 +28,7 @@ MonoBehaviour:
   attackInterval: 2.1
   attackWindupRatio: 0.3015873
   attackRange: 4.5
-  maxTargets: 1
+  maxTargets: 3
   moveSpeed: 1.8
   knockbackForce: 0.8
   knockbackResist: 0.88

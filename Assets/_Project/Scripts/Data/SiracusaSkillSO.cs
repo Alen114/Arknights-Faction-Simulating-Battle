@@ -11,6 +11,9 @@ namespace ArknightsPlinko.Data
         public float revealRange = 2, restoreDelay = 1, executionDamage = 180, executionInterval = 1.08f;
         [Range(0, .5f)] public float executionReduction = .15f;
         [Range(0, .5f)] public float familyAttackBonus = .15f;
+        [Header("扎罗双爪 · 每爪总目标数取兵种的 maxTargets")]
+        [Min(0f)] public float clawRadius = 1.5f;
+        [Range(0f, 1f)] public float clawSplashMultiplier = .5f;
         [Header("溶血骇惧")]
         public float terrorRange = 5, terrorCooldown = 14, breakDamage = 300, attackSlow = .35f;
         public int terrorTargets = 3;

@@ -153,14 +153,42 @@ namespace ArknightsPlinko.Battle
                     target = hitTower ? null : FindAliveUnitById(next);
                     if (!second && !hitTower) wolf.Relock(next);
                 }
-                if (target != null)
-                    ApplyHitToUnit(target, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
+                if (target != null) SweepClaw(wolf, target, kind);
             }
             if (hitTower)
                 ApplyHitToBase(wolf.Side == FactionSide.Left ? RightBase : LeftBase, wolf.Power, kind, wolf.Definition.unitId);
             if (second) _bus.Publish(new TerraEvent(TerraCue.WolfStrike, wolf.Side, wolf.X, wolf.VisualYOffset));
             wolf.SecondStrike = !second;
             return true;
+        }
+
+        // Sample neighbours before any death or ember transition. Only the locked
+        // target may use the extra reach allowed during the attack windup.
+        private void SweepClaw(BattleUnitState wolf, BattleUnitState primary, HitEffectKind kind)
+        {
+            var rules = Family(wolf.Side);
+            int extra = wolf.Definition.maxTargets - 1;
+            float center = primary.X;
+            _area.Clear();
+            if (extra > 0 && rules.clawRadius > 0 && rules.clawSplashMultiplier > 0)
+            {
+                foreach (var enemy in _units)
+                {
+                    if (enemy == primary || enemy.Side == wolf.Side || !enemy.Targetable || enemy.IsInvincible) continue;
+                    float ahead = (enemy.X - wolf.X) * wolf.ForwardDirection;
+                    if (ahead >= 0 && ahead <= wolf.Reach && Mathf.Abs(enemy.X - center) <= rules.clawRadius)
+                        _area.Add(enemy);
+                }
+                _area.Sort((a, b) =>
+                {
+                    int distance = Mathf.Abs(a.X - center).CompareTo(Mathf.Abs(b.X - center));
+                    return distance != 0 ? distance : a.UnitId.CompareTo(b.UnitId);
+                });
+            }
+            ApplyHitToUnit(primary, wolf.Power, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
+            float splash = wolf.Power * rules.clawSplashMultiplier;
+            for (int i = 0; i < extra && i < _area.Count; i++)
+                ApplyHitToUnit(_area[i], splash, 0f, kind, wolf.ForwardDirection, wolf.X, wolf.Definition.unitId);
         }
     }
 }
