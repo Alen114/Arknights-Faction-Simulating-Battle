@@ -23,6 +23,11 @@ namespace ArknightsPlinko.UI
 
         private sealed class ScoreCard
         {
+            public RelicMeter Relics;
+            public int DivisionCount;
+            public string DivisionLabel;
+            public float DivisionTimer;
+            public bool DivisionPending;
             public TextMeshProUGUI Name, Code, Charge, Effect, Countdown;
             public Image Fill, Accent, Banner, Duration;
             public readonly RectTransform[] SlotProgress = new RectTransform[4];
@@ -210,8 +215,6 @@ namespace ArknightsPlinko.UI
             Place(card.Charge.transform, .745f, .09f, .17f, .39f, right);
             var segments = right ? rightSkillSegments : leftSkillSegments;
             Place(segments[0].transform.parent, .412f, .607f, .505f, .09f, right);
-            for (int i = 0; i < segments.Length; i++)
-                Place(segments[i].transform, i * .1f, 0, .086f, 1, right);
 
             card.Banner = Graphic<Image>(body, "ActiveSkill");
             card.Banner.sprite = background.sprite;
@@ -320,6 +323,8 @@ namespace ArknightsPlinko.UI
             var title = right ? rightFactionTitle : leftFactionTitle;
             if (faction.factionId == "reunion_main") title.text = "整合运动";
             card.Code.text = (faction.factionId ?? "").Split('_')[0].ToUpperInvariant();
+            if (faction.factionId == "invitation_to_wine") card.Code.text = "INVITATION TO WINE";
+            if (faction.factionId == "path_of_life") card.Code.text = "PATH OF LIFE";
             card.Charge.color = card.Banner.color = card.Fill.color = Accent(faction);
             card.Code.fontSize = inline ? 14f : 13f;
             card.Code.color = inline ? Color.Lerp(Accent(faction), Color.white, .33f) : Accent(faction);
@@ -333,10 +338,30 @@ namespace ArknightsPlinko.UI
             card.Banner.gameObject.SetActive(false);
             PlaceEffect(card, right, inline);
             card.Tenths = card.Balls = -1;
+            card.DivisionTimer = 0f;
+            card.DivisionCount = 0;
+            card.DivisionPending = false;
             var skill = faction.factionSkill;
+            bool passive = skill != null && skill.kind == FactionSkillKind.RelicAmplification;
+            var segments = right ? rightSkillSegments : leftSkillSegments;
+            segments[0].transform.parent.gameObject.SetActive(!passive);
+            bool division = skill is SalviaSkillSO;
+            FitSegments(segments, right, division ? skill.ballsRequired : segments.Length);
+            card.Name.enableAutoSizing = passive || division;
+            card.Name.fontSizeMin = 12;
+            card.Name.fontSizeMax = card.Name.fontSize = 21;
+            card.Charge.enableAutoSizing = passive || division;
+            card.Charge.fontSizeMin = 12;
+            card.Charge.fontSizeMax = card.Charge.fontSize = 22;
+            if (passive)
+            {
+                if (card.Relics == null) card.Relics = new RelicMeter(card.Name.transform.parent, right);
+                card.Relics.Bind(faction);
+            }
             if (skill != null)
             {
-                card.Name.text = skill.skillName;
+                if (skill is SalviaSkillSO salvia) ShowDivision(card, skill, salvia.divisionChance * 100f);
+                else card.Name.text = passive ? RelicTitle(skill, 0) : skill.skillName;
                 card.Charge.text = "0 / " + skill.ballsRequired;
                 card.Effect.text = skill.kind == FactionSkillKind.Sponsorship ? $"全军攻速  +{Mathf.RoundToInt((skill.sponsorAttackSpeed - 1f) * 100f)}%" :
                     skill.kind == FactionSkillKind.BloodDebt ? "清算时刻" :
@@ -351,10 +376,33 @@ namespace ArknightsPlinko.UI
             bar.anchoredPosition = new Vector2(right ? 72 : -72, -1);
         }
 
+        private static void FitSegments(Image[] segments, bool right, int cost)
+        {
+            int count = Mathf.Clamp(cost, 1, segments.Length);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                segments[i].gameObject.SetActive(i < count);
+                if (i < count) Place(segments[i].transform, (float)i / count, 0, .86f / count, 1, right);
+            }
+        }
+
         private void ShowSkill(bool right, FactionSkillStateChangedEvent state, FactionSkillSO skill)
         {
             var card = _cards[right ? 1 : 0];
-            if (state.CurrentCharge != card.Balls)
+            if (skill.kind == FactionSkillKind.RelicAmplification)
+            {
+                int level = RelicLevel(state.StackPercent);
+                card.Name.text = RelicTitle(skill, level);
+                card.Relics?.Set(level, state.CurrentCharge, state.RequiredCharge);
+                card.Charge.text = level == InvitationSkillSO.MaxRelicLevel ? "MAX" : state.CurrentCharge + " / " + state.RequiredCharge;
+                return;
+            }
+            if (skill is SalviaSkillSO)
+            {
+                FitSegments(right ? rightSkillSegments : leftSkillSegments, right, state.RequiredCharge);
+                ShowDivision(card, skill, state.StackPercent);
+            }
+            if (state.CurrentCharge != card.Balls || skill is SalviaSkillSO)
             {
                 card.Balls = state.CurrentCharge;
                 card.Charge.text = state.CurrentCharge + " / " + state.RequiredCharge;

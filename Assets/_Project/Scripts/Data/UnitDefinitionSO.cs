@@ -37,6 +37,10 @@ namespace ArknightsPlinko.Data
         [Header("弹道与打击特效")]
         public ProjectileVisualKind projectileKind = ProjectileVisualKind.Auto;
         [Min(0f)] public float projectileArcHeight = 0f;
+        [Tooltip("心涛、集养者抛物线高度按水平射程乘系数，再限制在最小值和最大值之间。")]
+        [Min(0f)] public float projectileArcFactor = .28f;
+        [Min(0f)] public float projectileArcMin = .6f;
+        [Min(0f)] public float projectileArcMax = 2.2f;
         [Min(0f)] public float projectileSplashRadius = 0f;
 
         [Header("视觉表现")]
@@ -44,6 +48,12 @@ namespace ArknightsPlinko.Data
         public Color placeholderColor = Color.white;
         public Sprite iconSprite;
         public SpineAnimationMapSO spineAnimationMap;
+        [Tooltip("从 Spine 动作导出的碰撞轮廓。未绑定的历史单位沿用原判定。")]
+        public TextAsset contactMask;
+        [HideInInspector] public float meleeReachPerScale;
+        [System.NonSerialized] private ModelContact _contact;
+        public ModelContact Contact => contactMask == null ? null : _contact ?? (_contact = new ModelContact(contactMask));
+        public float AttackReach => meleeReachPerScale > 0f ? visualScale * meleeReachPerScale : attackRange;
 
         [Header("Phase 2 扩展特性插槽")]
         public List<UnitTraitSO> traits = new List<UnitTraitSO>();

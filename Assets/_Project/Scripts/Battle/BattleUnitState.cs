@@ -9,7 +9,8 @@ namespace ArknightsPlinko.Battle
         Windup = 1,
         Cooldown = 2,
         Dead = 3,
-        Reviving = 4
+        Reviving = 4,
+        InterruptedCooldown = 5
     }
 
     public sealed partial class BattleUnitState : IDamageable
@@ -19,7 +20,7 @@ namespace ArknightsPlinko.Battle
         public UnitDefinitionSO Definition { get; }
         public float X { get; private set; }
         public float VisualYOffset { get; internal set; }
-        public float MaxHp { get; }
+        public float MaxHp { get; private set; }
         public float CurrentHp { get; private set; }
         public float MaxShield { get; private set; }
         public float CurrentShield { get; private set; }
@@ -27,12 +28,23 @@ namespace ArknightsPlinko.Battle
         public float PhaseTimer { get; internal set; }
         public float WindupSeconds { get; private set; }
         public float CooldownSeconds { get; private set; }
+        internal bool IsCoolingDown => Phase == UnitActionPhase.Cooldown || Phase == UnitActionPhase.InterruptedCooldown;
         public int AttackCycleId { get; private set; }
         public int LockedTargetUnitId { get; private set; }
         public bool LockedTargetIsBase { get; private set; }
         public float DeathElapsed { get; private set; }
         public bool IsAlive => Phase != UnitActionPhase.Dead;
         public int ForwardDirection => Side == FactionSide.Left ? 1 : -1;
+        internal float PreviousX, WalkTime;
+        internal readonly ModelContact Contact;
+
+        internal int ContactFrame()
+        {
+            bool walk = Phase == UnitActionPhase.Move || IsRelic;
+            float time = walk ? WalkTime : Phase == UnitActionPhase.Windup ? PhaseTimer :
+                Phase == UnitActionPhase.InterruptedCooldown ? 0f : WindupSeconds + PhaseTimer;
+            return Contact.Frame(walk, time);
+        }
 
         public BattleUnitState(int unitId, FactionSide side, UnitDefinitionSO definition, float startX, float visualYOffset, float windupSeconds)
         {
@@ -46,7 +58,8 @@ namespace ArknightsPlinko.Battle
                 BindCooldown = Knight.bindInitialCooldown;
                 BladeCooldown = Knight.bladeInterval;
             }
-            X = startX;
+            Contact = definition.Contact;
+            X = PreviousX = startX;
             VisualYOffset = visualYOffset;
             MaxHp = definition.maxHp;
             CurrentHp = definition.maxHp;
@@ -71,6 +84,7 @@ namespace ArknightsPlinko.Battle
         {
             if (!CanFight) return;
             Phase = UnitActionPhase.Windup;
+            AttackWindupElapsed = 0f;
             PhaseTimer = 0f;
             LockedTargetUnitId = lockedTargetUnitId;
             LockedTargetIsBase = lockedTargetIsBase;
@@ -113,6 +127,12 @@ namespace ArknightsPlinko.Battle
         public bool AdvanceCooldown(float dt)
         {
             PhaseTimer += dt;
+            // A short attack cycle may finish before the interruption pose releases.
+            if (Phase == UnitActionPhase.InterruptedCooldown && PalsyRemaining > 0f)
+            {
+                PhaseTimer = Mathf.Min(PhaseTimer, CooldownSeconds);
+                return false;
+            }
             if (PhaseTimer >= CooldownSeconds)
             {
                 PhaseTimer = 0f;
@@ -173,7 +193,7 @@ namespace ArknightsPlinko.Battle
 
         public float ApplyHeal(float healAmount)
         {
-            if (IsEmber || !CanFight || healAmount <= 0f || CurrentHp >= MaxHp) return 0f;
+            if (IsEmber || IsRelic || !CanFight || healAmount <= 0f || CurrentHp >= MaxHp) return 0f;
             float before = CurrentHp;
             CurrentHp = Mathf.Min(MaxHp, CurrentHp + healAmount);
             return CurrentHp - before;

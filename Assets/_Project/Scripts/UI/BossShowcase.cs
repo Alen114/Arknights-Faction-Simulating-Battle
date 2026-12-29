@@ -55,7 +55,9 @@ namespace ArknightsPlinko.UI
             var actor = _actors[i];
             _camera.enabled = _actors[0] != null || _actors[1] != null;
             if (actor == null) return false;
-            actor.transform.localScale *= 1.43f;
+            // A_Idle reaches 6.34 skeleton units at the uppermost tendril. The
+            // default 0.408 standee scale leaves room for its full sway above the face.
+            if (unit.ability != UnitAbility.Maritus) actor.transform.localScale *= 1.43f;
             _aspect = 0f; // Position new actors on the next layout pass, including faction swaps.
             return true;
         }

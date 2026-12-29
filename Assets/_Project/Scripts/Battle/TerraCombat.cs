@@ -117,6 +117,7 @@ namespace ArknightsPlinko.Battle
             if (SingleLine) y = 0f;
             float windup = CustomWindupResolver?.Invoke(def) ?? def.attackInterval * def.attackWindupRatio;
             var unit = new BattleUnitState(_nextUnitId++, side, def, Mathf.Clamp(x, 0, LaneLength), y, windup);
+            if (HasEpisodeThreeFactions) PrepareEpisodeThreeUnit(unit);
             if (unit.IsCleaner) unit.CleanerReady = unit.Hidden = true;
             _units.Add(unit);
             _bus.Publish(new UnitSpawnedEvent(unit.UnitId, side, def, unit.X, y));

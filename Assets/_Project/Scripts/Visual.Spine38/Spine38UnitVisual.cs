@@ -9,7 +9,7 @@ using ArknightsPlinko.Visual;
 
 namespace ArknightsPlinko.Visual.Spine38
 {
-    public sealed class Spine38UnitVisual : MonoBehaviour, IUnitVisual, ICombatVisual, ITerraMount, IFormationVisual
+    public sealed class Spine38UnitVisual : MonoBehaviour, IUnitVisual, ICombatVisual, ITerraMount, IFormationVisual, IEpisodeThreeVisual, IScalableUnitVisual
     {
         private const int BattleUnitLayer = 13;
 
@@ -34,6 +34,7 @@ namespace ArknightsPlinko.Visual.Spine38
         private bool _isDead;
         private bool _usingDissolveShader;
         private bool _buffActive;
+        private bool _palsied;
         private float _hitReactTimer;
         private float _hitReactDuration = 0.09f;
         private int _hitReactDir = 1;
@@ -119,6 +120,7 @@ namespace ArknightsPlinko.Visual.Spine38
         public void Initialize(UnitDefinitionSO def, FactionSide side)
         {
             gameObject.layer = BattleUnitLayer;
+            _ability = def != null ? def.ability : UnitAbility.None;
             _drone = def != null && def.ability == UnitAbility.SponsorDrone;
             _summon = _drone || (def != null && def.ability == UnitAbility.BloodBlade);
             _map = def != null ? def.spineAnimationMap : null;
@@ -126,6 +128,7 @@ namespace ArknightsPlinko.Visual.Spine38
             _hasImpactOffset = false;
             _impactOffsetSeconds = 0f;
             _isDead = false;
+            _palsied = false;
             _buffActive = false;
             _buffColor = side == FactionSide.Left
                 ? new Color(1.00f, 0.32f, 0.24f, 0.85f)
@@ -153,6 +156,7 @@ namespace ArknightsPlinko.Visual.Spine38
             skeletonGo.transform.SetParent(transform, false);
             skeletonGo.layer = BattleUnitLayer;
             _skeletonTransform = skeletonGo.transform;
+            _skeletonTransform.localPosition = ModelOrigin;
 
             _skeletonAnim = SkeletonAnimation.AddToGameObject(skeletonGo, dataAsset);
             _meshRenderer = skeletonGo.GetComponent<MeshRenderer>();
@@ -172,6 +176,14 @@ namespace ArknightsPlinko.Visual.Spine38
             PlayIdle();
         }
 
+        public void SetVisualScale(float scale)
+        {
+            _scale = scale;
+            if (_skeletonTransform == null) return;
+            float facing = Mathf.Sign(_skeletonTransform.localScale.x);
+            _skeletonTransform.localScale = new Vector3(facing * scale, scale, 1f);
+        }
+
         public void SetFacing(int direction)
         {
             float flip = direction >= 0 ? 1f : -1f;
@@ -183,6 +195,13 @@ namespace ArknightsPlinko.Visual.Spine38
         }
 
         private bool _secondForm, _ember, _emberBlocked, _unload;
+        private UnitAbility _ability;
+        // Only the Spine mesh floats. The shadow, spawn origin and lane remain on the floor.
+        private Vector3 ModelOrigin => _ability == UnitAbility.Maritus ?
+            Vector3.up * BattleScenePresenter.MaritusAltitude : Vector3.zero;
+        private float _lastFollowX = float.NaN;
+        private float _followHold;
+        private bool _following;
         private bool _returning;
         private bool _summon, _drone;
         private bool _enraged, _kindled;
@@ -203,14 +222,30 @@ namespace ArknightsPlinko.Visual.Spine38
             world = bone == null ? transform.position :
                 _skeletonTransform.TransformPoint(new Vector3(bone.WorldX, bone.WorldY, 0));
             // Inactive form bones can be parked far outside the battlefield.
-            return bone != null && (world - transform.position).sqrMagnitude < 36f;
+            return bone != null && (world - transform.position).sqrMagnitude < 36f * Mathf.Max(1f, _scale * _scale);
         }
 
         public void SyncCombat(BattleUnitState unit)
         {
             if (_isDead || _skeletonAnim == null || _skeletonAnim.Skeleton == null) return;
             _mode = unit.Mode;
-            _secondForm = unit.SecondForm;
+            if (unit.IsMaritus)
+            {
+                // A render frame can land between two simulation ticks. Do not
+                // restart Idle and Move in alternation at high frame rates.
+                _followHold = !float.IsNaN(_lastFollowX) && !Mathf.Approximately(unit.X, _lastFollowX)
+                    ? .12f : Mathf.Max(0, _followHold - Time.deltaTime);
+                bool moving = _followHold > 0;
+                if (_secondForm != unit.MaritusPhaseTwo || moving != _following || float.IsNaN(_lastFollowX))
+                {
+                    _following = moving;
+                    _secondForm = unit.MaritusPhaseTwo;
+                    if (moving) PlayMove();
+                    else PlayIdle();
+                }
+                _lastFollowX = unit.X;
+            }
+            else _secondForm = unit.SecondForm;
             if (_kindled != unit.Kindled)
             {
                 _kindled = unit.Kindled;
@@ -244,8 +279,19 @@ namespace ArknightsPlinko.Visual.Spine38
             // Finish the rise at the simulation deadline, before an immediate attack can replace it.
             if (!_returning && unit.EmberRising)
                 _returning = TrySetAnimation("Revive", false);
-            _tint = unit.Hidden && !unit.IsCleaner && !unit.IsEmber ? new Color(0.65f, 0.78f, 1f, 0.33f) :
+            _tint = unit.Hidden && unit.ConcealRemaining > 0f ? new Color(1f, 1f, 1f, .46f) :
+                unit.Hidden && !unit.IsCleaner && !unit.IsEmber ? new Color(0.65f, 0.78f, 1f, 0.33f) :
                 unit.Enraged ? new Color(1f, 0.72f, 0.65f) : Color.white;
+            if (unit.PalsyRemaining > 0f && unit.CanFight)
+            {
+                HoldInterruptedAttack(unit);
+                return;
+            }
+            if (_palsied)
+            {
+                _palsied = false;
+                _skeletonTransform.localPosition = ModelOrigin;
+            }
             if (_hitReactTimer <= 0f) _skeletonAnim.Skeleton.SetColor(_tint);
             bool attacking = unit.Phase == UnitActionPhase.Windup || unit.Phase == UnitActionPhase.Cooldown;
             float rate = _mode == AttackMode.Slam ? 1.2f : _mode == AttackMode.BloodShot ? 1.15f : 1f;
@@ -273,6 +319,78 @@ namespace ArknightsPlinko.Visual.Spine38
             TrySetAnimation(step == 1 ? "A_Die_Start" : step == 2 ? "A_Die_Loop" : "A_Die_End_2", step == 2);
         }
 
+        private void HoldInterruptedAttack(BattleUnitState unit)
+        {
+            var state = _skeletonAnim.AnimationState;
+            if (!_palsied)
+            {
+                _palsied = true;
+                // The four animated objects have no paralysis clip. Use the
+                // authored attack pose one source frame before OnAttack. The
+                // cancelled event must never play when the track is released.
+                if (_ability >= UnitAbility.Mingjian && _ability <= UnitAbility.Xinxing)
+                {
+                    state.ClearTrack(1);
+                    var attack = state.SetAnimation(0, _map.attackAnimation, false);
+                    attack.MixDuration = 0;
+                    float impact = _hasImpactOffset ? _impactOffsetSeconds : unit.WindupSeconds;
+                    attack.TrackTime = Mathf.Max(0, impact - 1f / 30f);
+                    attack.AnimationLast = attack.TrackTime;
+                }
+                state.TimeScale = 0f;
+                _skeletonAnim.Update(0f);
+            }
+            // Drive vibration from the simulation clock so pause, slow motion and
+            // high-speed playback keep the same pose. Never move the lane root.
+            _hitReactTimer = 0;
+            float left = unit.PalsyRemaining;
+            float x = Mathf.Cos(2f * Mathf.PI * 13f * left) * Mathf.Min(1, left / .09f);
+            _skeletonTransform.localPosition = ModelOrigin + Vector3.right * (x * _scale * .15f);
+            _skeletonAnim.Skeleton.SetColor(_tint);
+        }
+
+        // Presentation-only skills overlay the ordinary movement track. Simulation
+        // owns cast times and targets, including skills without an OnAttack event.
+        public void PlayAction(EpisodeThreeCue cue)
+        {
+            if (_isDead || _skeletonAnim?.Skeleton == null) return;
+            var state = _skeletonAnim.AnimationState;
+            if (_ability == UnitAbility.Maritus)
+            {
+                if (cue == EpisodeThreeCue.Link)
+                {
+                    state.ClearTracks();
+                    _skeletonAnim.Skeleton.SetToSetupPose();
+                    _secondForm = true;
+                    state.SetAnimation(0, _following ? "B_Move" : "B_Idle", true);
+                    // The source reborn talent uses A_Die -> Revive_Loop -> Revive_End.
+                    // Shorten the visual transition only. The new links are live immediately.
+                    var collapse = state.SetAnimation(1, "A_Die", false);
+                    collapse.TimeScale = 2.2f;
+                    var rest = state.AddAnimation(1, "Revive_Loop", false, collapse.Animation.Duration);
+                    rest.TimeScale = 2.2f;
+                    rest.MixDuration = .04f;
+                    var rise = state.AddAnimation(1, "Revive_End", false, rest.Animation.Duration);
+                    rise.TimeScale = 2.2f;
+                    rise.MixDuration = .04f;
+                    state.AddAnimation(1, "B_Skill_1_Begin", false, rise.Animation.Duration).MixDuration = .06f;
+                    state.AddAnimation(1, "B_Skill_1_Loop", false, 0);
+                    state.AddAnimation(1, "B_Skill_1_End", false, 0);
+                }
+                else if (cue == EpisodeThreeCue.Evolve || cue == EpisodeThreeCue.Empower)
+                    state.SetAnimation(1, cue == EpisodeThreeCue.Evolve ? "A_Skill_1" : "B_Skill_2", false);
+                else return;
+            }
+            else if (_ability == UnitAbility.Tanghuang && cue == EpisodeThreeCue.Conceal ||
+                     _ability == UnitAbility.Gatherer && (cue == EpisodeThreeCue.Stress || cue == EpisodeThreeCue.Division))
+            {
+                var cast = state.SetAnimation(1, "Skill", false);
+                if (_ability == UnitAbility.Gatherer) cast.TimeScale = 1.5f;
+            }
+            else return;
+            state.AddEmptyAnimation(1, .08f, 0);
+        }
+
         public void PlayMove()
         {
             if (_map == null) return;
@@ -289,6 +407,8 @@ namespace ArknightsPlinko.Visual.Spine38
         public void PlayAttack(float attackDuration)
         {
             if (_map == null) return;
+            if (_ability == UnitAbility.Tanghuang || _ability == UnitAbility.Gatherer)
+                _skeletonAnim?.AnimationState?.ClearTrack(1);
             _returning = false;
             // A_Skill_End hides the B torso and moves the shared head onto form A.
             // Keep the B skeleton throughout Fear Cage, with a single howl.
@@ -332,11 +452,13 @@ namespace ArknightsPlinko.Visual.Spine38
 
         public void PlayDie()
         {
+            _palsied = false;
+            if (_ability >= UnitAbility.Mingjian) _skeletonAnim?.AnimationState?.ClearTrack(1);
             _isDead = true;
             _buffActive = false;
             _hitReactTimer = 0f;
             _usingDissolveShader = false;
-            if (_skeletonTransform != null) _skeletonTransform.localPosition = Vector3.zero;
+            if (_skeletonTransform != null) _skeletonTransform.localPosition = ModelOrigin;
             if (_buffAuraRenderer != null) _buffAuraRenderer.enabled = false;
             if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
             {
@@ -351,7 +473,8 @@ namespace ArknightsPlinko.Visual.Spine38
             {
                 _skeletonAnim.AnimationState.TimeScale = 1f;
                 // A_Die_End gets the knight back on his feet. Forced defeat must end on the fall.
-                string clip = _unload || _ember || _kindled ? "Die_2" : _secondForm ? "B_Die" : _map.dieAnimation;
+                string clip = _unload || _ember || _kindled ? "Die_2" : _secondForm ? "B_Die" :
+                    _ability == UnitAbility.Maritus ? "A_Die" : _map.dieAnimation;
                 if (clip == "A_Die_End") clip = "A_Die_Start";
                 dieAnim = _skeletonAnim.Skeleton.Data.FindAnimation(clip);
             }
@@ -359,7 +482,8 @@ namespace ArknightsPlinko.Visual.Spine38
             if (dieAnim != null && _skeletonAnim.AnimationState != null)
             {
                 // The leader's final fall has a four-second bone track for the weapon and flames.
-                _dieClipDuration = _kindled ? dieAnim.Duration : _summon ? 0.42f : Mathf.Clamp(dieAnim.Duration, 0.42f, 0.92f);
+                _dieClipDuration = _kindled || _ability >= UnitAbility.Mingjian ? dieAnim.Duration :
+                    _summon ? 0.42f : Mathf.Clamp(dieAnim.Duration, 0.42f, 0.92f);
                 if (_summon) _skeletonAnim.AnimationState.TimeScale = dieAnim.Duration / _dieClipDuration;
                 _skeletonAnim.AnimationState.SetAnimation(0, dieAnim, false);
             }
@@ -509,6 +633,7 @@ namespace ArknightsPlinko.Visual.Spine38
 
         private void Update()
         {
+            if (_palsied) return;
             if (!_isDead && _hitReactTimer > 0f)
             {
                 _hitReactTimer = Mathf.Max(0f, _hitReactTimer - Time.deltaTime);
@@ -516,7 +641,7 @@ namespace ArknightsPlinko.Visual.Spine38
                 if (_skeletonTransform != null)
                 {
                     float jitterY = Mathf.Sin(t * Mathf.PI) * (_hitReactOffset * 0.28f);
-                    _skeletonTransform.localPosition = new Vector3(_hitReactDir * _hitReactOffset * t, jitterY, 0f);
+                    _skeletonTransform.localPosition = ModelOrigin + new Vector3(_hitReactDir * _hitReactOffset * t, jitterY, 0f);
                 }
                 if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
                 {
@@ -525,9 +650,9 @@ namespace ArknightsPlinko.Visual.Spine38
                     _skeletonAnim.Skeleton.SetColor(flash);
                 }
             }
-            else if (!_isDead && _skeletonTransform != null && _skeletonTransform.localPosition.sqrMagnitude > 0.00001f)
+            else if (!_isDead && _skeletonTransform != null && (_skeletonTransform.localPosition - ModelOrigin).sqrMagnitude > 0.00001f)
             {
-                _skeletonTransform.localPosition = Vector3.zero;
+                _skeletonTransform.localPosition = ModelOrigin;
                 if (_skeletonAnim != null && _skeletonAnim.Skeleton != null)
                 {
                     _skeletonAnim.Skeleton.SetColor(Color.white);

@@ -17,6 +17,8 @@ namespace ArknightsPlinko.Plinko
         private float _startLocalX;
         private float _endLocalX;
         private float _totalDuration = 180f;
+        private float _t2, _t3, _elapsed;
+        private bool _customSchedule;
         private float _slotWidth = 1.9f;
 
         private Transform _wallBodyTransform;
@@ -101,8 +103,20 @@ namespace ArknightsPlinko.Plinko
 
         public void ResetWall(float totalUnlockDuration)
         {
+            _customSchedule = false;
             _totalDuration = Mathf.Max(0.01f, totalUnlockDuration);
             ApplyElapsed(0f, true);
+        }
+
+        // Times are the moments each slot is fully exposed. Keep the original
+        // constant-speed calculation for evenly spaced and untuned matches.
+        public void ApplyUnlockSchedule(float t2, float t3, float t4, float elapsedSeconds)
+        {
+            _t2 = Mathf.Max(0, t2);
+            _t3 = Mathf.Max(_t2, t3);
+            _totalDuration = Mathf.Max(_t3, t4);
+            _customSchedule = _totalDuration <= 0 || _t2 != _totalDuration / 3f || _t3 != 2f * _totalDuration / 3f;
+            ApplyElapsed(elapsedSeconds, true);
         }
 
         public void UpdateWall(float elapsedSeconds)
@@ -126,17 +140,24 @@ namespace ArknightsPlinko.Plinko
         public float SecondsUntilOpening(int slotIndex)
         {
             if (!IsSlotLocked(slotIndex)) return 0f;
+            if (_customSchedule)
+            {
+                float start = slotIndex == 1 ? 0 : slotIndex == 2 ? _t2 : _t3;
+                float end = slotIndex == 1 ? _t2 : slotIndex == 2 ? _t3 : _totalDuration;
+                return Mathf.Max(0f, Mathf.Lerp(start, end, Clearance(slotIndex) / _slotWidth) - _elapsed);
+            }
             float opening = Mathf.InverseLerp(_startLocalX, _endLocalX, OpeningX(slotIndex));
             return Mathf.Max(0f, (opening - UnlockProgress) * _totalDuration);
         }
+
+        private static float Clearance(int slotIndex) => slotIndex >= 3 ? .36f : .30f;
 
         private float OpeningX(int slotIndex)
         {
             // Slot i (1..3) inner edge sits at (2 - i) * slotWidth * mirrorX.
             // Require the sliding wall to clear a real ball-width opening into the slot before marking it unlocked.
             float slotInnerX = (2 - slotIndex) * _slotWidth * _mirrorX;
-            float openMargin = slotIndex >= 3 ? 0.36f : 0.30f;
-            return slotInnerX - openMargin * _mirrorX;
+            return slotInnerX - Clearance(slotIndex) * _mirrorX;
         }
 
         public float GetSlotUnlockProgress(int slotIndex)
@@ -161,7 +182,12 @@ namespace ArknightsPlinko.Plinko
 
         private void ApplyElapsed(float elapsedSeconds, bool instantTeleport)
         {
-            UnlockProgress = Mathf.Clamp01(elapsedSeconds / _totalDuration);
+            _elapsed = Mathf.Max(0, elapsedSeconds);
+            if (!_customSchedule) UnlockProgress = Mathf.Clamp01(elapsedSeconds / _totalDuration);
+            else if (_elapsed < _t2) UnlockProgress = _elapsed / _t2 / 3f;
+            else if (_elapsed < _t3) UnlockProgress = (1f + (_elapsed - _t2) / (_t3 - _t2)) / 3f;
+            else if (_elapsed < _totalDuration) UnlockProgress = (2f + (_elapsed - _t3) / (_totalDuration - _t3)) / 3f;
+            else UnlockProgress = 1f;
             CurrentWallLocalX = Mathf.Lerp(_startLocalX, _endLocalX, UnlockProgress);
 
             float lockedWidth = Mathf.Abs(CurrentWallLocalX - _endLocalX);

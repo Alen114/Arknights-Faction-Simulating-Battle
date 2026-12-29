@@ -176,6 +176,100 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator FreshBoardUsesSavedUnlockTimesWithoutAPreviousRoster()
+        {
+            var faction = CreateTestFaction();
+            faction.roster[1].unlockAtSeconds = 30f;
+            faction.roster[2].unlockAtSeconds = 75f;
+            faction.roster[3].unlockAtSeconds = 180f;
+            var cfg = Track(ScriptableObject.CreateInstance<PlinkoBoardConfigSO>());
+            var rig = Track(new GameObject("SavedEpisodeRig")).AddComponent<FactionPlinkoRig>();
+            rig.Initialize(FactionSide.Left, faction, cfg, new MatchEventBus(), new DeterministicRng(19));
+            var wall = rig.GetLowerLockWall();
+            wall.UpdateWall(30f);
+            Assert.AreEqual(1f / 3f, wall.UnlockProgress, .0001f);
+            wall.UpdateWall(75f);
+            Assert.AreEqual(2f / 3f, wall.UnlockProgress, .0001f);
+            foreach (var unit in faction.roster) unit.unlockAtSeconds = 0;
+            rig.Initialize(FactionSide.Left, faction, cfg, new MatchEventBus(), new DeterministicRng(19));
+            Assert.IsTrue(rig.GetLowerLockWall().IsFullyUnlocked);
+            for (int i = 0; i < 4; i++) Assert.IsFalse(rig.GetUnitGate(i).IsLocked);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator TuningPreservesLiveBallsAndChargesUntilTheNextRealGateHit()
+        {
+            var bus = new MatchEventBus();
+            var spawns = new List<UnitDefinitionSO>();
+            var charges = new UnitChargeChangedEvent[4];
+            int progress = -1;
+            bus.Subscribe<UnitSpawnRequestedEvent>(e => spawns.Add(e.Definition));
+            bus.Subscribe<UnitChargeChangedEvent>(e => charges[e.SlotIndex] = e);
+            bus.Subscribe<ReinforcementChargeChangedEvent>(e => progress = e.CurrentBalls);
+            var rig = CreateTestRig(bus, out _, out var live);
+            var previous = CreateTestFaction();
+            var gate = rig.GetUnitGate(1);
+            var wall = rig.GetLowerLockWall();
+            live.roster[1].plinkoBallCost = 4;
+            live.roster[2].unlockAtSeconds = 0;
+            live.roster[3].unlockAtSeconds = 0;
+            rig.ApplyLiveTuning(previous);
+            Assert.IsTrue(wall.IsFullyUnlocked);
+            Assert.IsFalse(gate.IsLocked);
+            rig.SetRunning(true);
+            for (int i = 0; i < 3; ++i)
+            {
+                rig.ForceSpawnLowerBall(new Vector2(.95f, -2.18f), Vector2.down);
+                yield return new WaitForFixedUpdate();
+            }
+            Assert.AreEqual(3, charges[1].CurrentBalls);
+            Assert.AreEqual(3, progress);
+            rig.ForceSpawnUpperBall(new Vector2(0f, 1.95f), Vector2.up);
+            int flying = rig.ActiveBallCount;
+            float elapsed = rig.ElapsedSeconds;
+            for (int i = 0; i < 4; ++i)
+            {
+                previous.roster[i].unlockAtSeconds = live.roster[i].unlockAtSeconds;
+                previous.roster[i].plinkoBallCost = live.roster[i].plinkoBallCost;
+                live.roster[i].unlockAtSeconds = i * 60f;
+            }
+            live.roster[1].plinkoBallCost = 6;
+            rig.ApplyLiveTuning(previous);
+            Assert.AreSame(gate, rig.GetUnitGate(1));
+            Assert.AreSame(wall, rig.GetLowerLockWall());
+            Assert.IsTrue(gate.IsLocked && charges[1].IsLocked);
+            Assert.AreEqual(60f, gate.UnlockAtSeconds);
+            Assert.AreEqual(elapsed / 180f, wall.UnlockProgress, .0001f);
+            Assert.AreEqual(3, charges[1].CurrentBalls);
+            Assert.AreEqual(6, charges[1].CostBalls);
+            for (int i = 0; i < 4; ++i)
+            {
+                previous.roster[i].unlockAtSeconds = live.roster[i].unlockAtSeconds;
+                previous.roster[i].plinkoBallCost = live.roster[i].plinkoBallCost;
+            }
+            live.roster[1].unlockAtSeconds = 0;
+            live.roster[1].plinkoBallCost = 2;
+            rig.ApplyLiveTuning(previous);
+            Assert.IsFalse(gate.IsLocked || charges[1].IsLocked);
+            Assert.AreEqual(1, charges[1].CurrentBalls);
+            Assert.AreEqual(2, charges[1].CostBalls);
+            Assert.AreEqual(flying, rig.ActiveBallCount);
+            Assert.AreEqual(elapsed, rig.ElapsedSeconds);
+            Assert.AreEqual(3, progress);
+            Assert.IsEmpty(spawns);
+            rig.ForceSpawnLowerBall(new Vector2(.95f, -2.18f), Vector2.down);
+            yield return new WaitForFixedUpdate();
+            CollectionAssert.AreEqual(new[] { live.roster[1] }, spawns);
+            Assert.AreEqual(4, progress);
+            Assert.AreEqual(0, charges[1].CurrentBalls);
+            rig.ResetBoard();
+            Assert.IsFalse(gate.IsLocked);
+            Assert.AreEqual(1f / 3f, wall.UnlockProgress, .0001f);
+            Assert.AreEqual(0, progress);
+        }
+
+        [UnityTest]
         public IEnumerator LowerUnitSlot_LockedGateBlocksUntilUnlockThenSpawnsUnit()
         {
             MatchEventBus bus = new MatchEventBus();

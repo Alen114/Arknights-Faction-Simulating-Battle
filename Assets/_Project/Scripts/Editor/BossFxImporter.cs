@@ -21,6 +21,8 @@ namespace ArknightsPlinko.Editor
         {
             public string name, ps, trail;
             public int parent, material, trailMaterial, mesh, order;
+            public int shapeMeshPlusOne;
+            public float lineWidth;
             public bool active, enabled;
             public Vector3 localPosition, localScale;
             public Quaternion localRotation;
@@ -63,12 +65,16 @@ namespace ArknightsPlinko.Editor
         [MenuItem("Tools/Arknights Plinko/Rebuild local EP02 supplemental effects")]
         public static void BuildTerraExtras() => BuildSet("TerraExtras");
 
+        [MenuItem("Tools/Arknights Plinko/Rebuild local EP03 effects")]
+        public static void BuildEP03() => BuildSet("EP03FX");
+
         private static void BuildSet(string name)
         {
             string Root = "Assets/_Project/Art/ArknightsNative/" + name + "/";
             string Prefabs = Root + "Resources/" + name + "/";
             if (!File.Exists(Root + "recipe.json"))
-                throw new FileNotFoundException(name == "TerraExtras" ? "Run python Tools/prepare_terra_fx.py --extras first." :
+                throw new FileNotFoundException(name == "EP03FX" ? "Run python Tools/prepare_ep03_fx.py first." :
+                    name == "TerraExtras" ? "Run python Tools/prepare_terra_fx.py --extras first." :
                     name == "TerraFX" ? "Run python Tools/prepare_terra_fx.py first." : "Run python Tools/prepare_boss_fx.py first.");
             var recipe = JsonUtility.FromJson<Recipe>(File.ReadAllText(Root + "recipe.json"));
             Directory.CreateDirectory(Prefabs);
@@ -94,7 +100,7 @@ namespace ArknightsPlinko.Editor
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.SaveAndReimport();
             }
-            bool terra = name == "TerraFX" || name == "TerraExtras";
+            bool terra = name == "TerraFX" || name == "TerraExtras" || name == "EP03FX";
             var shader = Shader.Find(terra ? "ArknightsPlinko/TerraParticles" : "ArknightsPlinko/BossParticles");
             if (shader == null || ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("Invalid boss particle shader.");
             var meshes = new Mesh[recipe.meshes.Length];
@@ -122,7 +128,8 @@ namespace ArknightsPlinko.Editor
                 }
                 foreach (var f in src.floats) if (mat.HasProperty(f.prop)) mat.SetFloat(f.prop, f.value);
                 foreach (var c in src.colors) if (mat.HasProperty(c.prop)) mat.SetColor(c.prop, c.value);
-                if (terra) ConfigureTerraSurface(mat, src);
+                if (name == "EP03FX" && src.shader.Contains("/Ram/")) mat.EnableKeyword("TERRA_RAM");
+                else if (terra) ConfigureTerraSurface(mat, src);
                 else
                 {
                     mat.SetFloat("_DstBlend", src.shader.Contains("Add") ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
@@ -200,6 +207,14 @@ namespace ArknightsPlinko.Editor
                     Renderer renderer;
                     if (!string.IsNullOrEmpty(node.ps))
                     {
+                        if (node.shapeMeshPlusOne > 0)
+                        {
+                            Mesh emitter = meshes[node.shapeMeshPlusOne - 1];
+                            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(emitter, out string guid, out long fileId))
+                                throw new InvalidDataException(emitter.name);
+                            node.ps = node.ps.Replace("m_Mesh: {fileID: 0}",
+                                "m_Mesh: {fileID: " + fileId + ", guid: " + guid + ", type: 2}");
+                        }
                         go.AddComponent<ParticleSystem>();
                         var pr = go.GetComponent<ParticleSystemRenderer>();
                         ParticleSettings r = node.particleRenderer;
@@ -220,6 +235,15 @@ namespace ArknightsPlinko.Editor
                             pr.SetActiveVertexStreams(streams);
                         }
                         renderer = pr;
+                    }
+                    else if (node.lineWidth > 0)
+                    {
+                        var link = go.AddComponent<LineRenderer>();
+                        link.useWorldSpace = true;
+                        link.textureMode = LineTextureMode.Tile;
+                        link.widthMultiplier = node.lineWidth;
+                        link.positionCount = 2;
+                        renderer = link;
                     }
                     else if (!string.IsNullOrEmpty(node.trail))
                     {

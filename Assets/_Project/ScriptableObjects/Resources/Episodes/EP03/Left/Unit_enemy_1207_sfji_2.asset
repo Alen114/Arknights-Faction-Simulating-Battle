@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1207_sfji_2
+  m_EditorClassIdentifier: 
+  unitId: enemy_1207_sfji_2
+  displayName: "\u65B0\u784E"
+  tier: 4
+  archetype: 3
+  ability: 17
+  summon: {fileID: 11400000, guid: d63ee3d569b8f324295fecb81cf7b5d9, type: 2}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 36
+  unlockAtSeconds: 180
+  maxHp: 2000
+  initialShield: 0
+  attackDamage: 165
+  attackInterval: 2.75
+  attackWindupRatio: 0.1939394
+  attackRange: 3.9528
+  maxTargets: 1
+  moveSpeed: 1.87
+  knockbackForce: 0
+  knockbackResist: 0
+  projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.549
+  placeholderColor: {r: 1, g: 0.61960787, b: 0.30980393, a: 1}
+  iconSprite: {fileID: 21300000, guid: 4c669cec92f33bf4689b69496518dc72, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: 66fdc7b8de3167341a2d5e2eea74a932, type: 2}
+  contactMask: {fileID: 4900000, guid: d0c8e2c282c13f344af47e9ba324a4b2, type: 3}
+  meleeReachPerScale: 7.2
+  traits: []

@@ -158,7 +158,8 @@ namespace ArknightsPlinko.UI
                 ApplyFlagshipSprite(leftFlagshipImage, setup.leftFaction, false);
                 if (_showcase == null && leftSkillText != null && setup.leftFaction.factionSkill != null)
                 {
-                    leftSkillText.text = FormatFactionSkill(setup.leftFaction.factionSkill, 0, setup.leftFaction.factionSkill.ballsRequired, 0f, false, 0f);
+                    leftSkillText.text = FormatFactionSkill(setup.leftFaction.factionSkill, 0, setup.leftFaction.factionSkill.ballsRequired,
+                        setup.leftFaction.factionSkill is SalviaSkillSO salvia ? 100f * salvia.divisionChance : 0f, false, 0f);
                 }
                 UpdateSegments(leftSkillSegments, 0, 10, false, _leftThemeColor);
                 InitializeSlotLabels(leftSlotChargeTexts, setup.leftFaction);
@@ -186,7 +187,8 @@ namespace ArknightsPlinko.UI
                 ApplyFlagshipSprite(rightFlagshipImage, setup.rightFaction, true);
                 if (_showcase == null && rightSkillText != null && setup.rightFaction.factionSkill != null)
                 {
-                    rightSkillText.text = FormatFactionSkill(setup.rightFaction.factionSkill, 0, setup.rightFaction.factionSkill.ballsRequired, 0f, false, 0f);
+                    rightSkillText.text = FormatFactionSkill(setup.rightFaction.factionSkill, 0, setup.rightFaction.factionSkill.ballsRequired,
+                        setup.rightFaction.factionSkill is SalviaSkillSO salvia ? 100f * salvia.divisionChance : 0f, false, 0f);
                 }
                 UpdateSegments(rightSkillSegments, 0, 10, false, _rightThemeColor);
                 InitializeSlotLabels(rightSlotChargeTexts, setup.rightFaction);
@@ -210,9 +212,10 @@ namespace ArknightsPlinko.UI
 
             if (_showcase != null)
             {
-                FitPortraitContrast(setup.episodeNumber == 2);
-                BindCard(setup.leftFaction, false, setup.episodeNumber == 2);
-                BindCard(setup.rightFaction, true, setup.episodeNumber == 2);
+                bool compact = CompactBattle(setup);
+                FitPortraitContrast(compact);
+                BindCard(setup.leftFaction, false, compact);
+                BindCard(setup.rightFaction, true, compact);
                 SetClock(0);
                 _lastLeftSupply = _lastRightSupply = 5;
                 _interval.text = "5 秒 / 球";
@@ -221,6 +224,7 @@ namespace ArknightsPlinko.UI
             _bus.Subscribe<BaseDamagedEvent>(OnBaseDamaged);
             _bus.Subscribe<BaseEmergencyPurgeEvent>(OnBaseEmergencyPurge);
             _bus.Subscribe<FactionSkillStateChangedEvent>(OnSkillChanged);
+            if (_showcase != null) _bus.Subscribe<Battle.EpisodeThreeEvent>(OnDivision);
             _bus.Subscribe<UnitChargeChangedEvent>(OnUnitChargeChanged);
             _bus.Subscribe<ReinforcementChargeChangedEvent>(OnReinforcementChargeChanged);
             _bus.Subscribe<PlinkoSupplyChangedEvent>(OnSupplyChanged);
@@ -229,11 +233,14 @@ namespace ArknightsPlinko.UI
 
         public void Unbind()
         {
+            ReleaseTowerFeeds();
+            foreach (var card in _cards) card?.Relics?.Hide();
             if (_bus != null)
             {
                 _bus.Unsubscribe<BaseDamagedEvent>(OnBaseDamaged);
                 _bus.Unsubscribe<BaseEmergencyPurgeEvent>(OnBaseEmergencyPurge);
                 _bus.Unsubscribe<FactionSkillStateChangedEvent>(OnSkillChanged);
+                _bus.Unsubscribe<Battle.EpisodeThreeEvent>(OnDivision);
                 _bus.Unsubscribe<UnitChargeChangedEvent>(OnUnitChargeChanged);
                 _bus.Unsubscribe<ReinforcementChargeChangedEvent>(OnReinforcementChargeChanged);
                 _bus.Unsubscribe<PlinkoSupplyChangedEvent>(OnSupplyChanged);
@@ -252,8 +259,13 @@ namespace ArknightsPlinko.UI
         private void Update()
         {
             // During fixed-frame export, wall time can be much shorter than a video frame.
-            float dt = _setup != null && _setup.episodeNumber == 2 && Time.captureDeltaTime > 0f
+            float dt = CompactBattle(_setup) && Time.captureDeltaTime > 0f
                 ? Time.captureDeltaTime : Time.unscaledDeltaTime;
+            if (_setup != null && _showcase != null && Time.timeScale > 0f)
+            {
+                TickDivision(_cards[0], dt);
+                TickDivision(_cards[1], dt);
+            }
 
             // Smooth Base HP trail drain + hit pop animation
             TickHpAnimation(ref _leftHpPulse, _leftHpRatio, ref _leftHpTrailRatio, leftBaseHpText, leftBaseHpTrail, false, dt);
@@ -317,6 +329,13 @@ namespace ArknightsPlinko.UI
 
         private static string FormatFactionSkill(FactionSkillSO skill, int charge, int required, float stack, bool active, float seconds)
         {
+            if (skill.kind == FactionSkillKind.RelicAmplification)
+            {
+                int level = RelicLevel(stack);
+                return RelicTitle(skill, level) + (level == InvitationSkillSO.MaxRelicLevel ? "  MAX" : $"  {charge}/{required}");
+            }
+            if (skill.kind == FactionSkillKind.Division)
+                return $"{skill.skillName}  {stack:0.##}%  {charge}/{required}";
             if (skill.kind == FactionSkillKind.StatBuff)
                 return FormatSkillLabel(skill.skillName, charge, required, stack, active, seconds);
             string effect = skill.kind == FactionSkillKind.BloodDebt ? (active ? "清算时刻" : "召唤家族灭迹人") :
@@ -430,10 +449,10 @@ namespace ArknightsPlinko.UI
             }
         }
 
-        private static void UpdateSegments(Image[] segments, int current, int required, bool isActive, Color themeColor)
+        private static void UpdateSegments(Image[] segments, int current, int required, bool isActive, Color themeColor, bool division = false)
         {
             if (segments == null || segments.Length == 0) return;
-            int total = segments.Length;
+            int total = division ? Mathf.Clamp(required, 1, segments.Length) : segments.Length;
             int litCount = isActive
                 ? total
                 : (required > 0 ? Mathf.Clamp(Mathf.FloorToInt((float)current / required * total), 0, total) : 0);
@@ -529,8 +548,33 @@ namespace ArknightsPlinko.UI
             }
         }
 
+        private static bool CompactBattle(MatchSetupSO setup)
+        {
+            bool Third(FactionDefinitionSO faction) =>
+                faction?.factionSkill is InvitationSkillSO || faction?.factionSkill is SalviaSkillSO;
+            return setup != null && (setup.episodeNumber == 2 || setup.episodeNumber == 3 ||
+                                     Third(setup.leftFaction) || Third(setup.rightFaction));
+        }
+
+        internal void RefreshTowers(Battle.BattleSimulation sim)
+        {
+            RefreshTower(sim.LeftBase, leftBaseHpText, leftPurgeNotch, false);
+            RefreshTower(sim.RightBase, rightBaseHpText, rightPurgeNotch, true);
+        }
+
+        private void RefreshTower(Battle.BaseTowerState tower, TMP_Text score, GameObject notch, bool right)
+        {
+            if (score != null) score.text = Mathf.CeilToInt(tower.CurrentHp).ToString();
+            if (notch == null) return;
+            float threshold = tower.EmergencyPurgeThreshold / tower.MaxHp;
+            notch.SetActive(!tower.HasTriggeredEmergencyPurge && threshold > 0f && threshold < 1f);
+            Place(notch.transform, Mathf.Clamp(threshold - .005f, 0, .99f), -.5f, .01f, 2, right);
+        }
+
         private void OnBaseDamaged(BaseDamagedEvent evt)
         {
+            if (evt.HitKind == HitEffectKind.RelicImpact)
+                _towerFeeds[(int)evt.Side]?.Impact(evt.DamageDealt);
             bool isLeft = evt.Side == FactionSide.Left;
             TextMeshProUGUI target = isLeft ? leftBaseHpText : rightBaseHpText;
             if (target != null)
@@ -587,12 +631,13 @@ namespace ArknightsPlinko.UI
 
             Image[] segments = isLeft ? leftSkillSegments : rightSkillSegments;
             Color theme = isLeft ? _leftThemeColor : _rightThemeColor;
-            UpdateSegments(segments, evt.CurrentCharge, evt.RequiredCharge, _showcase == null && evt.IsActive, theme);
+            UpdateSegments(segments, evt.CurrentCharge, evt.RequiredCharge, _showcase == null && evt.IsActive, theme,
+                _showcase != null && faction.factionSkill is SalviaSkillSO);
         }
 
         private void OnMatchEnded(MatchEndedEvent evt)
         {
-            if (_showcase != null && _setup != null && _setup.episodeNumber == 2)
+            if (_showcase != null && CompactBattle(_setup))
             {
                 ShowScoreResult(evt.Winner == FactionSide.Left ? _setup.leftFaction : _setup.rightFaction);
                 return;

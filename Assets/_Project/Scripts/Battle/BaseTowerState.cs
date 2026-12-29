@@ -20,11 +20,11 @@ namespace ArknightsPlinko.Battle
 
         public FactionSide Side { get; }
         public float X { get; }
-        public float MaxHp { get; }
+        public float MaxHp { get; private set; }
         public float CurrentHp { get; private set; }
-        public float AttackRange { get; }
-        public float AttackInterval { get; }
-        public float AttackDamage { get; }
+        public float AttackRange { get; private set; }
+        public float AttackInterval { get; private set; }
+        public float AttackDamage { get; private set; }
         public float HealAmount { get; }
         public float ProjectileSpeed { get; }
         public float EmergencyPurgeThreshold { get; }
@@ -64,6 +64,21 @@ namespace ArknightsPlinko.Battle
             if (!IsAlive || HealAmount <= 0f || AttackRange <= 0f) return false;
             _healCooldown = _healCooldown > 0f ? _healCooldown - dt : 0f;
             return _healCooldown <= 0f;
+        }
+
+        internal void ApplyTuning(float maxHp, float range, float damage, float interval)
+        {
+            if (MaxHp != maxHp)
+            {
+                CurrentHp = (CurrentHp / MaxHp) * maxHp;
+                MaxHp = maxHp;
+            }
+            AttackRange = range;
+            AttackDamage = damage;
+            interval = Mathf.Max(.25f, interval);
+            if (AttackInterval == interval) return;
+            if (AttackCooldown > 0f) AttackCooldown *= interval / AttackInterval;
+            AttackInterval = interval;
         }
 
         public void ResetHealCooldown()

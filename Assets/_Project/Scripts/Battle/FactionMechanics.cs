@@ -15,6 +15,7 @@ namespace ArknightsPlinko.Battle
         public readonly AttackMode Mode;
         public readonly bool SecondForm;
         public readonly bool Executing;
+        public readonly bool PalsyPending;
 
         public CombatActionEvent(CombatAction action, BattleUnitState unit)
         {
@@ -24,6 +25,7 @@ namespace ArknightsPlinko.Battle
             Mode = unit.Mode;
             SecondForm = unit.SecondForm || unit.Kindled;
             Executing = unit.Executing && !unit.LockedTargetIsBase;
+            PalsyPending = unit.ParalysisStacks > 0;
         }
     }
 
@@ -89,10 +91,11 @@ namespace ArknightsPlinko.Battle
                 FactionSkillController skill = Skill(u.Side);
                 u.AnimationSpeed = skill.AttackSpeed * (u.Enraged ? u.Skull.rageSpeed : 1f);
                 u.RevealDelay = Mathf.Max(0, u.RevealDelay - dt);
-                if (skill.IsStealthActive && (NearOpponent(u, skill.RevealRange) ||
+                bool concealed = skill.IsStealthActive || u.ConcealRemaining > 0f;
+                if (concealed && !u.IsRelic && (NearOpponent(u, skill.RevealRange) ||
                     Mathf.Abs(EnemyBaseX(u.Side) - u.X) <= u.Reach || u.LockedTargetIsBase))
                     u.RevealDelay = skill.RevealSeconds;
-                u.Hidden = skill.IsStealthActive && u.RevealDelay <= 0f;
+                u.Hidden = concealed && u.RevealDelay <= 0f;
 
                 if (u.IsCleaner) UpdateCleaner(u, dt);
                 if (u.Frightened || u.MenaceSlow > 0)
@@ -192,9 +195,9 @@ namespace ArknightsPlinko.Battle
             int priority = 3;
             foreach (BattleUnitState ally in _units)
             {
-                if (ally.Side != drone.Side || !ally.CanFight || ally.IsSummon || ally.Stun > 0 ||
+                if (ally.Side != drone.Side || !ally.CanFight || ally.IsSummon || ally.Stun > 0 || ally.PalsyRemaining > 0 ||
                     ally.Phase == UnitActionPhase.Windup || ally.Power < drone.CurrentHp) continue;
-                if (ally.Phase == UnitActionPhase.Cooldown && ally.PhaseTimer + dt * ally.AnimationSpeed < ally.CooldownSeconds) continue;
+                if (ally.IsCoolingDown && ally.PhaseTimer + dt * ally.AnimationSpeed < ally.CooldownSeconds) continue;
                 float distance = (drone.X - ally.X) * ally.ForwardDirection;
                 if (distance < -0.3f || distance > ally.Reach) continue;
                 int rank = ally.Definition.archetype == UnitArchetype.Ranged ? 0 :

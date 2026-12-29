@@ -21,22 +21,31 @@ namespace ArknightsPlinko.Visual
         }
 
         private static int RenderOrder(BattleUnitState u) =>
-            !u.IsAlive ? 310 : u.IsCleaner ? (u.Executing ? 415 : 414) :
+            !u.IsAlive ? 310 : u.IsRelic ? 417 : u.IsCleaner ? (u.Executing ? 415 : 414) :
                 u.Definition.tier == 4 ? 405 : 340 + (u.IsEmber ? 0 : u.Definition.tier) * 11;
 
-        // Only meters avoid other silhouettes. Units keep their actual lane X.
+        // Meter placement never pushes a unit out of its own lane position.
         private void ReserveHeadSpace(IReadOnlyList<BattleUnitState> units)
         {
             for (int i = 0; i < units.Count; i++)
             {
                 var u = units[i];
-                if (!u.IsAlive || u.IsEmber || (!u.IsCleaner && u.Definition.tier < 4)) continue;
+                if (!u.IsAlive || u.IsEmber || u.IsRelic || (!u.IsCleaner && u.Definition.tier < 4)) continue;
                 float x = u.X;
                 bool wolf = u.Ability == UnitAbility.Zaaro;
                 if (wolf) x += u.ForwardDirection * 1.16f;
                 float width = u.IsCleaner ? 1.16f : wolf ? 3.14f : 1.82f;
                 float height = u.IsCleaner ? 3.14f : wolf ? 3.67f : 3.78f;
-                _barBounds.Add(new Rect(_laneOriginX + x - width * .5f, _laneBaseY + 2.08f, width, height - 2.08f));
+                float bottom = 2.08f;
+                if (u.IsMaritus || u.Ability == UnitAbility.Xinxing)
+                {
+                    float fit = AttachmentScale(u);
+                    float pivot = u.IsMaritus ? MaritusAltitude : 0f;
+                    width *= fit;
+                    bottom = Mathf.Min(bottom, pivot + (bottom - pivot) * fit);
+                    height = Mathf.Min(4.43f, pivot + (height - pivot) * fit);
+                }
+                _barBounds.Add(new Rect(_laneOriginX + x - width * .5f, _laneBaseY + bottom, width, height - bottom));
             }
         }
     }

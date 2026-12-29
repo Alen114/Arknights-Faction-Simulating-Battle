@@ -25,10 +25,12 @@ namespace ArknightsPlinko.Visual
             _epState = new MaterialPropertyBlock();
         }
 
-        private void SyncGauge(UnitViewEntry entry, BattleUnitState unit)
+        private void SyncGauge(UnitViewEntry entry, BattleUnitState unit, bool neural = false)
         {
-            bool recovering = unit.Recovery > 0;
-            if (!unit.CanFight || unit.IsEmber || (!recovering && unit.Burn <= 0) || _epMaterial == null)
+            float remaining = neural ? unit.NeuralRecovery : unit.Recovery;
+            bool recovering = remaining > 0;
+            float damage = neural ? unit.NeuralDamage : unit.Burn;
+            if (!unit.CanFight || unit.IsEmber || (!recovering && damage <= 0) || _epMaterial == null)
             {
                 if (entry.Gauge != null) entry.Gauge.gameObject.SetActive(false);
                 return;
@@ -38,7 +40,7 @@ namespace ArknightsPlinko.Visual
             float diameter = entry.IsBoss ? .42f : .39f;
             if (entry.Gauge == null)
             {
-                var root = new GameObject("ScorchGauge") { layer = BattleVfxLayer };
+                var root = new GameObject(neural ? "NeuralGauge" : "ScorchGauge") { layer = BattleVfxLayer };
                 root.transform.SetParent(entry.Visual.RootObject.transform, false);
                 root.transform.localScale = Vector3.one * (diameter * _epBackground.pixelsPerUnit / 23f);
                 entry.Gauge = root.AddComponent<SpriteRenderer>();
@@ -49,9 +51,10 @@ namespace ArknightsPlinko.Visual
             var gauge = entry.Gauge;
             if (!gauge.gameObject.activeSelf) gauge.gameObject.SetActive(true);
             gauge.transform.localPosition = new Vector3(-.5f * (entry.BarWidth + diameter) - .055f, entry.BarY, 0);
-            float amount = recovering ? unit.Recovery / unit.RecoveryDuration : unit.Burn / unit.BurnLimit;
-            float flash = recovering ? Mathf.Clamp01(1f - (unit.RecoveryDuration - unit.Recovery) / .32f) : 0f;
-            _epState.SetVector(EpState, new Vector4(Mathf.Clamp01(amount), recovering ? 1 : 0, flash, 0));
+            float duration = neural ? _sim.NeuralRecoveryDuration(unit.Side) : unit.RecoveryDuration;
+            float amount = recovering ? remaining / Mathf.Max(.001f, duration) : damage / (neural ? unit.NeuralLimit : unit.BurnLimit);
+            float flash = recovering ? Mathf.Clamp01(1f - (duration - remaining) / .32f) : 0f;
+            _epState.SetVector(EpState, new Vector4(Mathf.Clamp01(amount), recovering ? 1 : 0, flash, neural ? 1 : 0));
             gauge.SetPropertyBlock(_epState);
         }
     }

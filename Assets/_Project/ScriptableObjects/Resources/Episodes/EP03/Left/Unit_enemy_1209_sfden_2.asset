@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1209_sfden_2
+  m_EditorClassIdentifier: 
+  unitId: enemy_1209_sfden_2
+  displayName: "\u5802\u7687"
+  tier: 3
+  archetype: 0
+  ability: 16
+  summon: {fileID: 11400000, guid: 002069781a91bc04ab0b521d52f1bb4e, type: 2}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 10
+  unlockAtSeconds: 120
+  maxHp: 1100
+  initialShield: 0
+  attackDamage: 85
+  attackInterval: 3
+  attackWindupRatio: 0.17777778
+  attackRange: 1.2793499
+  maxTargets: 1
+  moveSpeed: 1.3
+  knockbackForce: 0
+  knockbackResist: 0
+  projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.45
+  placeholderColor: {r: 1, g: 0.61960787, b: 0.30980393, a: 1}
+  iconSprite: {fileID: 21300000, guid: 1a6e349b387c75441a00df56ee6874c6, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: 9e16903abb409204aa1113c1aafe51f7, type: 2}
+  contactMask: {fileID: 4900000, guid: 75f9595e7077ef74cbf6b4d03d867aec, type: 3}
+  meleeReachPerScale: 2.843
+  traits: []

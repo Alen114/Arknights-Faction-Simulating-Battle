@@ -1,7 +1,12 @@
 namespace ArknightsPlinko.Data
 {
-    public enum FactionSkillKind { StatBuff, Stealth, Sponsorship, BurningReeds, BloodDebt }
-    public enum UnitAbility { None, Skullshatterer, BloodKnight, SponsorDrone, BloodBlade, FlameSoldier, Igniter, FlameGuard, Eblana, FamilySoldier, FamilyCaster, FamilyCar, Cleaner, Zaaro }
+    public enum FactionSkillKind { StatBuff, Stealth, Sponsorship, BurningReeds, BloodDebt, RelicAmplification, Division }
+    public enum UnitAbility
+    {
+        None, Skullshatterer, BloodKnight, SponsorDrone, BloodBlade, FlameSoldier, Igniter, FlameGuard, Eblana,
+        FamilySoldier, FamilyCaster, FamilyCar, Cleaner, Zaaro,
+        Mingjian, Xintao, Tanghuang, Xinxing, Relic, Predator, Gatherer, Breeder, Maritus
+    }
 
     public enum FactionSide
     {
@@ -53,6 +58,7 @@ namespace ArknightsPlinko.Data
         BloodBind,
         SkullSlam,
         SponsorDrone, Scorch, Dominion, Terror, Ignition, WolfSecond,
-        LeaderSpear, LeaderSweep, LeaderThrust, Execution, TowerPurge, ScorchTick
+        LeaderSpear, LeaderSweep, LeaderThrust, Execution, TowerPurge, ScorchTick,
+        NeuralBurst, RelicImpact, LinkLoss, BladeStrike
     }
 }

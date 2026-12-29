@@ -49,6 +49,19 @@ namespace ArknightsPlinko.Visual
             public GameObject LeftPawFx, RightPawFx, ForearmFx, ChestFx, MenaceFx;
             public int ReleaseCycle = -1;
             public GameObject EyeFx, TailFx, WaistFx, WeaponFx, SpearFx, FingerFx, FingerGlowFx;
+            public GameObject[] BrokenBlades;
+            public int HalberdSwingCycle = -1;
+            public bool HalberdPowered;
+            public GameObject HalberdArc;
+            public GameObject LampConcealFx;
+            public Renderer LampSmoke;
+            public GameObject RelicGlow, Passenger, Evolution, EvolutionMark, SeaVeil, Numb;
+            public bool EvolutionCast;
+            public SpriteRenderer NeuralLight;
+            public int LastLinkLossFrame = -1;
+            public float Metamorphosis = -1f;
+            public bool Relic;
+            public int Empowerment;
             public SpriteRenderer Fracture;
             public SpriteRenderer Bind;
             public SpriteRenderer Veil;
@@ -72,8 +85,8 @@ namespace ArknightsPlinko.Visual
             public float DeathElapsed;
             public float DieClipDuration;
             public bool IsBoss;
-            public float VisualScale;
-            public float LastSimX;
+            public float VisualScale, AttachmentScale = 1f;
+            public float LastSimX, DisplayShift, DamageAnchorY;
             public float ScorchSize;
             public Vector3 LastWorldPos;
         }
@@ -322,6 +335,7 @@ namespace ArknightsPlinko.Visual
             if (_bus != null)
             {
                 if (_sim != null && _sim.IsTerraMatch) _bus.Subscribe<TerraEvent>(OnTerraEvent);
+                if (_sim != null && _sim.HasEpisodeThreeFactions) _bus.Subscribe<EpisodeThreeEvent>(OnEpisodeThreeEvent);
                 _bus.Subscribe<UnitDamagedEvent>(OnUnitDamaged);
                 _bus.Subscribe<UnitHealedEvent>(OnUnitHealed);
                 _bus.Subscribe<TowerAttackedEvent>(OnTowerAttacked);
@@ -341,6 +355,7 @@ namespace ArknightsPlinko.Visual
                 _additiveSpriteMat = CreateAdditiveSpriteMaterial();
                 LoadFactionEffects();
                 if (_sim.IsTerraMatch) LoadTerraEffects();
+                if (_sim.HasEpisodeThreeFactions) LoadEpisodeThreeEffects();
 
                 // 左蓝 / 右红 原生明日方舟 L-44「留声机」防御塔（适配扩大战斗视口与 1.2x 角色比例，无膨胀收缩变形）
                 _leftTower = BuildGramophoneTower(
@@ -360,6 +375,7 @@ namespace ArknightsPlinko.Visual
 
             if (_sim.IsTerraMatch) SyncFires(dt);
             SyncUnits(dt);
+            if (_sim.HasEpisodeThreeFactions) SyncMaritusLinks();
             UpdateDyingGhosts(dt);
             SyncProjectiles(dt);
             UpdateTowerAnimations(dt);
@@ -374,6 +390,7 @@ namespace ArknightsPlinko.Visual
             if (_bus != null)
             {
                 _bus.Unsubscribe<TerraEvent>(OnTerraEvent);
+                _bus.Unsubscribe<EpisodeThreeEvent>(OnEpisodeThreeEvent);
                 _bus.Unsubscribe<UnitDamagedEvent>(OnUnitDamaged);
                 _bus.Unsubscribe<UnitHealedEvent>(OnUnitHealed);
                 _bus.Unsubscribe<TowerAttackedEvent>(OnTowerAttacked);
@@ -457,7 +474,12 @@ namespace ArknightsPlinko.Visual
                 if (_ownedMaterials[i] != null) SafeDestroy(_ownedMaterials[i]);
             }
             _ownedMaterials.Clear();
+            _unitMeterMaterial = null;
             ClearTerraEffects();
+            ClearMaritusLinks();
+            if (_neuralQuad != null) SafeDestroy(_neuralQuad);
+            _neuralQuad = null;
+            _impactCells.Clear();
             ClearFactionEffects();
             _blueTrailMat = null;
             _redTrailMat = null;
@@ -479,6 +501,20 @@ namespace ArknightsPlinko.Visual
         {
             // The ongoing fire already follows the victim. Only the initial burst flinches.
             if (evt.HitKind == HitEffectKind.ScorchTick) return;
+            if (evt.HitKind == HitEffectKind.LinkLoss)
+            {
+                // Each casualty still publishes its own health loss. Only the pulse
+                // on a given caster is shared when a whole wave dies on one frame.
+                if (_unitViews.TryGetValue(evt.UnitId, out var owner))
+                {
+                    if (owner.LastLinkLossFrame == Time.frameCount) return;
+                    owner.LastLinkLossFrame = Time.frameCount;
+                }
+                float model = owner?.AttachmentScale ?? 1f;
+                MaritusCast("blood_01", new Vector3(_laneOriginX + evt.X,
+                    _laneBaseY + evt.VisualYOffset + MaritusAltitude + .95f * model), .7f, 1.3f * model, 1, null);
+                return;
+            }
             bool heavy = evt.HitKind == HitEffectKind.HeavySlam || evt.HitKind == HitEffectKind.SkullSlam
                 || evt.HitKind == HitEffectKind.ArtilleryBlast
                 || evt.DamageDealt >= 90f;
@@ -490,10 +526,13 @@ namespace ArknightsPlinko.Visual
 
             bool directBolt = evt.HitKind == HitEffectKind.ArtsBurst &&
                 (evt.SourceDefinitionId == "enemy_1290_duflm" || evt.SourceDefinitionId == "enemy_1280_sgmag");
-            Vector3 hitPos = new Vector3(_laneOriginX + evt.X,
-                _laneBaseY + evt.VisualYOffset + (directBolt ? ProjectileState.DirectAimHeight : .86f), 0f);
+            float hitHeight = directBolt ? ProjectileState.DirectAimHeight : .86f;
+            if (entry != null) hitHeight = (hitHeight - (entry.Relic ? .47f : 0f)) * entry.AttachmentScale;
+            Vector3 hitPos = new Vector3(_laneOriginX + evt.X + (entry?.DisplayShift ?? 0f),
+                _laneBaseY + evt.VisualYOffset + hitHeight, 0f);
             bool shielded = evt.ShieldAbsorbed > 0f;
             int dir = evt.HitDirection >= 0 ? 1 : -1;
+            if (EpisodeThreeHit(evt.SourceDefinitionId, evt.HitKind, hitPos, dir)) return;
 
             if (evt.KnightGuard && entry != null)
                 Flash(KnightFx + (entry.SecondForm ? "c2_buff_01" : "c1_buff_01"),
@@ -692,6 +731,7 @@ namespace ArknightsPlinko.Visual
         private void OnProjectileDetonated(ProjectileDetonatedEvent evt)
         {
             Vector3 impactPos = new Vector3(_laneOriginX + evt.X, _laneBaseY + evt.VisualYOffset, 0f);
+            if (EpisodeThreeDetonation(evt, impactPos)) return;
 
             if (evt.VisualKind == ProjectileVisualKind.ArtilleryShell)
             {
@@ -868,7 +908,8 @@ namespace ArknightsPlinko.Visual
             {
                 Vector3 hitPos = rig.Root.transform.position + new Vector3(Random.Range(-0.32f, 0.32f), Random.Range(1.20f, 2.20f), 0f);
                 int hitDir = evt.Side == FactionSide.Right ? 1 : -1;
-                bool troopHit = TerraImpact(evt.HitKind, evt.SourceDefinitionId, hitPos, hitDir) || TroopImpact(evt.SourceDefinitionId, hitPos, hitDir);
+                bool troopHit = EpisodeThreeHit(evt.SourceDefinitionId, evt.HitKind, hitPos, hitDir) ||
+                    TerraImpact(evt.HitKind, evt.SourceDefinitionId, hitPos, hitDir) || TroopImpact(evt.SourceDefinitionId, hitPos, hitDir);
                 if (!troopHit && evt.HitKind == HitEffectKind.ArrowPierce)
                 {
                     SpawnArrowPierceImpact(hitPos, hitDir, false);
@@ -1294,14 +1335,18 @@ namespace ArknightsPlinko.Visual
                 // Simulation stops at victory, so finished bodies no longer age out via Tick().
                 if (entry.DeathComplete) continue;
 
+                bool resized = SyncUnitScale(entry, u);
                 entry.LastSimX = u.X;
-                Vector3 worldPos = new Vector3(_laneOriginX + u.X, _laneBaseY + u.VisualYOffset, 0f);
+                Vector3 worldPos = new Vector3(_laneOriginX + u.X + entry.DisplayShift, _laneBaseY + u.VisualYOffset, 0f);
                 entry.LastWorldPos = worldPos;
                 entry.SecondForm = u.SecondForm;
                 entry.Visual.SetWorldPosition(worldPos.x, worldPos.y);
                 if (_sim.SingleLine && entry.Visual is IFormationVisual formationVisual)
                     formationVisual.SetFormationOrder(RenderOrder(u));
-                if (entry.HpFrame != null && u.IsAlive && !u.IsEmber) PlaceBar(entry, u.Mark > 0f, dt, u.Burn > 0 || u.Recovery > 0);
+                if (entry.HpFill != null && u.IsAlive && !u.IsEmber)
+                    PlaceBar(entry, u.Mark > 0f || u.ParalysisStacks > 0, dt,
+                        u.Burn > 0 || u.Recovery > 0 || u.NeuralDamage > 0 || u.NeuralRecovery > 0,
+                        u.CurrentShield > 0, resized);
                 var skill = u.Side == FactionSide.Left ? _sim.LeftSkill : _sim.RightSkill;
                 bool sponsored = u.CanFight && !u.IsSummon && skill.IsActive && skill.Kind == FactionSkillKind.Sponsorship;
                 LoopFx(ref entry.SponsorFx, entry, sponsored, SponsorBuff, 0.08f, entry.IsBoss ? 1.55f : 1.2f);
@@ -1310,6 +1355,7 @@ namespace ArknightsPlinko.Visual
                 if (entry.Visual is ICombatVisual combat) combat.SyncCombat(u);
                 SyncEffects(entry, u);
                 if (_sim.IsTerraMatch) SyncTerraEffects(entry, u, dt);
+                if (_sim.HasEpisodeThreeFactions) SyncEpisodeThree(entry, u, dt);
 
                 if (u.Phase == UnitActionPhase.Dead)
                 {
@@ -1322,8 +1368,15 @@ namespace ArknightsPlinko.Visual
                 }
                 else
                 {
-                    if (u.Reviving || u.IsEmber)
+                    // Hold the interrupted pose through the shake, then wait in idle.
+                    if (u.Reviving || u.IsEmber || u.PalsyRemaining > 0f)
                     {
+                        entry.LastAttackCycle = u.AttackCycleId;
+                    }
+                    else if (u.Phase == UnitActionPhase.InterruptedCooldown)
+                    {
+                        if (entry.LastPhase != u.Phase || entry.LastAttackCycle != u.AttackCycleId)
+                            entry.Visual.PlayIdle();
                         entry.LastAttackCycle = u.AttackCycleId;
                     }
                     else if (u.IsDrone && entry.Hovering != u.Hovering)
@@ -1351,7 +1404,7 @@ namespace ArknightsPlinko.Visual
                     UpdateUnitBars(entry, u, dt);
                 }
 
-                entry.LastPhase = u.Phase;
+                entry.LastPhase = u.PalsyRemaining > 0f ? UnitActionPhase.Windup : u.Phase;
             }
 
             _removeScratch.Clear();
@@ -1589,6 +1642,7 @@ namespace ArknightsPlinko.Visual
             obj.layer = BattleVfxLayer;
 
             if (_sim.IsTerraMatch && TerraTrail(p, obj, out var native)) return native;
+            if (_sim.HasEpisodeThreeFactions && EpisodeThreeTrail(p, obj, out var highArc)) return highArc;
             if (p.AppliesFracture || p.IsBloodShot)
             {
                 obj.transform.position = new Vector3(_laneOriginX + p.X, _laneBaseY + p.VisualYOffset) + LaunchOffset(p, out _);
@@ -1806,6 +1860,148 @@ namespace ArknightsPlinko.Visual
             };
         }
 
+        // Use a fixed phase per unit. Neighbours keep their relative position through
+        // attacks, deaths and changes in crowd size, without touching simulation RNG.
+        private static float InfantryShift(BattleUnitState unit)
+        {
+            switch (unit.Ability)
+            {
+                case UnitAbility.Mingjian:
+                case UnitAbility.Xintao:
+                case UnitAbility.Tanghuang:
+                case UnitAbility.Predator:
+                case UnitAbility.Gatherer:
+                case UnitAbility.Breeder:
+                    uint phase = unchecked((uint)unit.UnitId * 0x9E3779B9u);
+                    return ((phase >> 16) / 65535f - .5f) * .36f;
+                default: return 0f;
+            }
+        }
+
+        public float UnitDisplayShift(int unitId) =>
+            _unitViews.TryGetValue(unitId, out var view) ? view.DisplayShift : 0f;
+
+        public Vector2 DamageTextOffset(int unitId)
+        {
+            if (_unitViews.TryGetValue(unitId, out var view))
+                return new Vector2(view.DisplayShift, view.DamageAnchorY);
+            // A newly split troop can take damage before its first LateUpdate.
+            if (_sim != null)
+            {
+                foreach (var unit in _sim.Units)
+                    if (unit.UnitId == unitId)
+                        return new Vector2(InfantryShift(unit), DamageAnchorHeight(unit, AttachmentScale(unit)));
+            }
+            return Vector2.up * .86f;
+        }
+
+        // Fixed torso points relative to the feet. Neither stacked HP bars nor
+        // an animated weapon's bounds should change where a hit appears.
+        private static float DamageAnchorHeight(BattleUnitState unit, float fit)
+        {
+            switch (unit.Ability)
+            {
+                case UnitAbility.Maritus: return MaritusAltitude + 1.72f * fit;
+                case UnitAbility.Xinxing: return 1.68f * fit;
+                case UnitAbility.Tanghuang: return 1.48f * fit;
+                case UnitAbility.Breeder: return 1.24f * fit;
+                case UnitAbility.Xintao: return 1.13f * fit;
+                case UnitAbility.Relic: return .39f * fit;
+                default: return .86f * fit;
+            }
+        }
+
+        // These are the model sizes used when fitting the authored emitters. New
+        // spawns must agree with units already on screen after a live adjustment.
+        private static float AttachmentScale(BattleUnitState unit)
+        {
+            float model = unit.Definition.visualScale;
+            switch (unit.Ability)
+            {
+                case UnitAbility.Mingjian: return model / .432f;
+                case UnitAbility.Xintao: return model / .387f;
+                case UnitAbility.Xinxing: return model / .549f;
+                case UnitAbility.Tanghuang:
+                case UnitAbility.Predator:
+                case UnitAbility.Gatherer: return model / .45f;
+                case UnitAbility.Breeder: return model / .495f;
+                case UnitAbility.Maritus: return model / .51f;
+                case UnitAbility.Relic:
+                    switch (unit.Definition.unitId)
+                    {
+                        case "enemy_1196_msfyin_2": return model / .657f;
+                        case "enemy_1202_msfzhi_2": return model / .585f;
+                        case "enemy_1210_msfden_2": return model / .828f;
+                        case "enemy_1208_msfji_2": return model / .783f;
+                    }
+                    break;
+            }
+            return 1f;
+        }
+
+        private static float RestMeterHeight(BattleUnitState u, float scale, float fit)
+        {
+            // Keep a constant clearance over each standing silhouette. Weapon
+            // arcs and neighbours never displace the bar, even when paused.
+            const float gap = .23f;
+            if (u.IsMaritus) return MaritusAltitude + 3.84f * fit + gap;
+            if (u.Ability == UnitAbility.Xinxing) return 3.08f * fit + gap;
+            if (u.Ability == UnitAbility.Tanghuang || u.Ability == UnitAbility.Breeder)
+                return 2.67f * fit + gap;
+            bool spine = u.Definition.spineAnimationMap != null && u.Definition.spineAnimationMap.skeletonDataAsset != null;
+            float height = spine && (u.IsSkull || u.IsKnight || u.Ability == UnitAbility.Eblana || u.Ability == UnitAbility.Zaaro)
+                ? 4.72f * scale : spine ? Mathf.Max(2.90f, 3.85f * scale) : 1.50f * scale;
+            if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.Eblana) height += .29f;
+            if (u.Ability == UnitAbility.FamilyCar) height -= .31f;
+            return u.IsCleaner ? 4.66f * scale : height;
+        }
+
+        private bool SyncUnitScale(UnitViewEntry entry, BattleUnitState unit)
+        {
+            if (entry.IsDying || unit.Definition == null) return false;
+            float scale = Mathf.Max(_sim.HasEpisodeThreeFactions ? .1f : .3f, unit.Definition.visualScale) * UnitVisualFactory.BattleUnitScaleMultiplier;
+            if (Mathf.Approximately(entry.VisualScale, scale)) return false;
+            float ratio = scale / entry.VisualScale;
+            entry.VisualScale = scale;
+            entry.AttachmentScale = AttachmentScale(unit);
+            entry.DamageAnchorY = DamageAnchorHeight(unit, entry.AttachmentScale);
+            if (entry.Visual is IScalableUnitVisual model) model.SetVisualScale(scale);
+            entry.GroundShadowBaseScale.x *= ratio;
+            entry.GroundShadowBaseScale.y *= ratio;
+            entry.GroundShadow.transform.localScale = entry.GroundShadowBaseScale;
+            entry.RestBarY = RestMeterHeight(unit, scale, entry.AttachmentScale);
+            if (!_sim.HasEpisodeThreeFactions) return true;
+
+            // Resize live particles without re-emitting them. Keep the floating
+            // pivot fixed and leave world-space areas and meter icons alone.
+            float pivot = unit.IsMaritus ? MaritusAltitude : 0;
+            void Resize(GameObject fx)
+            {
+                if (fx == null) return;
+                var node = fx.transform;
+                node.localScale *= ratio;
+                node.localPosition = Vector3.up * pivot + (node.localPosition - Vector3.up * pivot) * ratio;
+            }
+            Resize(entry.RelicGlow);
+            Resize(entry.LampConcealFx);
+            Resize(entry.PrimaryFx);
+            Resize(entry.SecondaryFx);
+            Resize(entry.AuraFx);
+            Resize(entry.Passenger);
+            Resize(entry.Evolution);
+            Resize(entry.EvolutionMark);
+            Resize(entry.WeaponFx);
+            if (entry.BrokenBlades != null)
+                foreach (var blade in entry.BrokenBlades) Resize(blade);
+            foreach (var burst in _bursts)
+            {
+                if (burst.Owner != entry || burst.Root == null) continue;
+                burst.Root.transform.localScale *= ratio;
+                burst.Offset = Vector3.up * pivot + (burst.Offset - Vector3.up * pivot) * ratio;
+            }
+            return true;
+        }
+
         private UnitViewEntry CreateUnitEntry(BattleUnitState u)
         {
             IUnitVisual visual = UnitVisualFactory.CreateVisual(transform, u.Definition, u.Side);
@@ -1814,12 +2010,10 @@ namespace ArknightsPlinko.Visual
 
             Transform root = visual.RootObject.transform;
 
-            bool usesSpine = u.Definition != null
-                && u.Definition.spineAnimationMap != null
-                && u.Definition.spineAnimationMap.skeletonDataAsset != null;
-            bool isBoss = u.Definition != null && (u.Definition.tier >= 4 || u.Definition.archetype == UnitArchetype.Boss);
+            bool isBoss = !u.IsRelic && u.Definition != null && (u.Definition.tier >= 4 || u.Definition.archetype == UnitArchetype.Boss);
             bool isShield = u.Definition != null && u.Definition.archetype == UnitArchetype.ShieldTank;
-            float unitScale = (u.Definition != null ? Mathf.Max(0.3f, u.Definition.visualScale) : 1f) * UnitVisualFactory.BattleUnitScaleMultiplier;
+            float unitScale = Mathf.Max(_sim.HasEpisodeThreeFactions ? .1f : .3f, u.Definition.visualScale) * UnitVisualFactory.BattleUnitScaleMultiplier;
+            float fit = AttachmentScale(u);
 
             // Official Arknights soft elliptical ground contact shadow beneath every unit's feet (scaled proportionally to 1.2x battle units)
             Sprite shadowSp = unitGroundShadowSprite != null ? unitGroundShadowSprite : GetFallbackShadowSprite();
@@ -1829,12 +2023,12 @@ namespace ArknightsPlinko.Visual
             shadowGo.layer = BattleBackgroundLayer;
             SpriteRenderer shadowSr = shadowGo.AddComponent<SpriteRenderer>();
             shadowSr.sprite = shadowSp;
-            shadowSr.enabled = u.IsCleaner || !u.IsSummon;
+            shadowSr.enabled = u.IsCleaner || u.IsRelic || !u.IsSummon;
             if (u.IsBlade && _bladeTrail != null && !_bossFx.ContainsKey(BladeFx + "move_01")) AttachBladeTrail(root);
-            shadowSr.color = new Color(1f, 1f, 1f, isBoss ? 0.64f : 0.56f);
+            shadowSr.color = new Color(1f, 1f, 1f, u.IsRelic ? .27f : u.IsMaritus ? .34f : isBoss ? 0.64f : 0.56f);
             shadowSr.sortingOrder = 14;
             Bounds shB = shadowSp.bounds;
-            float targetShadowW = (isBoss ? 2.25f : (isShield ? 1.55f : 1.18f)) * UnitVisualFactory.BattleUnitScaleMultiplier;
+            float targetShadowW = (u.IsRelic ? .74f : isBoss ? 2.25f : isShield ? 1.55f : 1.18f) * UnitVisualFactory.BattleUnitScaleMultiplier * fit;
             float targetShadowH = targetShadowW * 0.30f;
             Vector3 shadowScale = new Vector3(
                 targetShadowW / Mathf.Max(0.01f, shB.size.x),
@@ -1843,11 +2037,7 @@ namespace ArknightsPlinko.Visual
             shadowGo.transform.localScale = shadowScale;
 
             bool showHealth = isBoss || u.IsCleaner || (u.Definition != null && u.Definition.tier == 3 && !u.IsSummon);
-            float hpBarY = usesSpine && (u.IsSkull || u.IsKnight || u.Ability == UnitAbility.Eblana || u.Ability == UnitAbility.Zaaro) ? 4.72f * unitScale :
-                usesSpine ? Mathf.Max(2.90f, 3.85f * unitScale) : 1.50f * unitScale;
-            if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.Eblana) hpBarY += .29f;
-            if (u.Ability == UnitAbility.FamilyCar) hpBarY -= .31f;
-            if (u.IsCleaner) hpBarY = 4.66f * unitScale;
+            float hpBarY = RestMeterHeight(u, unitScale, fit);
             float barWidth = isBoss ? 2.54f : u.IsCleaner ? 1.78f : 1.38f;
             float barHeight = isBoss ? .14f : u.IsCleaner ? .102f : .086f;
             SpriteRenderer hpFrame = null, hpWell = null, hpTrail = null, hpFill = null;
@@ -1855,10 +2045,22 @@ namespace ArknightsPlinko.Visual
             if (showHealth)
             {
                 Color accent = u.Side == FactionSide.Left ? _leftHpColor : _rightHpColor;
-                hpFrame = MeterLayer(root, "HpFrame", hpBarY, barWidth + FramePadding, barHeight + FramePadding, BarFrameColor, 497);
-                hpWell = MeterLayer(root, "HpWell", hpBarY, barWidth, barHeight, BarWellColor, 498);
-                hpTrail = MeterLayer(root, "HpTrail", hpBarY, barWidth, barHeight, HpTrailColor, 499);
-                hpFill = MeterLayer(root, "HpBar", hpBarY, barWidth, barHeight, accent, 500);
+                if (_unitMeterMaterial != null)
+                {
+                    // A complete meter is one sprite so a second unit's fill or
+                    // damage trail cannot paint through the front unit's well.
+                    barHeight = isBoss ? .166f : .117f;
+                    hpFill = MeterLayer(root, "HpBar", hpBarY, barWidth + MeterPadding, barHeight + MeterPadding,
+                        accent, isBoss ? 501 : 500);
+                    hpFill.sharedMaterial = _unitMeterMaterial;
+                }
+                else
+                {
+                    hpFrame = MeterLayer(root, "HpFrame", hpBarY, barWidth + FramePadding, barHeight + FramePadding, BarFrameColor, 497);
+                    hpWell = MeterLayer(root, "HpWell", hpBarY, barWidth, barHeight, BarWellColor, 498);
+                    hpTrail = MeterLayer(root, "HpTrail", hpBarY, barWidth, barHeight, HpTrailColor, 499);
+                    hpFill = MeterLayer(root, "HpBar", hpBarY, barWidth, barHeight, accent, 500);
+                }
                 if (isBoss)
                 {
                     shieldFill = MeterLayer(root, "ShieldBar", hpBarY + ShieldOffset, barWidth, .035f, ShieldBarColor, 502);
@@ -1868,6 +2070,9 @@ namespace ArknightsPlinko.Visual
             return new UnitViewEntry
             {
                 Visual = visual,
+                AttachmentScale = fit,
+                DamageAnchorY = DamageAnchorHeight(u, fit),
+                DisplayShift = _sim.HasEpisodeThreeFactions ? InfantryShift(u) : 0f,
                 GroundShadow = shadowSr,
                 GroundShadowBaseScale = shadowScale,
                 HpFrame = hpFrame,
@@ -1884,6 +2089,7 @@ namespace ArknightsPlinko.Visual
                 LastPhase = UnitActionPhase.Move,
                 LastAttackCycle = 0,
                 IsBoss = isBoss,
+                Relic = u.IsRelic,
                 VisualScale = unitScale
             };
         }
@@ -1891,6 +2097,10 @@ namespace ArknightsPlinko.Visual
         private const float TowerBarHeight = .126f;
         private const float FramePadding = .024f;
         private const float ShieldOffset = .13f;
+        private const float MeterPadding = .16f;
+        private static readonly int MeterState = Shader.PropertyToID("_Meter");
+        private Material _unitMeterMaterial;
+        private MaterialPropertyBlock _meterState;
 
         private static SpriteRenderer MeterLayer(Transform root, string name, float y, float width,
             float height, Color color, int order)
@@ -1906,16 +2116,25 @@ namespace ArknightsPlinko.Visual
             return sr;
         }
 
-        private void PlaceBar(UnitViewEntry entry, bool fractured, float dt, bool burning)
+        private void PlaceBar(UnitViewEntry entry, bool fractured, float dt, bool burning, bool shielded, bool resized)
         {
-            // Stable spawn order gives close combatants separate rows without moving their models.
             Vector3 pos = entry.LastWorldPos;
             float width = entry.BarWidth + .10f;
             float halfHeight = entry.IsBoss ? ShieldOffset + .035f : entry.BarHeight * .5f + .04f;
+            if (_sim.HasEpisodeThreeFactions && entry.IsBoss && !shielded)
+                halfHeight = .09f;
             if (burning) halfHeight = Mathf.Max(halfHeight, .21f);
             var area = new Rect(pos.x - width * .5f, pos.y + entry.RestBarY - halfHeight, width, 2f * halfHeight);
             if (burning) area.xMin -= .47f;
             if (fractured) area.xMax += .55f;
+            if (_sim.HasEpisodeThreeFactions)
+            {
+                // Reserve text space only. The meter stays on the unit's root.
+                _barBounds.Add(area);
+                SetBarHeight(entry, entry.RestBarY);
+                return;
+            }
+            // Preserve the stacked layout in the original episodes.
             for (int row = 0; row < 5; ++row)
             {
                 float y = area.y;
@@ -1926,7 +2145,8 @@ namespace ArknightsPlinko.Visual
             }
             float cap = _sim.SingleLine ? 4.66f : entry.RestBarY + .75f;
             float target = Mathf.Min(area.y + halfHeight - pos.y, cap);
-            float height = Mathf.Max(target, Mathf.MoveTowards(entry.BarY, target, dt * 1.8f));
+            // A live edit can be applied while paused. Only crowd movement needs easing.
+            float height = resized ? target : Mathf.Max(target, Mathf.MoveTowards(entry.BarY, target, dt * 1.8f));
             area.y = pos.y + height - halfHeight;
             if (_sim.SingleLine && height > target)
             {
@@ -1939,12 +2159,17 @@ namespace ArknightsPlinko.Visual
                 }
             }
             _barBounds.Add(area);
-            if (Mathf.Approximately(entry.BarY, height)) return;
+            SetBarHeight(entry, height);
+        }
 
+        private static void SetBarHeight(UnitViewEntry entry, float height)
+        {
+            if (Mathf.Approximately(entry.BarY, height)) return;
             float delta = height - entry.BarY;
             entry.BarY = height;
-            entry.HpFrame.transform.localPosition = Vector3.up * height;
-            entry.HpWell.transform.localPosition = Vector3.up * height;
+            if (entry.HpFrame != null) entry.HpFrame.transform.localPosition = Vector3.up * height;
+            if (entry.HpWell != null) entry.HpWell.transform.localPosition = Vector3.up * height;
+            if (entry.HpFill != null) entry.HpFill.transform.localPosition += Vector3.up * delta;
             if (entry.Fracture != null) entry.Fracture.transform.localPosition += Vector3.up * delta;
             if (entry.StunFx != null) entry.StunFx.transform.localPosition += Vector3.up * delta;
         }
@@ -1952,7 +2177,7 @@ namespace ArknightsPlinko.Visual
         public float CombatTextHeight(int unitId)
         {
             if (!_unitViews.TryGetValue(unitId, out var entry)) return 2.16f;
-            float height = entry.HpFill != null ? entry.BarY + .37f : 2.16f;
+            float height = entry.HpFill != null ? entry.BarY + .37f : 2.16f * entry.AttachmentScale;
             var origin = entry.LastWorldPos;
             foreach (var bar in _barBounds)
             {
@@ -2010,7 +2235,12 @@ namespace ArknightsPlinko.Visual
                 entry.HpFill.enabled = alive;
                 entry.HpFill.color = u.Reviving ? new Color(1f, 0.25f, 0.45f) :
                     u.Side == FactionSide.Left ? _leftHpColor : _rightHpColor;
-                ApplyLeftAnchoredBar(entry.HpFill, entry.BarWidth, entry.BarHeight, hpRatio, entry.BarY);
+                if (_unitMeterMaterial != null)
+                {
+                    _meterState.SetVector(MeterState, new Vector4(hpRatio, entry.DisplayTrailRatio, entry.BarWidth, entry.BarHeight));
+                    entry.HpFill.SetPropertyBlock(_meterState);
+                }
+                else ApplyLeftAnchoredBar(entry.HpFill, entry.BarWidth, entry.BarHeight, hpRatio, entry.BarY);
             }
 
             float shieldRatio = u.MaxShield > 0f ? Mathf.Clamp01(u.CurrentShield / u.MaxShield) : 0f;
@@ -2021,7 +2251,8 @@ namespace ArknightsPlinko.Visual
             }
         }
 
-        private static void ApplyLeftAnchoredBar(SpriteRenderer sr, float fullWidth, float height, float ratio, float? fixedLocalY = null)
+        private static void ApplyLeftAnchoredBar(SpriteRenderer sr, float fullWidth, float height, float ratio,
+            float? fixedLocalY = null)
         {
             if (sr == null) return;
             float clamped = Mathf.Clamp01(ratio);
@@ -2135,14 +2366,15 @@ namespace ArknightsPlinko.Visual
 
             const float towerBarW = 2.15f;
             const float towerBarY = 3.98f;
-            var hpFrameSr = MeterLayer(root.transform, "TowerHpFrame", towerBarY, towerBarW + FramePadding, TowerBarHeight + FramePadding, BarFrameColor, 509);
-            MeterLayer(root.transform, "TowerHpWell", towerBarY, towerBarW, TowerBarHeight, BarWellColor, 510);
-            var hpTrailSr = MeterLayer(root.transform, "TowerHpTrail", towerBarY, towerBarW, TowerBarHeight, HpTrailColor, 511);
-            var hpFillSr = MeterLayer(root.transform, "TowerHpFill", towerBarY, towerBarW, TowerBarHeight, coreColor, 512);
+            var meters = root.transform;
+            var hpFrameSr = MeterLayer(meters, "TowerHpFrame", towerBarY, towerBarW + FramePadding, TowerBarHeight + FramePadding, BarFrameColor, 509);
+            MeterLayer(meters, "TowerHpWell", towerBarY, towerBarW, TowerBarHeight, BarWellColor, 510);
+            var hpTrailSr = MeterLayer(meters, "TowerHpTrail", towerBarY, towerBarW, TowerBarHeight, HpTrailColor, 511);
+            var hpFillSr = MeterLayer(meters, "TowerHpFill", towerBarY, towerBarW, TowerBarHeight, coreColor, 512);
 
             // Golden 500-HP emergency purge threshold notch (at 20% of 2500 HP)
             GameObject notch = new GameObject("PurgeThresholdNotch");
-            notch.transform.SetParent(root.transform, false);
+            notch.transform.SetParent(meters, false);
             notch.transform.localPosition = new Vector3(-towerBarW * 0.5f + towerBarW * 0.20f, towerBarY, 0f);
             notch.transform.localScale = new Vector3(.023f, .15f, 1f);
             notch.layer = BattleVfxLayer;

@@ -631,7 +631,7 @@ namespace ArknightsPlinko.Visual
             if (recovering && e.ScorchSize <= 0f) e.ScorchSize = ScorchSpan(e);
             LoopFx(ref e.BurnFx, e, recovering, "common_firedamage_debuff",
                 e.ScorchSize * .15f, e.ScorchSize * .65f);
-            if (e.HpFrame != null) SyncGauge(e, u);
+            if (e.HpFill != null) SyncGauge(e, u);
             if (u.Ability == UnitAbility.FlameGuard || u.Ability == UnitAbility.FlameSoldier)
                 SyncFlameTroop(e, u, alive);
             if (alive && (u.Ability == UnitAbility.Igniter || u.Ability == UnitAbility.FamilyCaster))

@@ -363,6 +363,48 @@ namespace ArknightsPlinko.Tests.EditMode
             }
         }
 
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void TunedWallAndCountdownUseTheSameThreeClearanceTimes(float mirror)
+        {
+            var root = Track(new GameObject("TunedWall"));
+            var config = Track(ScriptableObject.CreateInstance<PlinkoBoardConfigSO>());
+            var mat = Track(new PhysicsMaterial2D("TunedWallMat"));
+            var wall = PlinkoBoardGenerator.Build(root.transform, mirror, 8, config,
+                CreateMinimalFaction("Tuned"), mat, null).LowerLockWall;
+            var body = wall.transform.Find("LockBounceWall").GetComponent<Rigidbody2D>();
+            var times = new[] { 0f, 30f, 70f, 190f };
+            for (int slot = 1; slot <= 3; ++slot)
+            {
+                float from = times[slot - 1];
+                float span = times[slot] - from;
+                float opening = from + span * (slot == 3 ? .36f : .30f) / 1.9f;
+                wall.ApplyUnlockSchedule(30f, 70f, 190f, from);
+                Assert.AreEqual((slot - 1) / 3f, wall.UnlockProgress, .0001f);
+                Assert.AreEqual(opening - from, wall.SecondsUntilOpening(slot), .001f);
+                Assert.AreEqual(wall.CurrentWallLocalX - mirror * .07f, body.position.x, .001f);
+                wall.UpdateWall(opening - .02f);
+                Assert.IsTrue(wall.IsSlotLocked(slot));
+                Assert.AreEqual(.02f, wall.SecondsUntilOpening(slot), .001f);
+                wall.UpdateWall(opening + .02f);
+                Assert.IsFalse(wall.IsSlotLocked(slot));
+                Assert.AreEqual(0f, wall.SecondsUntilOpening(slot));
+            }
+            wall.ApplyUnlockSchedule(0f, 60f, 60f, 0f);
+            Assert.IsFalse(wall.IsSlotLocked(1));
+            Assert.IsTrue(wall.IsSlotLocked(2));
+            Assert.AreEqual(60f, wall.SecondsUntilOpening(3), .001f);
+            wall.UpdateWall(60f);
+            Assert.IsTrue(wall.IsFullyUnlocked);
+            wall.ApplyUnlockSchedule(0, 0, 0, 0);
+            Assert.IsTrue(wall.IsFullyUnlocked);
+            Assert.IsFalse(body.GetComponent<BoxCollider2D>().enabled);
+            wall.ApplyUnlockSchedule(60, 120, 180, 45f);
+            Assert.AreEqual(.25f, wall.UnlockProgress, .0001f);
+            Assert.AreEqual(15f + 60f * .30f / 1.90f, wall.SecondsUntilOpening(2), .001f);
+            Assert.IsTrue(body.GetComponent<BoxCollider2D>().enabled);
+        }
+
         [Test]
         public void PlinkoSlidingLockWall_LocksThreeOuterSlotsAtStartAndSlidesUniformlyToUnlockAll()
         {

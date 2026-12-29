@@ -95,6 +95,34 @@ namespace ArknightsPlinko.Core
                     f.reviveHp <= 0 || f.reviveHp > 1) errors.Add(label + " 请检查灼燃、余烬及主宰参数。");
             }
 
+            if (faction.factionSkill != null && faction.factionSkill.kind == FactionSkillKind.RelicAmplification)
+            {
+                var s = faction.factionSkill as InvitationSkillSO;
+                if (s == null || s.baseRelics == null || s.baseRelics.Length != 4 ||
+                    System.Array.Exists(s.baseRelics, n => n < 1) || s.extraRelics == null || s.extraRelics.Length != 4 ||
+                    System.Array.Exists(s.extraRelics, n => n < 0) || s.extraHits == null || s.extraHits.Length != 4 ||
+                    System.Array.Exists(s.extraHits, n => n < 0) || s.releaseInterval <= 0 ||
+                    s.relicDamage <= 0 || s.concealInterval <= 0 || s.concealRadius <= 0 ||
+                    s.concealDuration <= 0 || s.blades < 0 || s.bladeAttackBonus < 0)
+                    errors.Add(label + " 请检查化物器伥的数量、耐久、隐匿与断刃参数。");
+            }
+            if (faction.factionSkill != null && faction.factionSkill.kind == FactionSkillKind.Division)
+            {
+                var s = faction.factionSkill as SalviaSkillSO;
+                if (s == null || !(s.divisionChance >= 0) || float.IsInfinity(s.divisionChance) ||
+                    !(s.divisionGrowth >= 0) || float.IsInfinity(s.divisionGrowth) || s.stressThreshold <= 0 ||
+                    s.stressThreshold >= 1 || s.releaseSpeedMultiplier <= 0 || s.followDistance < 0 ||
+                    s.summonInterval <= 0 || s.linkedSummonInterval <= 0 || s.predatorsPerSummon < 1 ||
+                    s.evolutionInterval <= 0 || s.evolutionHp <= 0 || s.evolutionAttack <= 0 ||
+                    s.evolutionLimit < 1 || s.lossesToLink < 1 || s.empowerInterval <= 0 ||
+                    s.firstPhaseLoss <= 0 || s.firstPhaseLoss > 1 || s.linkedLoss <= 0 || s.linkedLoss > 1 ||
+                    s.stackLimit < 1 || s.neuralLimit <= 0 || s.neuralBossLimit <= 0 ||
+                    s.neuralWaveInterval <= 0 || s.neuralWaveDuration < 0 || s.neuralWaveDuration > s.neuralWaveInterval ||
+                    s.neuralPerHit < 0 || s.evolvedNeuralMultiplier < 0 || s.burstDamage < 0 ||
+                    s.neuralRecovery <= 0 || s.paralysisDuration <= 0 || s.paralysisStacks < 0)
+                    errors.Add(label + " 请检查分裂、进化、链接和神经损伤参数。");
+            }
+
             if (faction.roster == null || faction.roster.Length != 4)
             {
                 errors.Add(label + "(" + faction.factionName + ") 兵种编队 roster 长度必须严格为 4。");
@@ -110,6 +138,20 @@ namespace ArknightsPlinko.Core
                     continue;
                 }
 
+                if (unit.ability == UnitAbility.Relic)
+                    errors.Add(label + " 遗物不能占用出兵槽。");
+                if (unit.ability >= UnitAbility.Mingjian && unit.ability <= UnitAbility.Xinxing)
+                {
+                    var relic = unit.summon;
+                    if (!(faction.factionSkill is InvitationSkillSO) ||
+                        faction.factionSkill.kind != FactionSkillKind.RelicAmplification || unit.tier != i + 1 ||
+                        relic == null || relic.ability != UnitAbility.Relic || relic.maxHp < 1 || relic.moveSpeed <= 0)
+                        errors.Add(label + " " + unit.displayName + " 需要对应的器伥档位、化物器伥和可移动遗物。");
+                }
+                if (unit.ability >= UnitAbility.Predator && unit.ability <= UnitAbility.Maritus &&
+                    (!(faction.factionSkill is SalviaSkillSO) || faction.factionSkill.kind != FactionSkillKind.Division ||
+                     unit.tier != i + 1 || (int)unit.ability != (int)UnitAbility.Predator + i))
+                    errors.Add(label + " 请按掠食者、集养者、饲育者、玛利图斯顺序配置生路的分裂与召唤。");
                 if (unit.ability >= UnitAbility.FlameSoldier && unit.ability <= UnitAbility.Eblana &&
                     !(faction.factionSkill is DublinnSkillSO)) errors.Add(label + " 逐火部队缺少深池配置。");
                 if (unit.ability >= UnitAbility.FamilySoldier && unit.ability <= UnitAbility.Zaaro &&

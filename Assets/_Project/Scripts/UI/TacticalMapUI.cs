@@ -159,7 +159,7 @@ namespace ArknightsPlinko.UI
                 for (int i = 0; i < units.Count; i++)
                 {
                     BattleUnitState u = units[i];
-                    if (u == null || !u.IsAlive || u.IsSummon) continue;
+                    if (u == null || !u.IsAlive || (u.IsSummon && !u.IsRelic)) continue;
 
                     Image dot = GetOrCreateDot(activeDots++);
                     dot.gameObject.SetActive(true);

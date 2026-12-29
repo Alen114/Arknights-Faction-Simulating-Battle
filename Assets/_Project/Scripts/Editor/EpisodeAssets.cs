@@ -29,7 +29,7 @@ namespace ArknightsPlinko.Editor
         public static void SaveCurrent()
         {
             var controller = Object.FindObjectOfType<MatchController>();
-            var source = Application.isPlaying && controller != null ? controller.ActiveSetup : Selection.activeObject as MatchSetupSO;
+            var source = Application.isPlaying && controller != null ? controller.PlayingSetup : Selection.activeObject as MatchSetupSO;
             if (source == null && controller != null) source = controller.DefaultSetup;
             if (source == null) source = AssetDatabase.LoadAssetAtPath<MatchSetupSO>(FirstPath);
             if (source == null) source = AssetDatabase.LoadAssetAtPath<MatchSetupSO>(Legacy);

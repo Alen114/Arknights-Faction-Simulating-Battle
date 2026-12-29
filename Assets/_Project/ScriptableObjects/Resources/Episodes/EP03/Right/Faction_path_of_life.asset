@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af65d07335d081d42bffbc98076705a8, type: 3}
+  m_Name: Faction_path_of_life
+  m_EditorClassIdentifier: 
+  factionId: path_of_life
+  factionName: "\u751F\u8DEF"
+  themeColor: {r: 0.30588236, g: 0.7921569, b: 0.9372549, a: 1}
+  flagshipSprite: {fileID: 21300000, guid: 29d3afa877d95ba4f9f80b6c6ce344a6, type: 3}
+  baseMaxHp: 2500
+  roster:
+  - {fileID: 11400000, guid: 7f32f5d1803bc2544803adca7c1169ea, type: 2}
+  - {fileID: 11400000, guid: 52e545328fb75b74e8e700073ffda02b, type: 2}
+  - {fileID: 11400000, guid: fbaf8f4443b95154d8e8a17a6503c939, type: 2}
+  - {fileID: 11400000, guid: b61918ee22583e048a8b2bb24126a2dc, type: 2}
+  factionSkill: {fileID: 11400000, guid: 7c5f562d35efe224d9e23b10e51c0128, type: 2}

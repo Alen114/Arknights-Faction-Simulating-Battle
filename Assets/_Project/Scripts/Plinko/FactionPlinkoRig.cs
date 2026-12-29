@@ -253,10 +253,7 @@ namespace ArknightsPlinko.Plinko
             {
                 if (_board.UpperPegTrack != null) _board.UpperPegTrack.ResetTrack();
                 if (_board.LowerPegTrack != null) _board.LowerPegTrack.ResetTrack();
-                if (_board.LowerLockWall != null)
-                {
-                    _board.LowerLockWall.ResetWall(PlinkoBoardGenerator.ResolveFullUnlockDuration(_faction));
-                }
+                if (_board.LowerLockWall != null) ApplyWallSchedule();
             }
 
             for (int i = 0; i < 4; i++)
@@ -281,6 +278,41 @@ namespace ArknightsPlinko.Plinko
             PublishReinforcementCharge();
             UpdateCannonVisualAngles();
             PublishSupplyState();
+        }
+
+        private void ApplyWallSchedule()
+        {
+            // A saved episode has no "previous" roster to diff against. Rebuild
+            // its timeline from the same three timestamps used for live edits.
+            var roster = _faction.roster;
+            _board.LowerLockWall.ApplyUnlockSchedule(roster[1].unlockAtSeconds,
+                roster[2].unlockAtSeconds, roster[3].unlockAtSeconds, _elapsedSeconds);
+        }
+
+        public void ApplyLiveTuning(FactionDefinitionSO previous)
+        {
+            if (_board == null || previous == null) return;
+            bool scheduleChanged = false;
+            for (int i = 1; i < 4; ++i)
+                if (_faction.roster[i].unlockAtSeconds != previous.roster[i].unlockAtSeconds) scheduleChanged = true;
+            if (scheduleChanged && _board.LowerLockWall != null) ApplyWallSchedule();
+            for (int i = 0; i < 4; ++i)
+            {
+                var unit = _faction.roster[i];
+                // An edit cannot create a paid order. The next valid ball may
+                // finish the new cost. Leave unrelated T4 reserves untouched.
+                if (unit.plinkoBallCost != previous.roster[i].plinkoBallCost)
+                    _unitSlotCharges[i] = Mathf.Min(_unitSlotCharges[i], Mathf.Max(0, unit.plinkoBallCost - 1));
+                if (scheduleChanged)
+                {
+                    var gate = _board.UnitGates[i];
+                    gate.ResetUnlock(unit.unlockAtSeconds);
+                    var wall = _board.LowerLockWall;
+                    if (wall != null) gate.SyncExternalLockState(wall.IsSlotLocked(i), wall.GetSlotUnlockProgress(i));
+                    else gate.UpdateUnlock(_elapsedSeconds);
+                }
+                PublishSlotCharge(i);
+            }
         }
 
         public PlinkoSlotGate GetUnitGate(int slotIndex)

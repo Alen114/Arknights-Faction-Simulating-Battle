@@ -24,6 +24,7 @@ namespace ArknightsPlinko.UI
 
         public void TogglePanel()
         {
+            if (_tuneRoot != null) CloseTuning();
             if (panelRoot == null || panelRoot == gameObject) return;
             if (panelRoot.activeSelf)
             {
@@ -43,6 +44,7 @@ namespace ArknightsPlinko.UI
 
         private void OnMatchStarted(MatchSetupSO setup)
         {
+            CloseTuning(false);
             UpdateSpeedHighlights(1f);
             if (_episode != null && panelRoot.activeSelf) RefreshChoices(setup);
         }
@@ -82,6 +84,7 @@ namespace ArknightsPlinko.UI
                 if (_selected != null && !controller.StartMatch(_selected))
                     _status.text = "配置无效，已保留当前对局";
             });
+            AddAction(rt, "TuneMatch", "数值调整", OpenTuning);
 #if UNITY_EDITOR
             AddAction(rt, "SaveEpisode", "另存为新一期", () =>
             {
@@ -92,7 +95,7 @@ namespace ArknightsPlinko.UI
                         _status.text = "未找到可保存的对局";
                         return;
                     }
-                    var saved = SaveEpisode(controller.ActiveSetup);
+                    var saved = SaveEpisode(controller.PlayingSetup);
                     if (saved != null && controller.StartMatch(saved))
                         _status.text = $"已另存并载入  {saved.EpisodeLabel}";
                 }

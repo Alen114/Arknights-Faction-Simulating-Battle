@@ -84,8 +84,8 @@ namespace ArknightsPlinko.Core
         public readonly string SourceDefinitionId;
         public readonly int HitDirection;
 
-        // Sponsor drones are struck by their own team. All other damage is hostile, including tower purges.
-        public FactionSide SourceSide => HitKind == HitEffectKind.SponsorDrone ? VictimSide :
+        // Friendly drone strikes and the cost of a broken link use the owner's colour.
+        public FactionSide SourceSide => HitKind == HitEffectKind.SponsorDrone || HitKind == HitEffectKind.LinkLoss ? VictimSide :
             (VictimSide == FactionSide.Left ? FactionSide.Right : FactionSide.Left);
 
         public readonly bool KnightGuard;
@@ -167,6 +167,7 @@ namespace ArknightsPlinko.Core
         public readonly float SplashRadius;
         public readonly bool HitTarget;
         public readonly bool IsSkullGrenade;
+        public readonly string SourceDefinitionId;
 
         public ProjectileDetonatedEvent(
             FactionSide side,
@@ -177,7 +178,8 @@ namespace ArknightsPlinko.Core
             float impactAngleDeg,
             float splashRadius,
             bool hitTarget,
-            bool isSkullGrenade = false)
+            bool isSkullGrenade = false,
+            string sourceDefinitionId = null)
         {
             Side = side;
             VisualKind = visualKind;
@@ -188,6 +190,7 @@ namespace ArknightsPlinko.Core
             SplashRadius = splashRadius;
             HitTarget = hitTarget;
             IsSkullGrenade = isSkullGrenade;
+            SourceDefinitionId = sourceDefinitionId;
         }
     }
 

@@ -7,7 +7,7 @@ namespace ArknightsPlinko.Battle
 
     public sealed partial class BattleUnitState
     {
-        private readonly float _defaultWindup;
+        private float _defaultWindup;
         internal readonly SkullParameters Skull;
         internal readonly BloodKnightParameters Knight;
         internal float MarkMultiplier = 1f;
@@ -17,9 +17,9 @@ namespace ArknightsPlinko.Battle
         public bool IsKnight => Definition.ability == UnitAbility.BloodKnight;
         public bool IsDrone => Definition.ability == UnitAbility.SponsorDrone;
         public bool IsBlade => Definition.ability == UnitAbility.BloodBlade;
-        public bool IsSummon => IsBlade || IsDrone || IsCleaner;
+        public bool IsSummon => IsBlade || IsDrone || IsCleaner || IsRelic;
         public bool Reviving => Phase == UnitActionPhase.Reviving;
-        public bool CanFight => IsAlive && !Reviving;
+        public bool CanFight => IsAlive && !Reviving && !IsMaritus;
         public bool Targetable => CanFight && !IsDrone && !Hidden;
         public bool Enraged { get; private set; }
         public bool SecondForm { get; private set; }
@@ -34,9 +34,9 @@ namespace ArknightsPlinko.Battle
         public AttackMode Mode { get; private set; }
         public int ReturnedBlades { get; internal set; }
         public float RevivalFraction => IsKnight ? Mathf.Min(1f, Knight.reviveHpFraction + Knight.returnedBladeFraction * ReturnedBlades) : 0f;
-        public float Reach => IsSkull ? Skull.grenadeRange : SecondForm ? Knight.secondRange : Definition.attackRange;
+        public float Reach => IsSkull ? Skull.grenadeRange : SecondForm ? Knight.secondRange : Definition.AttackReach;
         public float Power => SecondForm ? Knight.secondDamage : Definition.attackDamage *
-            (Enraged ? Skull.rageAttack : Kindled ? EmpoweredAttack : 1f);
+            (Enraged ? Skull.rageAttack : Kindled ? EmpoweredAttack : CombatPowerFactor);
         internal float RevealDelay, BloodBindRetargetDelay;
         internal float BindCooldown, BladeCooldown;
         internal int Heals, ShooterId;

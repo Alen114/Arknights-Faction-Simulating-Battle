@@ -3,7 +3,7 @@ using ArknightsPlinko.Data;
 
 namespace ArknightsPlinko.Visual
 {
-    public sealed class PlaceholderUnitVisual : MonoBehaviour, IUnitVisual
+    public sealed class PlaceholderUnitVisual : MonoBehaviour, IUnitVisual, IScalableUnitVisual
     {
         private const int BattleUnitLayer = 13;
 
@@ -12,6 +12,7 @@ namespace ArknightsPlinko.Visual
         private SpriteRenderer _bodyRenderer;
         private SpriteRenderer _buffRingRenderer;
         private Vector3 _baseScale = Vector3.one;
+        private float _visualScale;
         private Color _baseColor = Color.white;
         private int _facing = 1;
         private float _attackPulseTimer;
@@ -33,6 +34,7 @@ namespace ArknightsPlinko.Visual
 
             UnitArchetype archetype = def != null ? def.archetype : UnitArchetype.Melee;
             float visualScale = (def != null ? Mathf.Max(0.1f, def.visualScale) : 1f) * UnitVisualFactory.BattleUnitScaleMultiplier;
+            _visualScale = visualScale;
             Color bodyColor = def != null ? def.placeholderColor : Color.white;
             _baseColor = bodyColor;
 
@@ -77,6 +79,18 @@ namespace ArknightsPlinko.Visual
             _isDead = false;
             _attackPulseTimer = 0f;
             SetFacing(side == FactionSide.Left ? 1 : -1);
+        }
+
+        public void SetVisualScale(float scale)
+        {
+            float ratio = scale / _visualScale;
+            _visualScale = scale;
+            _baseScale.x *= ratio;
+            _baseScale.y *= ratio;
+            SetFacing(_facing);
+            _bodyRenderer.transform.localPosition = new Vector3(0f, BodyY, 0f);
+            _buffRingRenderer.transform.localPosition = new Vector3(0f, BodyY, 0f);
+            _buffRingRenderer.transform.localScale = new Vector3(_baseScale.x * 1.18f, _baseScale.y * 1.12f, 1f);
         }
 
         public void SetFacing(int direction)

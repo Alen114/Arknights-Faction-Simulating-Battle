@@ -3,6 +3,17 @@ using ArknightsPlinko.Data;
 
 namespace ArknightsPlinko.Visual
 {
+    public interface IScalableUnitVisual
+    {
+        // Scale the model in place. The root remains the ground pivot for UI and effects.
+        void SetVisualScale(float scale);
+    }
+
+    public interface IEpisodeThreeVisual
+    {
+        void PlayAction(Battle.EpisodeThreeCue cue);
+    }
+
     public interface ICombatVisual
     {
         void SyncCombat(Battle.BattleUnitState unit);

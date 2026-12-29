@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1196_msfyin_2
+  m_EditorClassIdentifier: 
+  unitId: enemy_1196_msfyin_2
+  displayName: "\u7EA2\u6728\u745E\u5370"
+  tier: 1
+  archetype: 0
+  ability: 18
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 1
+  unlockAtSeconds: 0
+  maxHp: 1
+  initialShield: 0
+  attackDamage: 0
+  attackInterval: 1
+  attackWindupRatio: 0.4
+  attackRange: 0.2
+  maxTargets: 1
+  moveSpeed: 2.5
+  knockbackForce: 0
+  knockbackResist: 0
+  projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.5256
+  placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  iconSprite: {fileID: 21300000, guid: eeedb6b746852a64cae7a9e4da7fe20c, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: d4f051fd6b443e843a87ed30548cae67, type: 2}
+  contactMask: {fileID: 4900000, guid: f615e865562b9924b9cc2cc891765621, type: 3}
+  meleeReachPerScale: 0
+  traits: []

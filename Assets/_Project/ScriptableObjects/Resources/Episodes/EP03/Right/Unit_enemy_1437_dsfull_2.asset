@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1437_dsfull_2
+  m_EditorClassIdentifier: 
+  unitId: enemy_1437_dsfull_2
+  displayName: "\u5F02\u5149\u4F53\u9972\u80B2\u8005"
+  tier: 3
+  archetype: 0
+  ability: 21
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 6
+  unlockAtSeconds: 120
+  maxHp: 850
+  initialShield: 0
+  attackDamage: 100
+  attackInterval: 4.5
+  attackWindupRatio: 0.096296296
+  attackRange: 2.41956
+  maxTargets: 1
+  moveSpeed: 1.1
+  knockbackForce: 0
+  knockbackResist: 0
+  projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.495
+  placeholderColor: {r: 0.30588236, g: 0.7921569, b: 0.9372549, a: 1}
+  iconSprite: {fileID: 21300000, guid: 3e0c270506c94668b55d02fdcb2f58e0, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: 832f0f39068a46345817d3c93f2cdc31, type: 2}
+  contactMask: {fileID: 4900000, guid: a9d5d8230e85769448ffc81eff6a408d, type: 3}
+  meleeReachPerScale: 4.888
+  traits: []

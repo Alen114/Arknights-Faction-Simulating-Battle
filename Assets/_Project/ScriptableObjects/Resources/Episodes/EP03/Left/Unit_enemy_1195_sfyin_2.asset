@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1195_sfyin_2
+  m_EditorClassIdentifier: 
+  unitId: enemy_1195_sfyin_2
+  displayName: "\u660E\u9274"
+  tier: 1
+  archetype: 0
+  ability: 14
+  summon: {fileID: 11400000, guid: cb448e676cde07d409e2a16e7f1bfa00, type: 2}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 1
+  unlockAtSeconds: 0
+  maxHp: 210
+  initialShield: 0
+  attackDamage: 24
+  attackInterval: 1.5
+  attackWindupRatio: 0.42222223
+  attackRange: 1.406592
+  maxTargets: 1
+  moveSpeed: 1.8
+  knockbackForce: 0
+  knockbackResist: 0
+  projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.432
+  placeholderColor: {r: 1, g: 0.61960787, b: 0.30980393, a: 1}
+  iconSprite: {fileID: 21300000, guid: f48c49591a2d24e4db5555391408bf6f, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: 0565a7da36625f94685cb1333714b7cb, type: 2}
+  contactMask: {fileID: 4900000, guid: d35392fbad9928b44919f15d747792cf, type: 3}
+  meleeReachPerScale: 3.256
+  traits: []

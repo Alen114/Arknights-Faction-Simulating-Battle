@@ -11,6 +11,8 @@ namespace ArknightsPlinko.UI
             public TextMeshPro Label;
             public float Elapsed, Duration, Width;
             public Vector3 StartPos;
+            public Vector2 Flight;
+            public bool FromVictim => Flight.y > 0f;
             public bool Placed, Subdued;
             public float HalfHeight, EndY;
             public Color BaseColor;
@@ -21,16 +23,20 @@ namespace ArknightsPlinko.UI
         private readonly List<ActivePopup> _active = new List<ActivePopup>();
         private Camera _camera;
         private bool _onGroundLine;
+        private System.Random _flightRandom;
         private TMP_FontAsset _font;
         private Material _ink;
+        private MaterialPropertyBlock _hitShadow;
 
         public int ActiveCount => _active.Count;
         public int PooledCount => _inactive.Count;
 
-        public void SetCamera(Camera view, bool onGroundLine = false)
+        public void SetCamera(Camera view, bool onGroundLine = false, bool scatterDamage = false)
         {
             _camera = view;
             _onGroundLine = onGroundLine;
+            // Keep the presentation stream independent of plinko and combat.
+            _flightRandom = scatterDamage ? new System.Random(307) : null;
         }
 
         public void Spawn(Vector3 worldPos, float damage, Color factionColor,
@@ -44,7 +50,18 @@ namespace ArknightsPlinko.UI
                 size *= .85f;
                 factionColor.a *= .8f;
             }
-            SpawnInternal(worldPos, rounded.ToString(), factionColor, size, heavy ? .72f : .60f, wrapCrowdedHits, subdued);
+            // EP03 hits share the victim's origin. A simultaneous volley may
+            // overlap, but it can never spread into extra rows or neighbouring lanes.
+            Vector2 flight = Vector2.zero;
+            if (_flightRandom != null)
+            {
+                // Vary travel slightly along the same three rays. Neighbours hit on
+                // one frame should not form a single long number on a shared baseline.
+                int direction = _flightRandom.Next(-1, 2);
+                float rise = Mathf.Lerp(.52f, .94f, (float)_flightRandom.NextDouble());
+                flight = new Vector2(direction * .42f * rise, rise);
+            }
+            SpawnInternal(worldPos, rounded.ToString(), factionColor, size, heavy ? .72f : .60f, wrapCrowdedHits, subdued, flight);
         }
 
         public void SpawnHeal(Vector3 worldPos, float healAmount)
@@ -65,20 +82,30 @@ namespace ArknightsPlinko.UI
         }
 
         private void SpawnInternal(Vector3 origin, string text, Color color, float size, float duration,
-            bool wrapCrowdedHits = false, bool subdued = false)
+            bool wrapCrowdedHits = false, bool subdued = false, Vector2 flight = default)
         {
             var label = _inactive.Count > 0 ? _inactive.Pop() : CreatePopup();
             label.gameObject.SetActive(true);
             label.fontSize = size;
             label.text = text;
-            label.color = color;
-            float width = label.GetPreferredValues(text).x;
-            Vector3 position = _onGroundLine ? origin : FindSpace(origin, width, wrapCrowdedHits);
+            bool fromVictim = flight.y > 0f;
+            label.color = fromVictim ? new Color(color.r, color.g, color.b, 0f) : color;
+            if (fromVictim && _hitShadow == null)
+            {
+                _hitShadow = new MaterialPropertyBlock();
+                _hitShadow.SetColor("_UnderlayColor", new Color32(10, 9, 14, 248));
+                _hitShadow.SetFloat("_UnderlayDilate", .19f);
+                _hitShadow.SetFloat("_UnderlayOffsetY", -.73f);
+            }
+            // Pooled labels may next be used by a heal or an older episode.
+            label.renderer.SetPropertyBlock(fromVictim ? _hitShadow : null);
+            float width = fromVictim ? 0f : label.GetPreferredValues(text).x;
+            Vector3 position = _onGroundLine || fromVictim ? origin : FindSpace(origin, width, wrapCrowdedHits);
             label.transform.position = position;
             _active.Add(new ActivePopup
             {
-                Label = label, Duration = duration, StartPos = position, BaseColor = color,
-                Width = _onGroundLine ? width + .02f : width, HalfHeight = size * .06f, Subdued = subdued
+                Label = label, Duration = duration, StartPos = position, BaseColor = color, Flight = flight,
+                Width = _onGroundLine ? width + .02f : width, HalfHeight = size * .06f, Subdued = subdued, Placed = fromVictim
             });
         }
 
@@ -98,7 +125,7 @@ namespace ArknightsPlinko.UI
                 bool free = true;
                 foreach (var p in _active)
                 {
-                    if (p.Elapsed > p.Duration * .82f) continue;
+                    if (p.FromVictim || p.Elapsed > p.Duration * .82f) continue;
                     if (Mathf.Abs(candidate.x - p.StartPos.x) >= (width + p.Width) * .5f + .07f) continue;
                     // A tall enemy and a short one may share the same HUD ceiling.
                     if (Mathf.Abs(candidate.y - p.StartPos.y) < .60f ||
@@ -113,7 +140,7 @@ namespace ArknightsPlinko.UI
             return origin + Vector3.up * .43f;
         }
 
-        // Reserve a vertical path just once, after the formation and its bars have moved.
+        // Reserve a path just once, after the formation and its bars have moved.
         // A fresh volley cannot shuffle older hits across the screen.
         public void PlaceAboveMeters(IReadOnlyList<Rect> meters)
         {
@@ -132,7 +159,7 @@ namespace ArknightsPlinko.UI
             for (int i = 0; i < _active.Count; ++i)
             {
                 ActivePopup p = _active[i];
-                if (p.Label == null) continue;
+                if (p.Label == null || p.FromVictim) continue;
                 if (!p.Placed)
                 {
                     if (!ReserveFlight(i, meters, ref p, false))
@@ -148,11 +175,12 @@ namespace ArknightsPlinko.UI
                     p.Placed = true;
                 }
                 Vector3 point = p.StartPos;
-                point.y = Mathf.Lerp(point.y, p.EndY, RiseFraction(p.Elapsed / p.Duration));
+                float travel = RiseFraction(p.Elapsed / p.Duration);
+                point.y = Mathf.Lerp(point.y, p.EndY, travel);
                 float floor = MeterTop(meters, p, point.x);
                 float ceiling = Ceiling(point.x, p.Width) + .23f - p.HalfHeight;
                 // A moving bar can lift a previously clear number into another one.
-                // Keep x locked and leave the closest open height in this column.
+                // Test the entire reserved width before advancing within the column.
                 point.y = Mathf.Min(ceiling, Mathf.Max(floor, point.y));
                 float up = point.y, down = point.y;
                 for (int k = 0; k < i; ++k)
@@ -187,7 +215,7 @@ namespace ArknightsPlinko.UI
         }
 
         private static bool SharesColumn(ActivePopup other, float x, float width, float padding) =>
-            other.Elapsed < other.Duration * .79f &&
+            !other.FromVictim && other.Elapsed < other.Duration * .79f &&
             Mathf.Abs(other.StartPos.x - x) < (other.Width + width) * .5f * padding && other.Label != null;
 
         private bool ReserveFlight(int index, IReadOnlyList<Rect> meters, ref ActivePopup p, bool tight)
@@ -199,13 +227,21 @@ namespace ArknightsPlinko.UI
             // let that margin overlap before moving a hit away from its target.
             float padding = tight ? .91f : 1.01f;
             float lift = tight ? .08f : index >= 6 ? .14f : .43f;
+            // The side feeds also render off-camera hits. Constrain the whole
+            // flight only when the victim was inside the main battle view.
+            float center = _camera.transform.position.x;
+            float halfView = _camera.orthographicSize * _camera.aspect;
+            bool constrain = _flightRandom != null && Mathf.Abs(origin.x - center) <= halfView;
+            float clearance = tight ? .10f : constrain ? .20f : .54f;
+            float topMargin = tight ? 0f : constrain ? .06f : .42f;
             for (int step = 0; step <= 68; ++step)
             {
                 float dx = ((step + 1) / 2) * (step % 2 == 0 ? -.14f : .14f);
                 if (Mathf.Abs(dx) >= best) break;
                 float x = origin.x + dx;
-                float floor = MeterTop(meters, p, x, tight ? .10f : .54f);
-                float top = Ceiling(x, p.Width + (tight ? 0f : .42f)) + .23f - p.HalfHeight;
+                if (constrain && Mathf.Abs(x - center) + p.Width * .5f + .16f > halfView) continue;
+                float floor = MeterTop(meters, p, x, clearance);
+                float top = Ceiling(x, p.Width + topMargin) + .23f - p.HalfHeight;
                 if (top < floor) continue;
                 // Free intervals start above a meter or above the end of an earlier hit.
                 for (int row = -1; row < index; ++row)
@@ -258,12 +294,14 @@ namespace ArknightsPlinko.UI
 
         private static float RiseFraction(float t) => 1f - (1f - t) * (1f - t);
 
-        private void Update()
+        private void Update() => Advance(Time.deltaTime);
+
+        private void Advance(float dt)
         {
             for (int i = _active.Count - 1; i >= 0; i--)
             {
                 ActivePopup p = _active[i];
-                p.Elapsed += Time.deltaTime;
+                p.Elapsed += dt;
                 float t = p.Elapsed / p.Duration;
                 if (p.Label == null || t >= 1f)
                 {
@@ -276,13 +314,19 @@ namespace ArknightsPlinko.UI
                     continue;
                 }
 
-                if (!_onGroundLine)
+                if (p.FromVictim)
+                {
+                    p.Label.transform.position = p.StartPos + (Vector3)p.Flight * RiseFraction(t);
+                }
+                else if (!_onGroundLine)
                 {
                     Vector3 point = p.StartPos + Vector3.up * (.56f * RiseFraction(t));
                     point.y = Mathf.Min(point.y, Ceiling(point.x));
                     p.Label.transform.position = point;
                 }
                 Color c = p.BaseColor;
+                if (p.FromVictim)
+                    c.a *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .12f, t));
                 c.a *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.49f, 1f, t));
                 p.Label.color = c;
                 _active[i] = p;

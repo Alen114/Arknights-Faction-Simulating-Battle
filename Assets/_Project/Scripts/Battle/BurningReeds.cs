@@ -118,7 +118,7 @@ namespace ArknightsPlinko.Battle
 
         private void AddBurn(BattleUnitState target, DublinnSkillSO f, float amount)
         {
-            if (!target.CanFight || target.IsEmber || target.IsDrone || target.IsBlade || target.IsInvincible ||
+            if (!target.CanFight || target.IsEmber || target.IsDrone || target.IsBlade || target.IsRelic || target.IsInvincible ||
                 target.Recovery > 0 || amount <= 0) return;
             target.BurnLimit = target.Definition.tier == 4 ? f.bossLimit : f.normalLimit;
             target.Burn += amount;

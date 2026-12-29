@@ -50,7 +50,7 @@ Shader "ArknightsPlinko/EnemyScorchGauge"
                 half4 col = half4(0, 0, 0, tex2D(_MainTex, i.texcoord).a);
                 // panel_enemy_boss_info/ep_slider. The enemy version has no operator
                 // icon, and its third element palette entry is burn (#E3531A).
-                half3 heat = half3(227, 83, 26) / 255;
+                half3 heat = lerp(half3(227, 83, 26), half3(69, 157, 222), _EpState.w) / 255;
                 half3 tint = lerp(heat, half3(.49, .49, .49), _EpState.y);
                 col = Over(col, tint, Layer(_Plate, p, 27).a);
                 half4 track = Layer(_Track, p, 17);

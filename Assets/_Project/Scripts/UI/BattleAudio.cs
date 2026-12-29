@@ -7,17 +7,19 @@ using UnityEngine;
 namespace ArknightsPlinko.UI
 {
     // Owned by MatchController. The match owns the event bus and clears it on restart.
-    internal sealed class BattleAudio
+    internal sealed partial class BattleAudio
     {
         private enum Group { Troop, Specialist, Boss, Skill, UI }
 
         private sealed class Cue
         {
             public readonly AudioClip Clip;
-            public readonly float Gain, Gap, Start, End;
+            public readonly float Gain, Gap, Start, End, PitchSpread;
+            public readonly int MaxVoices;
             public readonly Group Priority;
 
-            public Cue(string name, float gain, float gap, Group priority, float start = 0f, float end = 0f)
+            public Cue(string name, float gain, float gap, Group priority, float start = 0f, float end = 0f,
+                float pitchSpread = 0f, int maxVoices = 0)
             {
                 Clip = Resources.Load<AudioClip>("BattleSfx/" + name);
                 Gain = gain;
@@ -25,6 +27,8 @@ namespace ArknightsPlinko.UI
                 Priority = priority;
                 Start = start;
                 End = end;
+                PitchSpread = pitchSpread;
+                MaxVoices = maxVoices;
             }
         }
 
@@ -114,6 +118,8 @@ namespace ArknightsPlinko.UI
             public readonly AudioSource Source;
             public Cue Sound;
             public float Started;
+            public float FadeAt;
+            public int Owner;
 
             public Voice(GameObject owner)
             {
@@ -134,20 +140,21 @@ namespace ArknightsPlinko.UI
         private float MixClock => _ep02 ? (float)AudioSettings.dspTime : Time.unscaledTime;
         private float _lastMix;
 
-        // Only these two banks have a delayed onset. Coalesce simultaneous requests
-        // and follow the animation clock through pauses and speed changes.
+        // Coalesce simultaneous requests and follow the animation clock through pauses and speed changes.
         private struct DelayedSound
         {
             public Cue Sound;
             public FactionSide Side;
             public float Due;
+            public int Owner;
 
-            public void Schedule(Cue cue, FactionSide side, float delay)
+            public void Schedule(Cue cue, FactionSide side, float delay, int owner = 0)
             {
                 if (Sound != null) return;
                 Sound = cue;
                 Side = side;
                 Due = Time.time + delay;
+                Owner = owner;
             }
         }
         private DelayedSound _soldierDeath, _newLife;
@@ -160,11 +167,12 @@ namespace ArknightsPlinko.UI
             _ui = new Voice(root);
         }
 
-        public void Bind(MatchEventBus bus, float volume, bool ep02)
+        public void Bind(MatchEventBus bus, float volume, bool ep02, MatchSetupSO setup = null)
         {
             _master = volume;
             _ep02 = ep02;
             _lastMix = MixClock;
+            BindEpisodeThree(bus, setup);
             bus.Subscribe<CombatActionEvent>(OnAction);
             bus.Subscribe<TerraEvent>(e =>
             {
@@ -191,7 +199,8 @@ namespace ArknightsPlinko.UI
             });
             bus.Subscribe<UnitSpawnedEvent>(e => {
                 if (e.Definition.archetype == UnitArchetype.Boss)
-                    Play(e.Definition.ability == UnitAbility.Eblana || e.Definition.ability == UnitAbility.Zaaro
+                    Play(e.Definition.ability == UnitAbility.Eblana || e.Definition.ability == UnitAbility.Zaaro ||
+                         e.Definition.ability == UnitAbility.Maritus || e.Definition.ability == UnitAbility.Xinxing
                         ? TerraEntry : BossEnter, e.Side);
             });
             bus.Subscribe<UnitDiedEvent>(e => {
@@ -199,6 +208,14 @@ namespace ArknightsPlinko.UI
                     e.Definition.ability == UnitAbility.BloodBlade) return;
                 switch (e.Definition.ability)
                 {
+                    case UnitAbility.Relic: return;
+                    case UnitAbility.Maritus: EndLink(e.UnitId); Play(SeaDeath, e.Side); return;
+                    case UnitAbility.Breeder:
+                    case UnitAbility.Mingjian:
+                    case UnitAbility.Xintao:
+                    case UnitAbility.Tanghuang:
+                    case UnitAbility.Predator:
+                    case UnitAbility.Gatherer: Play(TerraDeath, e.Side); return;
                     case UnitAbility.Zaaro: Play(WolfDeath, e.Side); return;
                     case UnitAbility.Eblana: Play(LeaderDeath, e.Side); return;
                     case UnitAbility.FamilySoldier: _soldierDeath.Schedule(FamilyDeath, e.Side, .5f); return;
@@ -220,12 +237,22 @@ namespace ArknightsPlinko.UI
             bus.Subscribe<BaseEmergencyPurgeEvent>(e => Play(Alarm, e.DefendingSide));
             bus.Subscribe<MatchEndedEvent>(e => {
                 _soldierDeath = _newLife = default;
+                _splitEnd = default;
+                EndLink();
                 Play(Victory);
             });
         }
 
         private void OnAction(CombatActionEvent e)
         {
+            if (e.Action == CombatAction.Windup &&
+                (e.Definition.ability == UnitAbility.Xinxing || e.Definition.ability == UnitAbility.Gatherer))
+            {
+                if (e.PalsyPending) return;
+                Play(e.Definition.ability == UnitAbility.Xinxing ? Halberd : Coral, e.Side,
+                    windup: e.Definition.attackInterval * e.Definition.attackWindupRatio);
+                return;
+            }
             switch (e.Action)
             {
                 case CombatAction.SummonBlades: Play(Summon, e.Side); return;
@@ -269,6 +296,7 @@ namespace ArknightsPlinko.UI
 
         private void Impact(HitEffectKind kind, string source, FactionSide side, bool unitHit)
         {
+            if (EpisodeThreeImpact(kind, source, side, unitHit)) return;
             switch (kind)
             {
                 case HitEffectKind.Scorch: Play(Scorch, side); return;
@@ -339,14 +367,14 @@ namespace ArknightsPlinko.UI
             return free ?? oldest;
         }
 
-        private void Play(Cue cue, FactionSide? side = null, bool contact = false, float windup = 0f)
+        private void Play(Cue cue, FactionSide? side = null, bool contact = false, float windup = 0f, int owner = 0)
         {
             if (cue.Clip == null || _master <= 0 || (_paused && cue.Priority != Group.UI)) return;
             float now = MixClock;
             if (_next.TryGetValue(cue, out float until) && now < until) return;
             // Do not let a launch or another troop's windup suppress a simultaneous contact.
             if (cue.Priority == Group.Troop && !contact && now < _nextTroop) return;
-            Voice v = Allocate(cue.Priority, now, contact);
+            Voice v = Retrigger(cue) ?? Allocate(cue.Priority, now, contact);
             if (v == null) return;
 
             _next[cue] = now + cue.Gap;
@@ -358,7 +386,12 @@ namespace ArknightsPlinko.UI
             v.Source.Stop();
             v.Sound = cue;
             v.Started = now;
+            v.Owner = owner;
+            // A_Die / Revive_Loop / Revive_End, then B_Skill_1 with two .2s crossfades.
+            v.FadeAt = cue == Reborn ? Time.time + RebornDuration :
+                cue == LinkStart ? Time.time + .5667f + 4f + .5f - .4f : float.PositiveInfinity;
             v.Source.clip = cue.Clip;
+            v.Source.pitch = cue.PitchSpread == 0 ? 1f : 1f + cue.PitchSpread * (2f * (float)_pitch.NextDouble() - 1f);
             float offset = cue.Start;
             if (contact && cue == ArrowHit)
                 offset = .038f;
@@ -366,6 +399,9 @@ namespace ArknightsPlinko.UI
             if ((cue == CleanerShot || cue == ExecutionShot) && Time.timeScale > 1f)
                 offset = .445f - .400f / Time.timeScale;
             if (cue == MagicCast) offset = Mathf.Max(0, .555f - windup / Mathf.Max(.01f, Time.timeScale));
+            if (cue == Halberd || cue == Coral)
+                offset = Mathf.Max(0f, (cue == Halberd ? .708f : .289f) -
+                    windup * v.Source.pitch / Mathf.Max(.01f, Time.timeScale));
             // A pooled voice may have just played a trimmed, longer effect.
             // Reset its cursor even for an untrimmed impact, before Play seeks.
             v.Source.timeSamples = Mathf.Clamp(Mathf.RoundToInt(cue.Clip.frequency * offset),
@@ -395,6 +431,9 @@ namespace ArknightsPlinko.UI
             _master = volume;
             PlayDue(ref _soldierDeath);
             PlayDue(ref _newLife);
+            PlayDue(ref _splitEnd);
+            PlayDue(ref _evolutionEnd);
+            PlayPendingLinks();
             float now = MixClock;
             float delta = _ep02 ? Mathf.Clamp(now - _lastMix, 0f, .1f) : Time.unscaledDeltaTime;
             _lastMix = now;
@@ -412,6 +451,12 @@ namespace ArknightsPlinko.UI
             {
                 if (v.Sound == null) continue;
                 float gain = Gain(v.Sound);
+                if ((v.Sound == LinkStart || v.Sound == Reborn) && Time.time >= v.FadeAt)
+                {
+                    float fade = Mathf.Clamp01(1f - (Time.time - v.FadeAt) / .2f);
+                    if (fade <= 0f) { v.Source.Stop(); v.Sound = null; continue; }
+                    gain *= fade;
+                }
                 // Measure in the source's own time so pausing and changing game speed
                 // do not cut off a sound. Free silent tails before they can block hits.
                 if (v.Sound.End > 0 && v.Source.isPlaying)
@@ -462,6 +507,8 @@ namespace ArknightsPlinko.UI
             _ui.Sound = null;
             _paused = false;
             _soldierDeath = _newLife = default;
+            _splitEnd = _evolutionEnd = default;
+            _links.Clear();
             _next.Clear();
             _nextTroop = _duckUntil = 0;
             _density = _duck = 1f;

@@ -27,6 +27,12 @@ namespace ArknightsPlinko.UI
         private float _stageSize;
         private Color _leftAccent, _rightAccent;
         private MatchSetupSO _activeSetup;
+        private RuntimeRoster _roster;
+        private MatchTuning _tuning;
+        public MatchTuning Tuning => _roster == null ? null : _tuning ?? (_tuning = new MatchTuning(this, _roster.Setup));
+        public int CurrentSeed { get; private set; }
+        public float CurrentSpeed => _timeScale?.CurrentScale ?? 1f;
+        public MatchSetupSO PlayingSetup => _roster?.Setup ?? _activeSetup;
         private MatchSetupSO _ownedRuntimeSetup;
         private MatchEventBus _bus;
         private TimeScaleController _timeScale;
@@ -75,13 +81,24 @@ namespace ArknightsPlinko.UI
             return StartMatchInternal(setup, reusingOwned);
         }
 
-        public void RestartMatch()
+        public void RestartMatch() => Replay(false);
+
+        public void Replay(bool sameSeed)
         {
             MatchSetupSO target = _activeSetup != null ? _activeSetup : defaultMatchSetup;
             if (target != null)
             {
-                StartMatch(target);
+                StartMatchInternal(target, target == _ownedRuntimeSetup, _roster != null, sameSeed ? (int?)CurrentSeed : null);
             }
+        }
+
+        internal void ApplyTuning(MatchSetupSO previous)
+        {
+            Simulation.ApplyLiveTuning(previous);
+            if (hudController != null) hudController.RefreshTowers(Simulation);
+            if (leftPlinkoRig != null) leftPlinkoRig.ApplyLiveTuning(previous.leftFaction);
+            if (rightPlinkoRig != null) rightPlinkoRig.ApplyLiveTuning(previous.rightFaction);
+            if (battlePresenter != null) battlePresenter.SyncFromSimulation(0f);
         }
 
         public void SelectFactionAndRestart(FactionSide side, FactionDefinitionSO faction)
@@ -109,7 +126,7 @@ namespace ArknightsPlinko.UI
         public void ManualSpawnUnit(FactionSide side, int slotIndex)
         {
             if (Phase != MatchPhase.Running || Simulation == null || _activeSetup == null) return;
-            FactionDefinitionSO faction = side == FactionSide.Left ? _activeSetup.leftFaction : _activeSetup.rightFaction;
+            FactionDefinitionSO faction = side == FactionSide.Left ? PlayingSetup.leftFaction : PlayingSetup.rightFaction;
             if (faction == null || faction.roster == null || slotIndex < 0 || slotIndex >= faction.roster.Length) return;
             Simulation.EnqueueSpawn(side, faction.roster[slotIndex]);
         }
@@ -120,7 +137,7 @@ namespace ArknightsPlinko.UI
             Phase = MatchPhase.Setup;
         }
 
-        private bool StartMatchInternal(MatchSetupSO setup, bool takeOwnership)
+        private bool StartMatchInternal(MatchSetupSO setup, bool takeOwnership, bool keepRoster = false, int? replaySeed = null)
         {
             bool preserveOwned = setup != null && setup == _ownedRuntimeSetup;
 
@@ -135,7 +152,7 @@ namespace ArknightsPlinko.UI
             }
 
             // Reject an invalid preset before tearing down the current recording.
-            CleanupCurrentMatch(preserveOwned);
+            CleanupCurrentMatch(preserveOwned, keepRoster);
             Phase = MatchPhase.Setup;
 
             if (takeOwnership)
@@ -144,11 +161,13 @@ namespace ArknightsPlinko.UI
             }
 
             _activeSetup = setup;
+            if (!keepRoster) _roster = new RuntimeRoster(setup);
+            setup = _roster.Setup;
             _bus = new MatchEventBus();
             _timeScale = new TimeScaleController();
             _timeScale.Reset();
 
-            int seed = setup.useFixedSeed ? setup.randomSeed : System.Environment.TickCount;
+            int seed = CurrentSeed = replaySeed ?? (setup.useFixedSeed ? setup.randomSeed : System.Environment.TickCount);
             _rng = new DeterministicRng(seed);
 
             if (hudController != null)
@@ -163,7 +182,7 @@ namespace ArknightsPlinko.UI
             if (Application.isPlaying)
             {
                 if (_audio == null) _audio = new BattleAudio(transform);
-                _audio.Bind(_bus, sfxVolume, setup.episodeNumber == 2);
+                _audio.Bind(_bus, sfxVolume, Simulation.SingleLine, setup);
             }
 
             _bus.Subscribe<UnitDamagedEvent>(OnUnitDamaged);
@@ -188,8 +207,9 @@ namespace ArknightsPlinko.UI
             if (battlePresenter != null)
             {
                 battlePresenter.Initialize(Simulation, _bus, _leftAccent, _rightAccent, battleLaneOriginX, battleLaneBaseY);
+                battlePresenter.BroadcastCamera = battleCamera;
             }
-            if (damagePopups != null) damagePopups.SetCamera(battleCamera, Simulation.SingleLine && battlePresenter != null);
+            if (damagePopups != null) damagePopups.SetCamera(battleCamera, Simulation.SingleLine && battlePresenter != null, Simulation.HasEpisodeThreeFactions);
             if (cameraController != null)
             {
                 if (battleCamera != null)
@@ -212,9 +232,17 @@ namespace ArknightsPlinko.UI
             {
                 tacticalMap.Initialize(setup.leftFaction.themeColor, setup.rightFaction.themeColor);
             }
+            if (hudController != null)
+                hudController.PrepareTowerFeeds(Simulation, battleCamera, battleLaneOriginX, battleLaneBaseY);
 
+            if (hudController != null) hudController.RefreshTowers(Simulation);
             Phase = MatchPhase.Running;
-            MatchStarted?.Invoke(setup);
+            if (keepRoster && _tuning != null && _tuning.Changed)
+            {
+                if (leftPlinkoRig != null) leftPlinkoRig.ApplyLiveTuning(_activeSetup.leftFaction);
+                if (rightPlinkoRig != null) rightPlinkoRig.ApplyLiveTuning(_activeSetup.rightFaction);
+            }
+            MatchStarted?.Invoke(_activeSetup);
             return true;
         }
 
@@ -222,6 +250,7 @@ namespace ArknightsPlinko.UI
         {
             if (Phase != MatchPhase.Running || Simulation == null) return;
             Simulation.Tick(Time.fixedDeltaTime);
+            if (hudController != null) hudController.ObserveTowerEntries(Simulation);
         }
 
         private void LateUpdate()
@@ -241,40 +270,43 @@ namespace ArknightsPlinko.UI
             if (Simulation.SingleLine && battlePresenter != null && damagePopups != null)
                 damagePopups.PlaceAboveMeters(battlePresenter.CombatTextObstacles);
             if (tacticalMap != null) tacticalMap.Refresh(Simulation, battleCamera, battleLaneOriginX);
+            if (hudController != null) hudController.RefreshTowerFeeds(Simulation);
         }
 
-        private Vector3 CombatTextPosition(int id, float x, float offset)
+        private Vector3 CombatTextPosition(int id, float x, float offset, bool fromVictim = false)
         {
-            float height = battlePresenter != null ? battlePresenter.CombatTextHeight(id) : 2.16f;
-            return new Vector3(battleLaneOriginX + x, battleLaneBaseY + offset + height, 0f);
+            var feet = new Vector3(battleLaneOriginX + x, battleLaneBaseY + offset, 0f);
+            if (battlePresenter == null) return feet + Vector3.up * (fromVictim ? .86f : 2.16f);
+            if (fromVictim) return feet + (Vector3)battlePresenter.DamageTextOffset(id);
+            return feet + new Vector3(battlePresenter.UnitDisplayShift(id), battlePresenter.CombatTextHeight(id));
         }
 
         private void OnUnitDamaged(UnitDamagedEvent evt)
         {
             if (damagePopups != null)
             {
-                bool ep02 = _activeSetup.episodeNumber == 2;
+                bool singleLine = Simulation.SingleLine;
                 bool purge = evt.HitKind == HitEffectKind.TowerPurge;
-                if (ep02 && (purge || evt.DamageDealt == 1f))
+                if (singleLine && (purge || evt.DamageDealt == 1f))
                 {
-                    // Ember contacts cost one durability. A tower sweep already shows the
+                    // Ember and relic contacts cost one durability. A tower sweep already shows the
                     // whole line falling, so reserve its numbers for the key actors.
                     var units = Simulation.Units;
                     for (int i = 0; i < units.Count; i++)
                     {
                         var victim = units[i];
                         if (victim.UnitId != evt.UnitId) continue;
-                        if (victim.IsEmber ||
+                        if (victim.IsEmber || victim.IsRelic ||
                             (purge && !victim.IsCleaner && victim.Definition.archetype != UnitArchetype.Boss)) return;
                         break;
                     }
                 }
                 damagePopups.Spawn(
-                    CombatTextPosition(evt.UnitId, evt.X, evt.VisualYOffset),
+                    CombatTextPosition(evt.UnitId, evt.X, evt.VisualYOffset, Simulation.HasEpisodeThreeFactions),
                     evt.DamageDealt,
                     evt.SourceSide == FactionSide.Left ? _leftAccent : _rightAccent,
-                    subdued: ep02 && IsRoutineHit(evt),
-                    wrapCrowdedHits: ep02);
+                    subdued: singleLine && IsRoutineHit(evt),
+                    wrapCrowdedHits: singleLine);
             }
         }
 
@@ -311,7 +343,7 @@ namespace ArknightsPlinko.UI
             if (rightPlinkoRig != null) rightPlinkoRig.SetRunning(false);
         }
 
-        private void CleanupCurrentMatch(bool preserveOwnedSetup = false)
+        private void CleanupCurrentMatch(bool preserveOwnedSetup = false, bool keepRoster = false)
         {
             _audio?.Stop();
             if (hudController != null) hudController.Unbind();
@@ -336,6 +368,12 @@ namespace ArknightsPlinko.UI
                 Simulation = null;
             }
 
+            if (!keepRoster)
+            {
+                _roster?.Dispose();
+                _roster = null;
+                _tuning = null;
+            }
             if (!preserveOwnedSetup && _ownedRuntimeSetup != null)
             {
                 if (_activeSetup == _ownedRuntimeSetup)

@@ -13,6 +13,8 @@ namespace ArknightsPlinko.Battle
         private float _elapsed;
 
         internal BattleUnitState Source;
+        internal float NeuralPerHit;
+        public bool CarriesNeuralDamage => NeuralPerHit > 0f;
         public int SourceUnitId { get; internal set; }
         public string SourceDefinitionId { get; internal set; }
         public bool AppliesFracture => Fracture != null;
@@ -138,6 +140,20 @@ namespace ArknightsPlinko.Battle
             }
 
             return false;
+        }
+
+        internal void StopAt(float fraction, float previousProgress, float previousX, float previousY)
+        {
+            FlightProgress = Mathf.Lerp(previousProgress, FlightProgress, fraction);
+            X = Mathf.Lerp(previousX, X, fraction);
+            VisualYOffset = Mathf.Lerp(previousY, VisualYOffset, fraction);
+            if (!IsHoming)
+            {
+                float u = FlightProgress;
+                VisualYOffset = Mathf.Lerp(StartYOffset, EndYOffset, u) + 4f * ArcHeight * u * (1f - u);
+                FlightAngleDeg = ComputeTangentAngleDeg(u);
+            }
+            IsAlive = false;
         }
 
         private float ComputeTangentAngleDeg(float u)

@@ -162,6 +162,7 @@ namespace ArknightsPlinko.UI
 
         private void Update()
         {
+            if (_tuneRoot != null && Input.GetKeyDown(KeyCode.Escape)) { CloseTuning(); return; }
             if (Input.GetKeyDown(KeyCode.H) && panelRoot != null)
             {
                 TogglePanel();

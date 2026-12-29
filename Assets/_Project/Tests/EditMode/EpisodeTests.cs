@@ -3,6 +3,7 @@ using ArknightsPlinko.Battle;
 using ArknightsPlinko.Core;
 using ArknightsPlinko.Data;
 using ArknightsPlinko.Editor;
+using ArknightsPlinko.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -54,6 +55,58 @@ namespace ArknightsPlinko.Tests.EditMode
                 JsonUtility.ToJson(first.leftFaction.roster[3].skullSettings.values));
             Assert.AreEqual(JsonUtility.ToJson(new BloodKnightParameters()),
                 JsonUtility.ToJson(first.rightFaction.roster[3].bloodKnightSettings.values));
+        }
+
+        [Test]
+        public void SavingATunedMatchOwnsTheNewRosterWithoutEditingItsSource()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<MatchSetupSO>(EpisodeAssets.Root + "/EP03/MatchSetup_EP03.asset");
+            var original = source.leftFaction.roster[1];
+            var rules = (InvitationSkillSO)source.leftFaction.factionSkill;
+            string beforeUnit = JsonUtility.ToJson(original);
+            string beforeRelic = JsonUtility.ToJson(original.summon);
+            string beforeRules = JsonUtility.ToJson(rules);
+            int number = 800000000 + (System.Guid.NewGuid().GetHashCode() & 0xFFFFFF);
+            string folder = EpisodeAssets.Root + "/EP" + number;
+            string guid = null;
+            var host = new GameObject("EpisodeTuning");
+            var controller = host.AddComponent<MatchController>();
+            try
+            {
+                Assert.IsTrue(controller.StartMatch(source));
+                var tuning = controller.Tuning;
+                var page = tuning.Pages[1];
+                page.Fields.Find(f => f.Label.StartsWith("解锁时间")).Draft = "30";
+                page.Fields.Find(f => f.Label.StartsWith("出兵消耗")).Draft = "7";
+                foreach (var candidate in tuning.Pages)
+                {
+                    if (!candidate.Title.Contains(original.summon.displayName)) continue;
+                    candidate.Fields.Find(f => f.Label == "基础生成数").Draft = "8";
+                    candidate.Fields.Find(f => f.Label == "消灭所需命中").Draft = "4";
+                }
+                Assert.IsTrue(tuning.Apply(out string error), error);
+                Assert.AreSame(source, controller.ActiveSetup);
+                EpisodeAssets.Create(controller.PlayingSetup, number);
+                guid = AssetDatabase.AssetPathToGUID(folder);
+                controller.CleanupMatch();
+                var saved = AssetDatabase.LoadAssetAtPath<MatchSetupSO>(folder + "/MatchSetup_EP" + number + ".asset");
+                var unit = saved.leftFaction.roster[1];
+                Assert.AreNotSame(original, unit);
+                Assert.AreNotSame(original.summon, unit.summon);
+                Assert.AreEqual(30f, unit.unlockAtSeconds);
+                Assert.AreEqual(7, unit.plinkoBallCost);
+                Assert.AreEqual(4f, unit.summon.maxHp);
+                Assert.AreEqual(8, ((InvitationSkillSO)saved.leftFaction.factionSkill).baseRelics[1]);
+                Assert.AreEqual(beforeUnit, JsonUtility.ToJson(original));
+                Assert.AreEqual(beforeRelic, JsonUtility.ToJson(original.summon));
+                Assert.AreEqual(beforeRules, JsonUtility.ToJson(rules));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                if (!string.IsNullOrEmpty(guid) && AssetDatabase.AssetPathToGUID(folder) == guid)
+                    AssetDatabase.DeleteAsset(folder);
+            }
         }
 
         [Test]

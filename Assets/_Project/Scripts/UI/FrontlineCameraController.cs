@@ -134,8 +134,10 @@ namespace ArknightsPlinko.UI
                 for (int i = 0; i < units.Count; i++)
                 {
                     BattleUnitState u = units[i];
-                    if (u == null || !u.IsAlive) continue;
-                    if (u.IsSummon && !u.IsCleaner)
+                    // Relics have a dedicated tower feed. The non-attacking sea boss
+                    // only attracts the camera when there are no fighters left.
+                    if (u == null || !u.IsAlive || u.IsRelic) continue;
+                    if ((u.IsSummon && !u.IsCleaner) || u.IsMaritus)
                     {
                         if (!closestSummon.HasValue || Mathf.Abs(u.X - cameraX) < Mathf.Abs(closestSummon.Value - cameraX))
                             closestSummon = u.X;

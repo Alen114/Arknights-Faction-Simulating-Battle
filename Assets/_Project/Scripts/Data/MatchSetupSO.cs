@@ -27,6 +27,8 @@ namespace ArknightsPlinko.Data
         [Min(0)] public float towerRangeOverride;
         [Tooltip("两侧留声机的单发伤害。0 沿用原始设定。")]
         [Min(0)] public float towerDamageOverride;
+        [Tooltip("两侧留声机的攻击间隔（秒）。0 沿用原始设定。")]
+        [Min(0)] public float towerIntervalOverride;
 
         [Header("确定性随机（方便复盘调平衡）")]
         public bool useFixedSeed = false;
