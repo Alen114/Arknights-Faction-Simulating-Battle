@@ -11,6 +11,11 @@ namespace ArknightsPlinko.Data
         public string displayName = "新单位";
         [Range(1, 4)] public int tier = 1;
         public UnitArchetype archetype = UnitArchetype.Melee;
+        public UnitAbility ability;
+        public UnitDefinitionSO summon;
+        [Header("专属参数 · 未绑定时沿用第一期默认值")]
+        public SkullSettingsSO skullSettings;
+        public BloodKnightSettingsSO bloodKnightSettings;
 
         [Header("下层弹珠出兵参数")]
         [Min(1)] public int plinkoBallCost = 1;

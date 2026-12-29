@@ -28,6 +28,20 @@ namespace ArknightsPlinko.Core
         }
     }
 
+    public readonly struct ReinforcementChargeChangedEvent
+    {
+        public readonly FactionSide Side;
+        public readonly int CurrentBalls;
+        public readonly int RequiredBalls;
+
+        public ReinforcementChargeChangedEvent(FactionSide side, int currentBalls, int requiredBalls)
+        {
+            Side = side;
+            CurrentBalls = currentBalls;
+            RequiredBalls = requiredBalls;
+        }
+    }
+
     public readonly struct UnitSpawnRequestedEvent
     {
         public readonly FactionSide Side;
@@ -67,7 +81,14 @@ namespace ArknightsPlinko.Core
         public readonly float X;
         public readonly float VisualYOffset;
         public readonly HitEffectKind HitKind;
+        public readonly string SourceDefinitionId;
         public readonly int HitDirection;
+
+        // Sponsor drones are struck by their own team. All other damage is hostile, including tower purges.
+        public FactionSide SourceSide => HitKind == HitEffectKind.SponsorDrone ? VictimSide :
+            (VictimSide == FactionSide.Left ? FactionSide.Right : FactionSide.Left);
+
+        public readonly bool KnightGuard;
 
         public UnitDamagedEvent(
             int unitId,
@@ -77,8 +98,11 @@ namespace ArknightsPlinko.Core
             float x,
             float visualYOffset,
             HitEffectKind hitKind = HitEffectKind.MeleeSlash,
-            int hitDirection = 1)
+            int hitDirection = 1,
+            bool knightGuard = false,
+            string sourceDefinitionId = null)
         {
+            KnightGuard = knightGuard;
             UnitId = unitId;
             VictimSide = victimSide;
             DamageDealt = damageDealt;
@@ -86,6 +110,7 @@ namespace ArknightsPlinko.Core
             X = x;
             VisualYOffset = visualYOffset;
             HitKind = hitKind;
+            SourceDefinitionId = sourceDefinitionId;
             HitDirection = hitDirection >= 0 ? 1 : -1;
         }
     }
@@ -95,10 +120,13 @@ namespace ArknightsPlinko.Core
         public readonly int UnitId;
         public readonly FactionSide Side;
 
-        public UnitDiedEvent(int unitId, FactionSide side)
+        public readonly UnitDefinitionSO Definition;
+
+        public UnitDiedEvent(int unitId, FactionSide side, UnitDefinitionSO definition = null)
         {
             UnitId = unitId;
             Side = side;
+            Definition = definition;
         }
     }
 
@@ -109,19 +137,22 @@ namespace ArknightsPlinko.Core
         public readonly float MaxHp;
         public readonly float DamageDealt;
         public readonly HitEffectKind HitKind;
+        public readonly string SourceDefinitionId;
 
         public BaseDamagedEvent(
             FactionSide side,
             float currentHp,
             float maxHp,
             float damageDealt,
-            HitEffectKind hitKind = HitEffectKind.MeleeSlash)
+            HitEffectKind hitKind = HitEffectKind.MeleeSlash,
+            string sourceDefinitionId = null)
         {
             Side = side;
             CurrentHp = currentHp;
             MaxHp = maxHp;
             DamageDealt = damageDealt;
             HitKind = hitKind;
+            SourceDefinitionId = sourceDefinitionId;
         }
     }
 
@@ -135,6 +166,7 @@ namespace ArknightsPlinko.Core
         public readonly float ImpactAngleDeg;
         public readonly float SplashRadius;
         public readonly bool HitTarget;
+        public readonly bool IsSkullGrenade;
 
         public ProjectileDetonatedEvent(
             FactionSide side,
@@ -144,7 +176,8 @@ namespace ArknightsPlinko.Core
             float visualYOffset,
             float impactAngleDeg,
             float splashRadius,
-            bool hitTarget)
+            bool hitTarget,
+            bool isSkullGrenade = false)
         {
             Side = side;
             VisualKind = visualKind;
@@ -154,6 +187,7 @@ namespace ArknightsPlinko.Core
             ImpactAngleDeg = impactAngleDeg;
             SplashRadius = splashRadius;
             HitTarget = hitTarget;
+            IsSkullGrenade = isSkullGrenade;
         }
     }
 
@@ -218,13 +252,15 @@ namespace ArknightsPlinko.Core
         public readonly float TowerX;
         public readonly float TargetX;
         public readonly bool HealedAlly;
+        public readonly bool Fired;
 
-        public TowerAttackedEvent(FactionSide side, float towerX, float targetX, bool healedAlly)
+        public TowerAttackedEvent(FactionSide side, float towerX, float targetX, bool healedAlly, bool fired = true)
         {
             Side = side;
             TowerX = towerX;
             TargetX = targetX;
             HealedAlly = healedAlly;
+            Fired = fired;
         }
     }
 

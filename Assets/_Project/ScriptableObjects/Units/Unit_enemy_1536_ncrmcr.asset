@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1536_ncrmcr
+  m_EditorClassIdentifier: 
+  unitId: enemy_1536_ncrmcr
+  displayName: "\u201C\u9886\u8896\u201D"
+  tier: 4
+  archetype: 3
+  ability: 0
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 18
+  unlockAtSeconds: 180
+  maxHp: 2040
+  initialShield: 180
+  attackDamage: 120
+  attackInterval: 4
+  attackWindupRatio: 0.4
+  attackRange: 2
+  maxTargets: 4
+  moveSpeed: 1
+  knockbackForce: 0.8
+  knockbackResist: 0.88
+  projectileSpeed: 0
+  projectileKind: 0
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.65
+  placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  iconSprite: {fileID: 21300000, guid: a38c5ef3b2458a94c9c98a7c945bd086, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: f603119a45e1c184ba8d0daed74db27d, type: 2}
+  traits: []

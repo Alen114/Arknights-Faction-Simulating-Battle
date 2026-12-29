@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1179_aruarw
+  m_EditorClassIdentifier: 
+  unitId: enemy_1179_aruarw
+  displayName: "\u65E0\u80C4\u76DF\u5F29\u624B"
+  tier: 2
+  archetype: 1
+  ability: 0
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 4
+  unlockAtSeconds: 60
+  maxHp: 165
+  initialShield: 0
+  attackDamage: 46
+  attackInterval: 2.9
+  attackWindupRatio: 0.4
+  attackRange: 7.6
+  maxTargets: 1
+  moveSpeed: 1.25
+  knockbackForce: 0.15
+  knockbackResist: 0
+  projectileSpeed: 13.2
+  projectileKind: 1
+  projectileArcHeight: 0
+  projectileSplashRadius: 0
+  visualScale: 0.5
+  placeholderColor: {r: 1.026, g: 0.77760005, b: 0.23760001, a: 1.08}
+  iconSprite: {fileID: 21300000, guid: eb360974ec985b9468289a21bdc124d7, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: 60a700e01607fce44b18d42cbb40829a, type: 2}
+  traits: []

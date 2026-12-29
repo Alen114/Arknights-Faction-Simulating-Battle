@@ -16,6 +16,8 @@ MonoBehaviour:
   displayName: "\u6218\u672F\u730E\u72AC"
   tier: 1
   archetype: 0
+  ability: 0
+  summon: {fileID: 0}
   plinkoBallCost: 1
   unlockAtSeconds: 0
   maxHp: 195

@@ -16,16 +16,20 @@ MonoBehaviour:
   displayName: "\u91CD\u88C5\u9632\u5FA1\u8005"
   tier: 3
   archetype: 2
-  plinkoBallCost: 6
+  ability: 0
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 9
   unlockAtSeconds: 120
-  maxHp: 1380
+  maxHp: 1350
   initialShield: 260
-  attackDamage: 80
-  attackInterval: 2.7
+  attackDamage: 82
+  attackInterval: 2.6
   attackWindupRatio: 0.4
   attackRange: 1.8
   maxTargets: 3
-  moveSpeed: 1.38
+  moveSpeed: 1.4
   knockbackForce: 0.42
   knockbackResist: 0.72
   projectileSpeed: 0

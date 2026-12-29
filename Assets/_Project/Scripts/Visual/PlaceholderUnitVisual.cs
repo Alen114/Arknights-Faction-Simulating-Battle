@@ -20,6 +20,8 @@ namespace ArknightsPlinko.Visual
         private int _hitReactDir = 1;
         private float _hitReactOffset = 0.08f;
         private bool _isDead;
+        private bool _floating;
+        private float BodyY => _floating ? 0.5f : _baseScale.y * 0.5f;
 
         public GameObject RootObject => gameObject;
         public float DieClipDuration => 0.12f;
@@ -42,9 +44,25 @@ namespace ArknightsPlinko.Visual
             _bodyRenderer.color = bodyColor;
 
             Vector2 size = GetArchetypeSize(archetype) * visualScale;
+            if (def != null && (def.ability == UnitAbility.BloodBlade || def.ability == UnitAbility.SponsorDrone))
+            {
+                _floating = true;
+                if (def.iconSprite != null)
+                {
+                    _bodyRenderer.sprite = def.iconSprite;
+                    float width = def.ability == UnitAbility.BloodBlade ? 1.02f : 1.65f;
+                    size = Vector2.one * (width / def.iconSprite.bounds.size.x);
+                }
+                else
+                {
+                    _bodyRenderer.sprite = def.ability == UnitAbility.BloodBlade ? CombatSprites.Blade : CombatSprites.Drone;
+                    size = Vector2.one;
+                }
+                _bodyRenderer.color = _baseColor = Color.white;
+            }
             _baseScale = new Vector3(size.x, size.y, 1f);
             body.transform.localScale = _baseScale;
-            body.transform.localPosition = new Vector3(0f, size.y * 0.5f, 0f);
+            body.transform.localPosition = new Vector3(0f, BodyY, 0f);
 
             GameObject ring = new GameObject("BuffHighlight");
             ring.transform.SetParent(transform, false);
@@ -53,7 +71,7 @@ namespace ArknightsPlinko.Visual
             _buffRingRenderer.sprite = square;
             _buffRingRenderer.color = new Color(1f, 0.25f, 0.2f, 0.65f);
             ring.transform.localScale = new Vector3(size.x * 1.18f, size.y * 1.12f, 1f);
-            ring.transform.localPosition = new Vector3(0f, size.y * 0.5f, 0f);
+            ring.transform.localPosition = new Vector3(0f, BodyY, 0f);
             _buffRingRenderer.enabled = false;
 
             _isDead = false;
@@ -120,9 +138,10 @@ namespace ArknightsPlinko.Visual
 
         public void SetWorldPosition(float x, float yOffset)
         {
+            if (_floating) yOffset += 0.065f * Mathf.Sin(Time.time * 6f);
             transform.position = new Vector3(x, yOffset, 0f);
             int order = Mathf.RoundToInt((10f - yOffset) * 20f);
-            if (_bodyRenderer != null) _bodyRenderer.sortingOrder = order;
+            if (_bodyRenderer != null) _bodyRenderer.sortingOrder = _floating ? 320 : order;
             if (_buffRingRenderer != null) _buffRingRenderer.sortingOrder = order - 1;
         }
 
@@ -151,12 +170,12 @@ namespace ArknightsPlinko.Visual
                 _hitReactTimer = Mathf.Max(0f, _hitReactTimer - Time.deltaTime);
                 float t = _hitReactDuration > 0.001f ? Mathf.Clamp01(_hitReactTimer / _hitReactDuration) : 0f;
                 float recoilX = _hitReactDir * _hitReactOffset * t;
-                _bodyRenderer.transform.localPosition = new Vector3(recoilX, _baseScale.y * 0.5f, 0f);
+                _bodyRenderer.transform.localPosition = new Vector3(recoilX, BodyY, 0f);
                 _bodyRenderer.color = Color.Lerp(_baseColor, new Color(1f, 0.92f, 0.84f, 1f), t * 0.85f);
             }
             else
             {
-                _bodyRenderer.transform.localPosition = new Vector3(0f, _baseScale.y * 0.5f, 0f);
+                _bodyRenderer.transform.localPosition = new Vector3(0f, BodyY, 0f);
                 _bodyRenderer.color = _baseColor;
             }
         }

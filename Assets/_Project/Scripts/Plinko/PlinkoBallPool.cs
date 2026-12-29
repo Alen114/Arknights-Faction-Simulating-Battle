@@ -108,6 +108,7 @@ namespace ArknightsPlinko.Plinko
 
             // Smooth luminous Gaussian pearl (solid vibrant color with soft outer halo, no clunky white ring!)
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            PlinkoLayout.FitRotatingSprite(sr);
             sr.sprite = _ballSprite;
             sr.color = Color.Lerp(_tint, Color.white, 0.12f);
             sr.sortingOrder = 14;

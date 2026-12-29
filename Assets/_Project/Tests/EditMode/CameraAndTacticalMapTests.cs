@@ -72,8 +72,23 @@ namespace ArknightsPlinko.Tests.EditMode
             deadLeft.ApplyDamage(1000f);
             BattleUnitState aliveLeft = new BattleUnitState(2, FactionSide.Left, def, 12f, 0f, 0.5f);
             List<BattleUnitState> mixed = new List<BattleUnitState> { deadLeft, aliveLeft };
-            // Only alive left at 12, no right -> midpoint between 12 and 40 = 26
-            Assert.AreEqual(26f, FrontlineCameraController.ComputeClampedFrontlineX(mixed, 40f, 8f), 0.001f);
+            // No imaginary opponent at the empty tower.
+            Assert.AreEqual(12f, FrontlineCameraController.ComputeClampedFrontlineX(mixed, 40f, 8f), 0.001f);
+            var right = new BattleUnitState(5, FactionSide.Right, def, 31f, 0f, .5f);
+            Assert.AreEqual(31f, FrontlineCameraController.ComputeClampedFrontlineX(new[] { right }, 40f, 8f), .001f);
+            var fronts = new[] { aliveLeft, right };
+            float nearLeft = FrontlineCameraController.ComputeClampedFrontlineX(fronts, 40f, 8f, currentX: 12f);
+            float nearRight = FrontlineCameraController.ComputeClampedFrontlineX(fronts, 40f, 8f, currentX: 31f);
+            Assert.Less(Mathf.Abs(nearLeft - aliveLeft.X), 7f);
+            Assert.Less(Mathf.Abs(nearRight - right.X), 7f);
+
+            var droneDef = Track(ScriptableObject.CreateInstance<UnitDefinitionSO>());
+            droneDef.ability = UnitAbility.SponsorDrone;
+            var drone = new BattleUnitState(6, FactionSide.Right, droneDef, 27f, 0f, .5f);
+            mixed.Add(drone);
+            Assert.AreEqual(12f, FrontlineCameraController.ComputeClampedFrontlineX(mixed, 40f, 8f), .001f);
+            aliveLeft.ApplyDamage(1000f);
+            Assert.AreEqual(27f, FrontlineCameraController.ComputeClampedFrontlineX(mixed, 40f, 8f), .001f);
 
             // Right edge clamp
             List<BattleUnitState> rightEdge = new List<BattleUnitState>

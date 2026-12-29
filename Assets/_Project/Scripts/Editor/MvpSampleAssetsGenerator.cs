@@ -92,9 +92,9 @@ namespace ArknightsPlinko.Editor
                 new[]
                 {
                     CreateUnit("guerrilla_warrior", "游击队战士", 1, UnitArchetype.Melee, 1, 0f, 230f, 0f, 28f, 2.0f, 1.5f, 2, 1.65f, 0.2f, 0.1f, 0f, 1.0f, olive),
-                    CreateUnit("guerrilla_sniper", "游击队狙击手", 2, UnitArchetype.Ranged, 2, 60f, 150f, 0f, 36f, 2.6f, 7.6f, 1, 1.2f, 0.1f, 0f, 14f, 0.95f, oliveBright),
-                    CreateUnit("guerrilla_shield", "游击队盾卫", 3, UnitArchetype.ShieldTank, 6, 120f, 1400f, 260f, 78f, 2.8f, 1.8f, 3, 1.4f, 0.42f, 0.7f, 0f, 1.25f, oliveDark),
-                    CreateUnit("guerrilla_patriot", "爱国者(占位)", 4, UnitArchetype.Boss, 14, 180f, 2550f, 160f, 236f, 2.4f, 2.2f, 4, 1.75f, 0.85f, 0.9f, 0f, 1.55f, patriotCrimson)
+                    CreateUnit("guerrilla_sniper", "游击队狙击手", 2, UnitArchetype.Ranged, 4, 60f, 150f, 0f, 36f, 2.6f, 7.6f, 1, 1.2f, 0.1f, 0f, 14f, 0.95f, oliveBright),
+                    CreateUnit("guerrilla_shield", "游击队盾卫", 3, UnitArchetype.ShieldTank, 9, 120f, 1400f, 260f, 78f, 2.8f, 1.8f, 3, 1.4f, 0.42f, 0.7f, 0f, 1.25f, oliveDark),
+                    CreateUnit("guerrilla_patriot", "爱国者(占位)", 4, UnitArchetype.Boss, 18, 180f, 2550f, 160f, 236f, 2.4f, 2.2f, 4, 1.75f, 0.85f, 0.9f, 0f, 1.55f, patriotCrimson)
                 });
 
             FactionDefinitionSO mercenaries = CreateFaction(
@@ -103,9 +103,9 @@ namespace ArknightsPlinko.Editor
                 new[]
                 {
                     CreateUnit("merc_hound", "战术猎犬", 1, UnitArchetype.Melee, 1, 0f, 195f, 0f, 26f, 1.6f, 1.3f, 1, 2.2f, 0.15f, 0f, 0f, 0.85f, amber),
-                    CreateUnit("merc_crossbow", "战术弩手", 2, UnitArchetype.Ranged, 2, 60f, 160f, 0f, 38f, 2.55f, 7.5f, 1, 1.25f, 0.15f, 0f, 14f, 0.95f, amberBright),
-                    CreateUnit("merc_defender", "战术防御者", 3, UnitArchetype.ShieldTank, 6, 120f, 1420f, 280f, 76f, 2.8f, 1.8f, 3, 1.35f, 0.4f, 0.75f, 0f, 1.25f, amberDark),
-                    CreateUnit("merc_commander", "佣兵统领(占位)", 4, UnitArchetype.Boss, 14, 180f, 2500f, 180f, 234f, 2.4f, 2.3f, 4, 1.75f, 0.8f, 0.85f, 0f, 1.55f, commanderOrange)
+                    CreateUnit("merc_crossbow", "战术弩手", 2, UnitArchetype.Ranged, 4, 60f, 160f, 0f, 38f, 2.55f, 7.5f, 1, 1.25f, 0.15f, 0f, 14f, 0.95f, amberBright),
+                    CreateUnit("merc_defender", "战术防御者", 3, UnitArchetype.ShieldTank, 9, 120f, 1420f, 280f, 76f, 2.8f, 1.8f, 3, 1.35f, 0.4f, 0.75f, 0f, 1.25f, amberDark),
+                    CreateUnit("merc_commander", "佣兵统领(占位)", 4, UnitArchetype.Boss, 18, 180f, 2500f, 180f, 234f, 2.4f, 2.3f, 4, 1.75f, 0.8f, 0.85f, 0f, 1.55f, commanderOrange)
                 });
 
             MatchSetupSO matchSetup = CreateOrLoadAsset<MatchSetupSO>(SoRoot + "/Matches/MatchSetup_Default.asset");
@@ -145,14 +145,14 @@ namespace ArknightsPlinko.Editor
             plinkoConfig.upperLaunchSpeed = 8.2f;
             plinkoConfig.upperLaunchSpeedVariance = 1.7f;
             plinkoConfig.upperLaunchBaseAngle = 33f;
-            plinkoConfig.launcherSwingAngle = 13f;
+            plinkoConfig.launcherSwingAngle = 16f;
             plinkoConfig.launcherSwingSpeed = 1.35f;
             plinkoConfig.lowerLaunchInterval = 0.38f;
             plinkoConfig.lowerPegRows = 1;
             plinkoConfig.lowerPegCols = 9;
             plinkoConfig.lowerLaunchSpeed = 9.5f;
             plinkoConfig.lowerLaunchSpeedVariance = 2.6f;
-            plinkoConfig.lowerLaunchBaseAngle = 28f;
+            plinkoConfig.lowerLaunchBaseAngle = 30f;
             plinkoConfig.maxActiveBallsPerSide = 40;
             plinkoConfig.maxQueuedBallsPerSide = 60;
             plinkoConfig.ballGravityScale = 1.05f;
@@ -183,6 +183,9 @@ namespace ArknightsPlinko.Editor
                 if (matchSetup.rightFaction != null && !factions.Contains(matchSetup.rightFaction)) factions.Add(matchSetup.rightFaction);
             }
 
+            // Rebuilding legacy templates must not replace the recorded opening matchup.
+            var opening = AssetDatabase.LoadAssetAtPath<MatchSetupSO>(EpisodeAssets.FirstPath);
+            if (opening != null && matchSetup.episodeNumber == 0) matchSetup = opening;
             return BuildArenaScene(matchSetup, whiteSquareSprite, factions);
         }
 
@@ -225,7 +228,6 @@ namespace ArknightsPlinko.Editor
             Texture2D deathDissolveNoise = EnsureNativeTexture2DAsset(bfxRoot + "FX_DeathDissolveNoise.png", TextureWrapMode.Repeat);
             Shader deathDissolveShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/_Project/Shaders/SpineArknightsDeath.shader");
             Sprite crossbowBoltSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_Projectile_Crossbow.png");
-            Sprite bossDiamondSprite = EnsureCrispSpriteAsset(bfxRoot + "UI_BossDiamondEmblem.png");
 
             // Load native Arknights entity projectiles, trails & multi-layer hit impact VFX
             Sprite classicArrowSprite = EnsureCrispSpriteAsset(bfxRoot + "FX_Projectile_ClassicArrow.png");
@@ -241,12 +243,12 @@ namespace ArknightsPlinko.Editor
             Sprite fxHitBlastSpark = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_BlastSpark.png");
             Sprite fxHitBlastSmoke = EnsureCrispSpriteAsset(bfxRoot + "FX_Hit_BlastSmoke.png");
 
-            // 1. Plinko Camera (Upper 38%: Y 0.62..1.00, top-cropped chambers keep standees/pegs/cannons at 1:1 original size!)
+            // 1. Plinko camera above the battle viewport
             GameObject plinkoCamGo = new GameObject("PlinkoCamera");
             Camera plinkoCam = plinkoCamGo.AddComponent<Camera>();
             plinkoCam.orthographic = true;
             plinkoCam.orthographicSize = 2.52f;
-            plinkoCam.rect = new Rect(0f, 0.62f, 1f, 0.38f);
+            plinkoCam.rect = new Rect(0f, PlinkoLayout.BattleHeight, 1f, PlinkoLayout.BoardHeight);
             plinkoCam.depth = 0f;
             plinkoCam.clearFlags = CameraClearFlags.SolidColor;
             plinkoCam.backgroundColor = new Color(0.06f, 0.08f, 0.10f, 1f);
@@ -259,13 +261,13 @@ namespace ArknightsPlinko.Editor
             ResponsivePlinkoCamera respCam = plinkoCamGo.AddComponent<ResponsivePlinkoCamera>();
             respCam.Configure(23.4f, 2.52f);
 
-            // 2. Battle Camera (Expanded Lower 62%: Y 0.00..0.62, closer heroic framing for 1.2x enlarged units + undistorted Rhodes floor!)
+            // 2. Battle camera fills the rest of the screen
             GameObject battleCamGo = new GameObject("BattleCamera");
             battleCamGo.tag = "MainCamera";
             Camera battleCam = battleCamGo.AddComponent<Camera>();
             battleCam.orthographic = true;
             battleCam.orthographicSize = 3.65f;
-            battleCam.rect = new Rect(0f, 0.00f, 1f, 0.62f);
+            battleCam.rect = new Rect(0f, 0f, 1f, PlinkoLayout.BattleHeight);
             battleCam.depth = 1f;
             battleCam.clearFlags = CameraClearFlags.SolidColor;
             battleCam.backgroundColor = new Color(0.73f, 0.76f, 0.79f, 1f);
@@ -315,7 +317,7 @@ namespace ArknightsPlinko.Editor
                 fxAttackTrail77, fxAttackOrb, fxAttackSpark, fxAttackHit);
             presenter.ConfigureBattlePolishAssets(
                 unitGroundShadow, deathShardSprite, deathDissolveNoise,
-                deathDissolveShader, crossbowBoltSprite, bossDiamondSprite);
+                deathDissolveShader, crossbowBoltSprite);
             presenter.ConfigureBallisticsAndHitAssets(
                 classicArrowSprite, tacticalArrowSprite, mortarShellSprite,
                 fxTrailSmoothTex, fxTrailMortarTex, fxTrailArtsTex,
@@ -802,6 +804,7 @@ namespace ArknightsPlinko.Editor
                 leftDd, rightDd,
                 pauseBtn, s1Btn, s2Btn, s4Btn, restartBtn,
                 leftSpawns, rightSpawns);
+            bar.SetActive(false);
         }
 
         private static TMP_Dropdown CreateDropdown(Transform parent, string name)

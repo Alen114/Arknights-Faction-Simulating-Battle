@@ -41,6 +41,7 @@ Thumbs.db
 Desktop.ini
 
 # Non-commercial copyright safeguard: keep extracted Arknights assets local
+/LocalAssets/
 Assets/_Project/Art/SpineEnemies/*
 !Assets/_Project/Art/SpineEnemies/.gitkeep
 Assets/_Project/Art/ArknightsNative/*

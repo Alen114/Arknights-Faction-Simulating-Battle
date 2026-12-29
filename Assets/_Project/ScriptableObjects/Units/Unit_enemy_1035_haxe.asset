@@ -16,7 +16,11 @@ MonoBehaviour:
   displayName: "\u6B66\u88C5\u4EBA\u5458"
   tier: 3
   archetype: 0
-  plinkoBallCost: 6
+  ability: 0
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 9
   unlockAtSeconds: 120
   maxHp: 1680
   initialShield: 0

@@ -61,6 +61,7 @@ namespace ArknightsPlinko.Tests.PlayMode
             GameObject battleCamGo = Track(new GameObject("BattleCamera"));
             battleCamGo.transform.position = new Vector3(setup.laneLength * 0.5f, -11.0f, -10f);
             Camera battleCam = battleCamGo.AddComponent<Camera>();
+            if (Object.FindObjectOfType<AudioListener>() == null) battleCamGo.AddComponent<AudioListener>();
             battleCam.orthographic = true;
             battleCam.orthographicSize = 4.0f;
             FrontlineCameraController camCtrl = battleCamGo.AddComponent<FrontlineCameraController>();

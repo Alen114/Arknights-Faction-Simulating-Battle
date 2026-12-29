@@ -12,11 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 74bc38e44122d83419d261e49554c940, type: 3}
   m_Name: Skill_ReunionAssault
   m_EditorClassIdentifier: 
-  skillName: "\u6574\u5408\u7A81\u51FB"
+  kind: 1
+  sponsorDrone: {fileID: 0}
+  sponsorAttackSpeed: 2
+  stealthRevealRange: 2
+  stealthRevealSeconds: 1
+  skillName: "\u5168\u4F53\u9690\u533F"
   ballsRequired: 10
-  stackPercentPerBall: 1.65
-  baseDurationSeconds: 5
-  baseAttackBonusPercent: 22
-  stackToAttackRatio: 0.46
-  stackToDurationRatio: 0.72
-  moveSpeedBonusPercent: 17
+  stackPercentPerBall: 0
+  baseDurationSeconds: 8
+  baseAttackBonusPercent: 0
+  stackToAttackRatio: 0
+  stackToDurationRatio: 0
+  moveSpeedBonusPercent: 0

@@ -22,14 +22,14 @@ MonoBehaviour:
   upperLaunchSpeed: 8.2
   upperLaunchSpeedVariance: 1.7
   upperLaunchBaseAngle: 33
-  launcherSwingAngle: 13
+  launcherSwingAngle: 16
   launcherSwingSpeed: 1.35
   lowerLaunchInterval: 0.38
   lowerPegRows: 1
   lowerPegCols: 9
   lowerLaunchSpeed: 9.5
   lowerLaunchSpeedVariance: 2.6
-  lowerLaunchBaseAngle: 28
+  lowerLaunchBaseAngle: 30
   maxActiveBallsPerSide: 40
   maxQueuedBallsPerSide: 60
   ballGravityScale: 1.05

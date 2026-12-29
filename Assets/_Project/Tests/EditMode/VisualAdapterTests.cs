@@ -259,7 +259,7 @@ namespace ArknightsPlinko.Tests.EditMode
             for (int i = 0; i < 45; i++)
             {
                 sim.Tick(0.02f);
-                presenter.SyncFromSimulation();
+                presenter.SyncFromSimulation(0.02f);
             }
 
             Assert.IsTrue(capturedVisual.DiePlayed, "Unit death must trigger Spine Die clip.");
@@ -270,7 +270,7 @@ namespace ArknightsPlinko.Tests.EditMode
             // Advance remaining dissolve duration (~0.68s) until ghost finishes and self-cleans
             for (int i = 0; i < 40; i++)
             {
-                presenter.SyncFromSimulation();
+                presenter.SyncFromSimulation(0.02f);
             }
 
             Assert.Greater(capturedVisual.MaxDissolveSeen, 0.9f, "Darkened corpse must finish full dissolve sweep.");
@@ -279,8 +279,9 @@ namespace ArknightsPlinko.Tests.EditMode
             sim.Dispose();
         }
 
-        [Test]
-        public void PlinkoConveyorPegTrack_CurvedArcSpacingIsSafeForBallPassageAndSymmetric()
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void PlinkoConveyorPegTrack_RisesFromCannonThenRunsLevelWithClearGaps(float mirrorX)
         {
             GameObject root = Track(new GameObject("ConveyorTestRoot"));
             PlinkoBoardConfigSO cfg = Track(ScriptableObject.CreateInstance<PlinkoBoardConfigSO>());
@@ -290,36 +291,76 @@ namespace ArknightsPlinko.Tests.EditMode
             PhysicsMaterial2D mat = Track(new PhysicsMaterial2D("TestMat"));
 
             PlinkoBoardBuildResult build = PlinkoBoardGenerator.Build(
-                root.transform, 1f, 8, cfg, faction, mat, null);
+                root.transform, mirrorX, 8, cfg, faction, mat, null);
 
             Assert.IsNotNull(build.UpperPegTrack);
             Assert.IsNotNull(build.LowerPegTrack);
             Assert.AreEqual(10, build.UpperPegTrack.PegCount);
             Assert.AreEqual(9, build.LowerPegTrack.PegCount);
+            var peg = build.UpperPegTrack.transform.Find("UpperPeg_5");
+            Assert.AreEqual(.19f * 1.2f, Mathf.Abs(peg.localScale.x), .0001f);
+            Assert.AreEqual(.095f, peg.GetComponent<CircleCollider2D>().radius * peg.localScale.y, .0001f);
 
-            // Verify convex parabolic arc curvature (center strictly higher than both endpoints!)
-            Vector2 uStart = build.UpperPegTrack.EvaluateLocalPosition(0f);
-            Vector2 uMid = build.UpperPegTrack.EvaluateLocalPosition(0.5f);
-            Vector2 uEnd = build.UpperPegTrack.EvaluateLocalPosition(1f);
-            Assert.Greater(uMid.y, uStart.y + 0.30f, "Upper conveyor pegs must curve in a visible convex arc.");
-            Assert.AreEqual(uStart.y, uEnd.y, 0.001f, "Upper arc endpoints must be horizontally symmetric.");
+            AssertPegProfile(build.UpperPegTrack, build.UpperLauncherLocalPos, mirrorX, 0.42f, PlinkoBoardGenerator.UpperCenterY, 1.00f);
+            AssertPegProfile(build.LowerPegTrack, build.LowerLauncherLocalPos, -mirrorX, 0.45f, PlinkoBoardGenerator.LowerCenterY, 0.74f);
+        }
 
-            Vector2 lStart = build.LowerPegTrack.EvaluateLocalPosition(0f);
-            Vector2 lMid = build.LowerPegTrack.EvaluateLocalPosition(0.5f);
-            Vector2 lEnd = build.LowerPegTrack.EvaluateLocalPosition(1f);
-            Assert.Greater(lMid.y, lStart.y + 0.25f, "Lower conveyor pegs must curve in a visible convex arc.");
-            Assert.AreEqual(lStart.y, lEnd.y, 0.001f, "Lower arc endpoints must be horizontally symmetric.");
+        private static void AssertPegProfile(
+            PlinkoConveyorPegTrack track, Vector2 cannon, float direction, float minGap, float centerY, float rise)
+        {
+            Vector2 start = track.EvaluateLocalPosition(0f);
+            Vector2 end = track.EvaluateLocalPosition(1f);
+            Assert.Greater((start.x - cannon.x) * direction, 0f);
+            Assert.Greater((end.x - start.x) * direction, 0f);
 
-            // Verify adjacent peg center-to-center spacing leaves >= 1.7x ball diameter (0.25u) clear gap so balls NEVER jam
-            float minUpperSpacing = Vector2.Distance(
-                build.UpperPegTrack.EvaluateLocalPosition(0f),
-                build.UpperPegTrack.EvaluateLocalPosition(1f / build.UpperPegTrack.PegCount));
-            float minLowerSpacing = Vector2.Distance(
-                build.LowerPegTrack.EvaluateLocalPosition(0f),
-                build.LowerPegTrack.EvaluateLocalPosition(1f / build.LowerPegTrack.PegCount));
+            float first = track.EvaluateLocalPosition(0.1f).y;
+            float second = track.EvaluateLocalPosition(0.2f).y;
+            float level = track.EvaluateLocalPosition(0.3f).y;
+            Assert.AreEqual(centerY, level, 0.001f);
+            Assert.AreEqual(rise, level - start.y, 0.001f);
+            Assert.Greater(first - start.y, 0.30f);
+            Assert.Greater(first - start.y, second - first);
+            Assert.Greater(second - first, level - second);
+            Assert.Greater(level, second);
 
-            Assert.GreaterOrEqual(minUpperSpacing - 0.19f, 0.42f, "Upper peg clear gap must comfortably exceed ball diameter (0.25u).");
-            Assert.GreaterOrEqual(minLowerSpacing - 0.19f, 0.45f, "Lower peg clear gap must comfortably exceed ball diameter (0.25u).");
+            float step = 1f / track.PegCount;
+            for (int i = 0; i <= 100; i++)
+            {
+                float phase = i / 100f;
+                Vector2 pos = track.EvaluateLocalPosition(phase);
+                if (phase >= 0.3f)
+                    Assert.AreEqual(level, pos.y, 0.001f, "The far end must stay level.");
+                if (phase + step <= 1f)
+                {
+                    Vector2 next = track.EvaluateLocalPosition(phase + step);
+                    Assert.GreaterOrEqual(Vector2.Distance(pos, next) - 0.19f, minGap);
+                }
+            }
+        }
+
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void LockCountdownMatchesExistingBallClearance(float mirror)
+        {
+            var root = Track(new GameObject("CountdownBoard"));
+            var cfg = Track(ScriptableObject.CreateInstance<PlinkoBoardConfigSO>());
+            var faction = CreateMinimalFaction("Countdown");
+            for (int i = 0; i < 4; i++) faction.roster[i].unlockAtSeconds = i * 60f;
+            var mat = Track(new PhysicsMaterial2D("CountdownMat"));
+            var wall = PlinkoBoardGenerator.Build(root.transform, mirror, 8, cfg, faction, mat, null).LowerLockWall;
+            for (int slot = 1; slot <= 3; ++slot)
+            {
+                wall.ResetWall(180f);
+                float oldMargin = slot == 3 ? .36f : .30f;
+                float opensAt = 60f * (slot - 1 + oldMargin / 1.90f);
+                Assert.AreEqual(opensAt, wall.SecondsUntilOpening(slot), .001f);
+                wall.UpdateWall(opensAt - .02f);
+                Assert.IsTrue(wall.IsSlotLocked(slot));
+                Assert.AreEqual(.02f, wall.SecondsUntilOpening(slot), .001f);
+                wall.UpdateWall(opensAt + .02f);
+                Assert.IsFalse(wall.IsSlotLocked(slot));
+                Assert.AreEqual(0, wall.SecondsUntilOpening(slot));
+            }
         }
 
         [Test]
@@ -371,49 +412,70 @@ namespace ArknightsPlinko.Tests.EditMode
             Assert.IsFalse(wall.TryGetOverlayState(out Vector3 _, out float _, out float _), "LOCKED overlay must hide once fully unlocked.");
         }
 
-        [Test]
-        public void PlinkoBoardGenerator_UpperSlots_ShrinksSplitByTwoFifthsAndGivesWidthToUnit()
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void PlinkoBoardGenerator_UpperSlots_RestoreSplitAndShareFreedWidthEqually(float mirrorX)
         {
-            GameObject leftRoot = Track(new GameObject("LeftUpperSlotsTest"));
+            GameObject root = Track(new GameObject("UpperSlotsTest"));
             PlinkoBoardConfigSO cfg = Track(ScriptableObject.CreateInstance<PlinkoBoardConfigSO>());
             FactionDefinitionSO faction = CreateMinimalFaction("L");
             PhysicsMaterial2D mat = Track(new PhysicsMaterial2D("SlotMat"));
-
             PlinkoBoardBuildResult build = PlinkoBoardGenerator.Build(
-                leftRoot.transform, 1f, 8, cfg, faction, mat, null);
+                root.transform, mirrorX, 8, cfg, faction, mat, null);
 
-            float originalThird = PlinkoBoardGenerator.BoardWidth / 3f;
-            float skillW = PlinkoBoardGenerator.GetUpperSlotWidth(0);
-            float splitW = PlinkoBoardGenerator.GetUpperSlotWidth(1);
-            float unitW = PlinkoBoardGenerator.GetUpperSlotWidth(2);
+            float width = PlinkoBoardGenerator.BoardWidth;
+            float split = width / 5f;
+            float extra = (width * 31f / 120f - split) / 2f;
+            float[] expected = { width * 47f / 120f + extra, split, width * 42f / 120f + extra };
+            string[] slots = { "Skill", "Split", "Unit" };
+            float edge = -width / 2f;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Assert.AreEqual(expected[i], PlinkoBoardGenerator.GetUpperSlotWidth(i), 0.001f);
+                float center = (edge + expected[i] / 2f) * mirrorX;
+                Transform slot = root.transform.Find("UpperSlot_" + slots[i]);
+                Assert.AreEqual(center, slot.localPosition.x, 0.001f);
+                Assert.AreEqual(center, build.UpperSlotLabelLocalPositions[i].x, 0.001f);
+                Assert.AreEqual(expected[i] - 0.10f, slot.localScale.x, 0.001f);
+                edge += expected[i];
+                if (i < 2)
+                    Assert.AreEqual(edge * mirrorX, root.transform.Find("UpperDivider_" + i).localPosition.x, 0.001f);
+            }
+            Assert.AreEqual(width / 2f, edge, 0.001f);
+        }
 
-            Assert.AreEqual(originalThird, skillW, 0.001f, "SKILL slot width must stay unchanged (1/3).");
-            Assert.AreEqual(originalThird * 0.6f, splitW, 0.001f, "SPLIT slot width must shrink by exactly 2/5 (to 3/5 of 1/3 = 1/5).");
-            Assert.AreEqual(originalThird * 1.4f, unitW, 0.001f, "UNIT slot must receive the exact 2/5 removed from SPLIT.");
-            Assert.AreEqual(PlinkoBoardGenerator.BoardWidth, skillW + splitW + unitW, 0.001f, "Three upper slots must sum exactly to BoardWidth.");
+        [TestCase(true, 17f, 49f)]
+        [TestCase(false, 15f, 45f)]
+        public void DefaultCannons_SwingAndScatterStayWithinLimits(bool upper, float min, float max)
+        {
+            var cfg = UnityEditor.AssetDatabase.LoadAssetAtPath<PlinkoBoardConfigSO>(
+                "Assets/_Project/ScriptableObjects/Plinko/PlinkoConfig_Default.asset");
+            Assert.IsNotNull(cfg);
+            float phase = upper ? 0f : 1.7f;
+            float lowTime = (1.5f * Mathf.PI - phase) / cfg.launcherSwingSpeed;
+            float highTime = (2.5f * Mathf.PI - phase) / cfg.launcherSwingSpeed;
+            Assert.AreEqual(min, cfg.EvaluateLaunchAngleDeg(upper, lowTime), 0.001f);
+            Assert.AreEqual(max, cfg.EvaluateLaunchAngleDeg(upper, highTime), 0.001f);
+            Assert.GreaterOrEqual(cfg.EvaluateLaunchAngleDeg(upper, lowTime, -4f), 15f);
+            Assert.LessOrEqual(cfg.EvaluateLaunchAngleDeg(upper, highTime, 4f), 50f);
+        }
 
-            Assert.AreEqual(-2.5333f, build.UpperSlotLabelLocalPositions[0].x, 0.01f, "SKILL label X must stay unchanged.");
-            Assert.AreEqual(-0.5067f, build.UpperSlotLabelLocalPositions[1].x, 0.01f, "SPLIT label X must shift to narrowed center.");
-            Assert.AreEqual(2.0267f, build.UpperSlotLabelLocalPositions[2].x, 0.01f, "UNIT label X must shift to enlarged center.");
-
-            // Check physical trigger widths & divider placements in hierarchy
-            Transform skillObj = leftRoot.transform.Find("UpperSlot_Skill");
-            Transform splitObj = leftRoot.transform.Find("UpperSlot_Split");
-            Transform unitObj = leftRoot.transform.Find("UpperSlot_Unit");
-            Transform div0 = leftRoot.transform.Find("UpperDivider_0");
-            Transform div1 = leftRoot.transform.Find("UpperDivider_1");
-            Assert.IsNotNull(skillObj);
-            Assert.IsNotNull(splitObj);
-            Assert.IsNotNull(unitObj);
-            Assert.AreEqual(skillW - 0.10f, skillObj.localScale.x, 0.01f);
-            Assert.AreEqual(splitW - 0.10f, splitObj.localScale.x, 0.01f);
-            Assert.AreEqual(unitW - 0.10f, unitObj.localScale.x, 0.01f);
-            Assert.AreEqual(-PlinkoBoardGenerator.BoardWidth / 6f, div0.localPosition.x, 0.01f, "Divider between SKILL and SPLIT stays fixed.");
-            Assert.AreEqual(PlinkoBoardGenerator.BoardWidth / 30f, div1.localPosition.x, 0.01f, "Divider between SPLIT and UNIT shifts toward SKILL.");
+        [TestCase("Reunion")]
+        [TestCase("Kazimierz")]
+        public void FactionRoster_UsesTieredDeploymentCosts(string faction)
+        {
+            var definition = UnityEditor.AssetDatabase.LoadAssetAtPath<FactionDefinitionSO>(
+                $"Assets/_Project/ScriptableObjects/Factions/Faction_{faction}_Spine.asset");
+            var costs = new[] { 1, 4, 9, 18 };
+            for (int i = 0; i < costs.Length; i++)
+            {
+                Assert.AreEqual(i + 1, definition.roster[i].tier);
+                Assert.AreEqual(costs[i], definition.roster[i].plinkoBallCost);
+            }
         }
 
         [Test]
-        public void BattleScenePresenter_OnlyTier4UnitsShowHealthBars()
+        public void BattleScenePresenter_Tier3HasCompactHealthAndBossKeepsFullBar()
         {
             MatchSetupSO setup = CreateMinimalMatchSetup();
             MatchEventBus bus = new MatchEventBus();
@@ -451,11 +513,24 @@ namespace ArknightsPlinko.Tests.EditMode
 
             Assert.IsNull(v1.Find("HpBar"), "T1 unit must NOT display a health bar.");
             Assert.IsNull(v2.Find("HpBar"), "T2 unit must NOT display a health bar.");
-            Assert.IsNull(v3.Find("HpBar"), "T3 unit must NOT display a health bar.");
+            Assert.IsNotNull(v3.Find("HpBar"));
+            Assert.IsNull(v3.Find("HpCrest"));
+            Assert.IsNull(v4.Find("HpCrest"));
+            Assert.Less(v3.Find("HpFrame").GetComponent<SpriteRenderer>().color.a, .5f);
+            Assert.Less(v4.Find("HpFrame").GetComponent<SpriteRenderer>().color.a, .5f);
+            Assert.Greater(v3.Find("HpBar").localScale.y, .08f);
+            Assert.Greater(v4.Find("HpBar").localScale.y, .13f);
+            Assert.Greater(presenter.CombatTextHeight(sim.Units[2].UnitId), v3.Find("HpBar").localPosition.y);
+            Assert.Greater(presenter.CombatTextHeight(sim.Units[3].UnitId), v4.Find("HpBar").localPosition.y);
+            Assert.Less(v3.Find("HpBar").localScale.x, v4.Find("HpBar").localScale.x);
             Assert.IsNull(v3.Find("ShieldBar"), "T3 unit must NOT display a shield bar.");
             Assert.IsNotNull(v4.Find("HpBar"), "T4 unit MUST display its health bar.");
             Assert.IsNotNull(v4.Find("HpFrame"), "T4 unit MUST display its health bar frame.");
             Assert.IsNotNull(v4.Find("ShieldBar"), "T4 unit MUST display its shield bar.");
+            float full = v3.Find("HpBar").localScale.x;
+            sim.Units[2].ApplyDamage(850f); // 250 shield and half of the 1200 HP.
+            presenter.SyncFromSimulation();
+            Assert.AreEqual(full * .5f, v3.Find("HpBar").localScale.x, .001f);
 
             presenter.ClearAll();
             sim.Dispose();

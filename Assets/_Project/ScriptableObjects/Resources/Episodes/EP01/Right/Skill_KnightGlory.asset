@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 74bc38e44122d83419d261e49554c940, type: 3}
+  m_Name: Skill_KnightGlory
+  m_EditorClassIdentifier: 
+  kind: 2
+  sponsorDrone: {fileID: 11400000, guid: 4484fbdd0cfe81e42bb6e6cee4fc1979, type: 2}
+  sponsorAttackSpeed: 2
+  stealthRevealRange: 2
+  stealthRevealSeconds: 1
+  skillName: "\u7ADE\u6280\u573A\u8D5E\u52A9"
+  ballsRequired: 10
+  stackPercentPerBall: 0
+  baseDurationSeconds: 5
+  baseAttackBonusPercent: 0
+  stackToAttackRatio: 0
+  stackToDurationRatio: 0
+  moveSpeedBonusPercent: 0

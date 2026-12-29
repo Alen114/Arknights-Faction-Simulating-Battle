@@ -58,7 +58,7 @@ namespace ArknightsPlinko.Plinko
             curtainObj.layer = boardLayer;
             _curtainRenderer = curtainObj.AddComponent<SpriteRenderer>();
             _curtainRenderer.sprite = squareSprite;
-            _curtainRenderer.color = new Color(0.07f, 0.10f, 0.14f, 0.62f);
+            _curtainRenderer.color = new Color32(26, 29, 33, 192);
             _curtainRenderer.sortingOrder = 15;
 
             // 2. Soft luminous glow strip behind the leading vertical barrier
@@ -67,8 +67,8 @@ namespace ArknightsPlinko.Plinko
             auraObj.layer = boardLayer;
             _edgeAuraRenderer = auraObj.AddComponent<SpriteRenderer>();
             _edgeAuraRenderer.sprite = squareSprite;
-            Color barrierAccent = Color.Lerp(accentColor, new Color(0.96f, 0.66f, 0.18f, 1f), 0.55f);
-            _edgeAuraRenderer.color = new Color(barrierAccent.r, barrierAccent.g, barrierAccent.b, 0.24f);
+            Color barrierAccent = accentColor;
+            _edgeAuraRenderer.color = new Color(barrierAccent.r, barrierAccent.g, barrierAccent.b, 0.07f);
             _edgeAuraRenderer.sortingOrder = 15;
 
             // 3. Crisp glowing vertical barrier line marking the moving lock boundary
@@ -119,12 +119,24 @@ namespace ArknightsPlinko.Plinko
         public bool IsSlotLocked(int slotIndex)
         {
             if (slotIndex <= 0 || IsFullyUnlocked) return false;
+            return (CurrentWallLocalX - OpeningX(slotIndex)) * _mirrorX > 0f;
+        }
+
+        // The HUD reads the same opening as the gate, including its ball-width margin.
+        public float SecondsUntilOpening(int slotIndex)
+        {
+            if (!IsSlotLocked(slotIndex)) return 0f;
+            float opening = Mathf.InverseLerp(_startLocalX, _endLocalX, OpeningX(slotIndex));
+            return Mathf.Max(0f, (opening - UnlockProgress) * _totalDuration);
+        }
+
+        private float OpeningX(int slotIndex)
+        {
             // Slot i (1..3) inner edge sits at (2 - i) * slotWidth * mirrorX.
             // Require the sliding wall to clear a real ball-width opening into the slot before marking it unlocked.
             float slotInnerX = (2 - slotIndex) * _slotWidth * _mirrorX;
             float openMargin = slotIndex >= 3 ? 0.36f : 0.30f;
-            float openThresholdX = slotInnerX - openMargin * _mirrorX;
-            return (CurrentWallLocalX - openThresholdX) * _mirrorX > 0f;
+            return slotInnerX - openMargin * _mirrorX;
         }
 
         public float GetSlotUnlockProgress(int slotIndex)
@@ -142,7 +154,8 @@ namespace ArknightsPlinko.Plinko
             lockedWidthFraction = fullSpan > 0.001f ? Mathf.Clamp01(lockedWidth / fullSpan) : 0f;
 
             float centerX = (_endLocalX + CurrentWallLocalX) * 0.5f;
-            curtainCenterWorld = transform.TransformPoint(new Vector3(centerX, _lowerCenterY + 0.06f, 0f));
+            // Keep the countdown clear of the pegs running across the chamber center.
+            curtainCenterWorld = transform.TransformPoint(new Vector3(centerX, _lowerCenterY + 0.50f, 0f));
             return !IsFullyUnlocked && lockedWidthFraction > 0.14f;
         }
 

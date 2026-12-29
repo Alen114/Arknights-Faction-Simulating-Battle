@@ -26,6 +26,43 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PegExit_ContinuesToTheRimThenFadesWithoutAddingColliders()
+        {
+            var rig = CreateTestRig(new MatchEventBus(), out _, out _);
+            rig.SetRunning(true);
+            var tracks = rig.GetComponentsInChildren<PlinkoConveyorPegTrack>();
+            Assert.AreEqual(2, tracks.Length);
+            foreach (var track in tracks)
+            {
+                var exit = track.transform.Find("PegExit").GetComponent<SpriteRenderer>();
+                Assert.IsNull(exit.GetComponent<Collider2D>());
+                Assert.AreEqual(track.PegCount, track.GetComponentsInChildren<CircleCollider2D>().Length);
+                track.ResetTrack();
+                Assert.IsFalse(exit.enabled);
+                bool reachedEdge = false, faded = false;
+                float previous = Mathf.Abs(track.EvaluateLocalPosition(1f).x);
+                for (float time = 0f; time < 3f; time += Time.fixedDeltaTime)
+                {
+                    yield return new WaitForFixedUpdate();
+                    if (!exit.enabled)
+                    {
+                        if (reachedEdge) break;
+                        continue;
+                    }
+                    float x = Mathf.Abs(exit.transform.localPosition.x);
+                    Assert.GreaterOrEqual(x, previous);
+                    Assert.LessOrEqual(x, PlinkoBoardGenerator.BoardWidth * .5f);
+                    previous = x;
+                    if (x < 3.65f) Assert.AreEqual(1f, exit.color.a, .001f);
+                    if (x > 3.70f) reachedEdge = true;
+                    if (exit.color.a > 0f && exit.color.a < .95f) faded = true;
+                }
+                Assert.IsTrue(reachedEdge && faded);
+                Assert.IsFalse(exit.enabled);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator UpperSlots_ClosedLoopRoutesSkillSplitAndUnitBallsCorrectly()
         {
             MatchEventBus bus = new MatchEventBus();
@@ -35,10 +72,11 @@ namespace ArknightsPlinko.Tests.PlayMode
             FactionPlinkoRig rig = CreateTestRig(bus, out PlinkoBoardConfigSO cfg, out FactionDefinitionSO _);
             rig.SetRunning(true);
 
-            // BoardWidth = 7.6, UpperSlot centers at -2.533 (SKILL 5/15), -0.507 (SPLIT 3/15), +2.027 (UNIT 7/15)
-            rig.ForceSpawnUpperBall(new Vector2(-2.53f, 0.85f), Vector2.down * 4.5f);
-            rig.ForceSpawnUpperBall(new Vector2(-0.51f, 0.85f), Vector2.down * 4.5f);
-            rig.ForceSpawnUpperBall(new Vector2(2.03f, 0.85f), Vector2.down * 4.5f);
+            for (int i = 0; i < 3; i++)
+            {
+                float x = PlinkoBoardGenerator.GetUpperSlotCenterLocalX(i);
+                rig.ForceSpawnUpperBall(new Vector2(x, 0.85f), Vector2.down * 4.5f);
+            }
 
             // Wait for SKILL, SPLIT, and UNIT hits to trigger (SPLIT sends 2 balls visibly along bottom rail back into upper cannon!)
             float waited = 0f;
@@ -65,6 +103,79 @@ namespace ArknightsPlinko.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator LowerCannon_UnlockingAllTiersPreservesConfiguredShotSpeed()
+        {
+            var rig = CreateTestRig(new MatchEventBus(), out var cfg, out var faction);
+            cfg.lowerLaunchSpeed = 5f;
+            cfg.lowerLaunchSpeedVariance = 0f;
+            cfg.lowerLaunchInterval = .2f;
+            faction.roster[2].unlockAtSeconds = .05f;
+            faction.roster[3].unlockAtSeconds = .1f;
+            rig.ResetBoard();
+            rig.SetRunning(true);
+
+            float x = PlinkoBoardGenerator.GetUpperSlotCenterLocalX(2);
+            rig.ForceSpawnUpperBall(new Vector2(x, .85f), Vector2.down * 4.5f);
+            while (rig.ElapsedSeconds < .65f)
+            {
+                yield return new WaitForFixedUpdate();
+                var ball = rig.GetComponentInChildren<PlinkoBallAgent>();
+                if (ball == null || ball.IsUpperBoard) continue;
+                Assert.IsFalse(rig.GetUnitGate(3).IsLocked);
+                // One physics step of gravity can slightly change the speed at the muzzle.
+                Assert.AreEqual(cfg.lowerLaunchSpeed, ball.GetComponent<Rigidbody2D>().velocity.magnitude, .4f);
+                yield break;
+            }
+            Assert.Fail("The unit slot did not produce a lower cannon shot.");
+        }
+
+        [UnityTest]
+        public IEnumerator HigherSlots_ShareReinforcementWithoutSpendingTheirOwnCharge()
+        {
+            var bus = new MatchEventBus();
+            var spawns = new List<UnitDefinitionSO>();
+            var charges = new int[4];
+            int progress = -1;
+            bus.Subscribe<UnitSpawnRequestedEvent>(e => spawns.Add(e.Definition));
+            bus.Subscribe<UnitChargeChangedEvent>(e => charges[e.SlotIndex] = e.CurrentBalls);
+            bus.Subscribe<ReinforcementChargeChangedEvent>(e => progress = e.CurrentBalls);
+            var rig = CreateTestRig(bus, out _, out var faction);
+            faction.roster[2].unlockAtSeconds = .05f;
+            faction.roster[3].unlockAtSeconds = .1f;
+            var costs = new[] { 1, 4, 9, 18 };
+            for (int i = 0; i < costs.Length; i++) faction.roster[i].plinkoBallCost = costs[i];
+            rig.ResetBoard();
+            rig.SetRunning(true);
+            while (rig.ElapsedSeconds < .15f) yield return new WaitForFixedUpdate();
+
+            // Drop into the trigger, clear of the moving pegs and the ramp beneath the muzzle.
+            var step = new WaitForFixedUpdate();
+            foreach (float x in new[] { .95f, .95f, .95f, -.95f, -.95f, -.95f, -.95f, -2.85f, -2.85f, -2.85f, -2.85f })
+            {
+                rig.ForceSpawnLowerBall(new Vector2(x, -2.18f), Vector2.down);
+                yield return step;
+            }
+            Assert.AreEqual(11, progress);
+            Assert.IsEmpty(spawns);
+            rig.ForceSpawnLowerBall(new Vector2(2.25f, -2.18f), Vector2.down);
+            yield return step;
+            Assert.AreEqual(11, progress);
+            CollectionAssert.AreEqual(new[] { faction.roster[0] }, spawns);
+
+            rig.ForceSpawnLowerBall(new Vector2(.95f, -2.18f), Vector2.down);
+            yield return step;
+            CollectionAssert.AreEqual(new[] { faction.roster[0], faction.roster[1], faction.roster[0] }, spawns);
+            CollectionAssert.AreEqual(new[] { 0, 0, 4, 4 }, charges);
+            Assert.AreEqual(0, progress);
+
+            rig.ForceSpawnLowerBall(new Vector2(-.95f, -2.18f), Vector2.down);
+            yield return step;
+            Assert.AreEqual(1, progress);
+            rig.ResetBoard();
+            Assert.AreEqual(0, progress);
+        }
+
+        [UnityTest]
         public IEnumerator LowerUnitSlot_LockedGateBlocksUntilUnlockThenSpawnsUnit()
         {
             MatchEventBus bus = new MatchEventBus();
@@ -79,6 +190,8 @@ namespace ArknightsPlinko.Tests.PlayMode
             FactionPlinkoRig rig = CreateTestRig(bus, out PlinkoBoardConfigSO _, out FactionDefinitionSO faction);
             faction.roster[0].unlockAtSeconds = 0f;
             faction.roster[0].plinkoBallCost = 1;
+            // The sliding wall takes the largest unlock time across all four tiers.
+            faction.roster[2].unlockAtSeconds = 0.26f;
             faction.roster[3].unlockAtSeconds = 0.4f;
             faction.roster[3].plinkoBallCost = 2;
             rig.ResetBoard();
@@ -90,7 +203,7 @@ namespace ArknightsPlinko.Tests.PlayMode
             rig.ForceSpawnLowerBall(new Vector2(-2.85f, -1.65f), Vector2.down * 4f);
 
             float t = 0f;
-            while (t < 0.28f)
+            while (t < 0.22f)
             {
                 t += Time.fixedDeltaTime;
                 yield return new WaitForFixedUpdate();
@@ -135,7 +248,7 @@ namespace ArknightsPlinko.Tests.PlayMode
 
             int createdBefore = rig.TotalPooledBalls;
 
-            // Place unobstructed shelf in top-cropped upper open flight corridor (y = 2.02, between pegs at 1.76 and ceiling at 2.49)
+            // Place unobstructed shelf in top-cropped upper open flight corridor (y = 2.02, between the level pegs at 1.30 and ceiling at 2.49)
             GameObject shelf = Track(new GameObject("TempShelf"));
             shelf.layer = 8;
             shelf.transform.position = rig.transform.position + new Vector3(0f, 2.02f, 0f);
@@ -149,6 +262,10 @@ namespace ArknightsPlinko.Tests.PlayMode
             PlinkoBallAgent trackedBall = rig.GetComponentInChildren<PlinkoBallAgent>(false);
             Assert.IsNotNull(trackedBall, "Spawned ball should be active in rig hierarchy.");
 
+            // Isolate the watchdog from the ball's normal bouncy surface and gravity.
+            var body = trackedBall.GetComponent<Rigidbody2D>();
+            float originalGravity = body.gravityScale;
+            body.gravityScale = 0f;
             bool escaped = false;
             float t = 0f;
             while (t < 1.0f)
@@ -163,6 +280,7 @@ namespace ArknightsPlinko.Tests.PlayMode
                 }
             }
 
+            body.gravityScale = originalGravity;
             Assert.IsTrue(escaped, "Anti-stuck watchdog must nudge stationary ball off shelf within 1.0s.");
 
             shelf.SetActive(false);
@@ -170,6 +288,8 @@ namespace ArknightsPlinko.Tests.PlayMode
             rig.ResetBoard();
             rig.SetRunning(true);
 
+            // Stop automatic cannon timers while the 50 forced balls exercise the same pool.
+            rig.enabled = false;
             // Recycle 50 balls in batches of 5 (exceeding prewarm count) with zero extra pool allocations
             for (int batch = 0; batch < 10; batch++)
             {
@@ -212,16 +332,30 @@ namespace ArknightsPlinko.Tests.PlayMode
 
             Time.timeScale = 4f;
             float simTime = 0f;
-            while (simTime < 28f)
+            int peakOwned = 0;
+            // One split returns two balls. A third concurrent ball requires overlapping shots.
+            bool sawTwinReturn = false;
+            while (simTime < 28f || (simTime < 60f && (unitSpawnCount == 0 || skillCount == 0 || !sawTwinReturn)))
             {
                 simTime += Time.fixedDeltaTime;
                 yield return new WaitForFixedUpdate();
+                sawTwinReturn |= rig.ActiveSplitReturnCount >= 2;
+                peakOwned = Mathf.Max(peakOwned, rig.TotalOwnedBalls);
             }
 
-            Assert.Greater(rig.TotalOwnedBalls, cfg.upperInitialSupply, "Paced closed-loop SPLIT must grow ball pool above initial supply.");
-            Assert.LessOrEqual(rig.TotalOwnedBalls, cfg.maxTotalBallsPerSide, "Ball pool must never exceed maxTotalBallsPerSide.");
+            Assert.IsTrue(sawTwinReturn, "A natural SPLIT must return both balls within the first minute.");
             Assert.Greater(unitSpawnCount, 0, "Parabolic cannon must deliver balls to UNIT slot and spawn troops.");
             Assert.Greater(skillCount, 0, "Parabolic cannon must also charge SKILL slot.");
+
+            // Include the faster 4s cadence when checking for overlapping shots.
+            while (simTime < 90f && peakOwned <= cfg.upperInitialSupply)
+            {
+                simTime += Time.fixedDeltaTime;
+                yield return new WaitForFixedUpdate();
+                peakOwned = Mathf.Max(peakOwned, rig.TotalOwnedBalls);
+            }
+            Assert.Greater(peakOwned, cfg.upperInitialSupply, "Paced closed-loop SPLIT must grow ball pool above initial supply.");
+            Assert.LessOrEqual(peakOwned, cfg.maxTotalBallsPerSide, "Ball pool must never exceed maxTotalBallsPerSide.");
         }
 
         private FactionPlinkoRig CreateTestRig(MatchEventBus bus, out PlinkoBoardConfigSO cfg, out FactionDefinitionSO faction)

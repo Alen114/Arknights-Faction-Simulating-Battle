@@ -12,10 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8e5d3aaab0ac6894a82910309b29dd66, type: 3}
   m_Name: MatchSetup_Default
   m_EditorClassIdentifier: 
+  episodeNumber: 0
+  episodeTitle: 
   leftFaction: {fileID: 11400000, guid: b2fc3f4459e0ec849a00104d8ed90336, type: 2}
   rightFaction: {fileID: 11400000, guid: 7a2b9f007cd70654fa5b5f668309294f, type: 2}
   plinkoConfig: {fileID: 11400000, guid: 900e09964c4f3cd4588a55e647aeca9b, type: 2}
   laneLength: 40
   maxUnitsPerSide: 120
+  meleeHitsAllInReach: 0
+  secondBossUnlockAtSeconds: 0
+  minimumUpperFireInterval: 0
+  towerRangeOverride: 0
+  towerDamageOverride: 0
   useFixedSeed: 0
   randomSeed: 20261219

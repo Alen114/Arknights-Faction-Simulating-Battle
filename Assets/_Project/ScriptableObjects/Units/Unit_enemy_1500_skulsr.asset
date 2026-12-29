@@ -16,24 +16,28 @@ MonoBehaviour:
   displayName: "\u788E\u9AA8"
   tier: 4
   archetype: 3
-  plinkoBallCost: 14
+  ability: 1
+  summon: {fileID: 0}
+  skullSettings: {fileID: 0}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 18
   unlockAtSeconds: 180
-  maxHp: 714
-  initialShield: 180
-  attackDamage: 150
-  attackInterval: 3
+  maxHp: 2200
+  initialShield: 0
+  attackDamage: 220
+  attackInterval: 2.2
   attackWindupRatio: 0.4
   attackRange: 2.6
-  maxTargets: 4
-  moveSpeed: 1.14
-  knockbackForce: 0.8
+  maxTargets: 3
+  moveSpeed: 1.65
+  knockbackForce: 0.85
   knockbackResist: 0.88
-  projectileSpeed: 0
-  projectileKind: 0
+  projectileSpeed: 12.5
+  projectileKind: 3
   projectileArcHeight: 0
-  projectileSplashRadius: 0
+  projectileSplashRadius: 1.55
   visualScale: 0.65
-  placeholderColor: {r: 1, g: 1, b: 1, a: 1}
+  placeholderColor: {r: 0.95, g: 0.3, b: 0.2, a: 1}
   iconSprite: {fileID: 21300000, guid: 067105ed9091cec44ad27c77aebe94e8, type: 3}
   spineAnimationMap: {fileID: 11400000, guid: 377e8da82bad3df469cdd03e35a33964, type: 2}
   traits: []

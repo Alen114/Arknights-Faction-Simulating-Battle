@@ -11,8 +11,9 @@ namespace ArknightsPlinko.Battle
     public sealed class BaseTowerState : IDamageable
     {
         public const float DefaultAttackRange = 9.0f;
-        public const float DefaultAttackInterval = 1.15f;
-        public const float DefaultAttackDamage = 88f;
+        public const float DefaultAttackInterval = 0.25f;
+        public const float HealInterval = 1.00f;
+        public const float DefaultAttackDamage = 70f;
         public const float DefaultHealAmount = 16f;
         public const float DefaultProjectileSpeed = 19.5f;
         public const float DefaultEmergencyPurgeThreshold = 500f;
@@ -29,6 +30,7 @@ namespace ArknightsPlinko.Battle
         public float EmergencyPurgeThreshold { get; }
         public bool HasTriggeredEmergencyPurge { get; private set; }
         public float AttackCooldown { get; private set; }
+        private float _healCooldown;
         public bool IsAlive => CurrentHp > 0f;
 
         public BaseTowerState(
@@ -47,25 +49,40 @@ namespace ArknightsPlinko.Battle
             MaxHp = maxHp;
             CurrentHp = maxHp;
             AttackRange = Mathf.Max(0f, attackRange);
-            AttackInterval = Mathf.Max(0.4f, attackInterval);
+            AttackInterval = Mathf.Max(0.25f, attackInterval);
             AttackDamage = Mathf.Max(0f, attackDamage);
             HealAmount = Mathf.Max(0f, healAmount);
             ProjectileSpeed = Mathf.Max(4f, projectileSpeed);
             EmergencyPurgeThreshold = Mathf.Max(0f, emergencyPurgeThreshold);
             HasTriggeredEmergencyPurge = false;
             AttackCooldown = Mathf.Min(0.65f, AttackInterval * 0.55f);
+            _healCooldown = HealInterval * 0.55f;
+        }
+
+        public bool TickHealReady(float dt)
+        {
+            if (!IsAlive || HealAmount <= 0f || AttackRange <= 0f) return false;
+            _healCooldown = _healCooldown > 0f ? _healCooldown - dt : 0f;
+            return _healCooldown <= 0f;
+        }
+
+        public void ResetHealCooldown()
+        {
+            _healCooldown = HealInterval + Mathf.Min(0f, _healCooldown);
         }
 
         public bool TickAttackReady(float dt)
         {
             if (!IsAlive || AttackDamage <= 0f || AttackRange <= 0f) return false;
-            AttackCooldown -= dt;
+            // Carry only the current tick's overshoot (0.25 s is 12.5 physics ticks).
+            // An idle tower cannot bank shots.
+            AttackCooldown = AttackCooldown > 0f ? AttackCooldown - dt : 0f;
             return AttackCooldown <= 0f;
         }
 
         public void ResetAttackCooldown()
         {
-            AttackCooldown = AttackInterval;
+            AttackCooldown = AttackInterval + Mathf.Min(0f, AttackCooldown);
         }
 
         public DamageResult ApplyDamage(float rawDamage)

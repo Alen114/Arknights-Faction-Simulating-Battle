@@ -12,6 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 74bc38e44122d83419d261e49554c940, type: 3}
   m_Name: Skill_TacticalOrder
   m_EditorClassIdentifier: 
+  kind: 0
+  sponsorDrone: {fileID: 0}
   skillName: "\u6218\u672F\u547D\u4EE4"
   ballsRequired: 10
   stackPercentPerBall: 1.6

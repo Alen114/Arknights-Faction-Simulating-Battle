@@ -9,7 +9,9 @@
     "ArknightsPlinko.Battle",
     "ArknightsPlinko.Plinko",
     "ArknightsPlinko.Visual",
-    "ArknightsPlinko.UI"
+    "ArknightsPlinko.UI",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

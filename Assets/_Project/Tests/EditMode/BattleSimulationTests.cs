@@ -208,6 +208,33 @@ namespace ArknightsPlinko.Tests.EditMode
         }
 
         [Test]
+        public void BothTowers_FireFourTimesAndHealOncePerSecond()
+        {
+            var bus = new MatchEventBus();
+            var sim = new BattleSimulation(CreateMatchSetup(8f, 2500f), bus, new DeterministicRng(17));
+            int leftShots = 0, rightShots = 0, heals = 0;
+            bus.Subscribe<TowerAttackedEvent>(e =>
+            {
+                if (e.Fired)
+                {
+                    if (e.Side == FactionSide.Left) leftShots++;
+                    else rightShots++;
+                }
+                if (e.HealedAlly) heals++;
+            });
+            var tank = CreateUnit("dummy", UnitArchetype.Melee, 4000f, 0f, 0f, 5f, 1f, 1, 0f, 0f, 0f, 0f);
+            sim.EnqueueSpawn(FactionSide.Left, tank);
+            sim.EnqueueSpawn(FactionSide.Right, tank);
+            sim.Tick(.02f);
+            foreach (var unit in sim.Units) unit.ApplyDamage(500f);
+            for (int i = 1; i < 200; ++i) sim.Tick(.02f);
+            Assert.AreEqual(16, leftShots);
+            Assert.AreEqual(16, rightShots);
+            Assert.AreEqual(8, heals, "Each tower should heal four times in four seconds.");
+            sim.Dispose();
+        }
+
+        [Test]
         public void BaseTower_EmergencyPurgeAt500Hp_TriggersOnceWipesOnlyEnemiesAndPreservesAllies()
         {
             MatchSetupSO setup = CreateMatchSetup(10f, 2500f);
@@ -516,8 +543,8 @@ namespace ArknightsPlinko.Tests.EditMode
         [Test]
         public void GramophoneTower_StraightHomingFastPrecisionAttack_TracksMovingTargetWithoutArc()
         {
-            Assert.LessOrEqual(BaseTowerState.DefaultAttackInterval, 1.25f, "Gramophone tower attack speed must be significantly faster.");
-            Assert.GreaterOrEqual(BaseTowerState.DefaultAttackDamage, 80f, "Gramophone tower damage must be moderately increased.");
+            Assert.AreEqual(.25f, BaseTowerState.DefaultAttackInterval);
+            Assert.AreEqual(70f, BaseTowerState.DefaultAttackDamage);
 
             MatchSetupSO setup = CreateMatchSetup(16f, 2500f);
             MatchEventBus bus = new MatchEventBus();

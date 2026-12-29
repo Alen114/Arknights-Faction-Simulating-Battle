@@ -35,8 +35,7 @@ namespace ArknightsPlinko.Plinko
 
     public static class PlinkoBoardGenerator
     {
-        // Cropped ~1/6 (0.48u) strictly off the top blank ceiling of all 4 chambers (2.86u -> 2.38u);
-        // every bottom slot, standee, cannon & conveyor peg keeps its exact distance from the chamber floor!
+        // Slots and launchers are floor-relative. Each conveyor levels out at its chamber's center.
         public const float BoardWidth = 7.6f;
         public const float UpperCenterY = 1.30f;
         public const float UpperHeight = 2.38f;
@@ -44,10 +43,10 @@ namespace ArknightsPlinko.Plinko
         public const float LowerHeight = 2.38f;
         public const float DefaultFullUnlockSeconds = 180f;
 
-        // Upper slot proportions: SKILL unchanged (1/3 = 5/15), SPLIT shrunk by 2/5 (3/15 = 1/5), UNIT gains that 2/5 (7/15)
-        public const float UpperSkillWidthFraction = 5f / 15f;
-        public const float UpperSplitWidthFraction = 3f / 15f;
-        public const float UpperUnitWidthFraction = 7f / 15f;
+        // Restoring SPLIT to one fifth gives SKILL and UNIT an extra 7/240 each.
+        public const float UpperSkillWidthFraction = 101f / 240f;
+        public const float UpperSplitWidthFraction = 48f / 240f;
+        public const float UpperUnitWidthFraction = 91f / 240f;
 
         public static float GetUpperSlotWidth(int index)
         {
@@ -102,7 +101,7 @@ namespace ArknightsPlinko.Plinko
                 parent, "UpperConveyorTrack", "UpperPeg",
                 config != null ? Mathf.Clamp(config.upperPegCols, 8, 12) : 10,
                 -2.85f * mirrorX, 3.45f * mirrorX,
-                upperFloorY + 1.25f, 0.40f,
+                UpperCenterY, 1.00f,
                 0.105f, -86f * mirrorX,
                 mirrorX, boardLayer, theme.PegMetal, squareSprite, bounceMat, onPegHit);
             BuildUpperSlots(parent, mirrorX, boardLayer, squareSprite, bounceMat, onSlotHit, result.UpperSlotLabelLocalPositions);
@@ -117,7 +116,7 @@ namespace ArknightsPlinko.Plinko
                 parent, "LowerConveyorTrack", "LowerPeg",
                 config != null ? Mathf.Clamp(config.lowerPegCols, 7, 11) : 9,
                 2.85f * mirrorX, -3.35f * mirrorX,
-                lowerFloorY + 1.21f, 0.36f,
+                LowerCenterY, 0.74f,
                 0.115f, 94f * mirrorX,
                 mirrorX, boardLayer, theme.PegMetal, squareSprite, bounceMat, onPegHit);
             BuildLowerUnitSlots(parent, mirrorX, boardLayer, faction, squareSprite, bounceMat, onSlotHit, result.UnitGates, result.LowerSlotLabelLocalPositions);
@@ -224,6 +223,7 @@ namespace ArknightsPlinko.Plinko
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.localPosition = new Vector3(localPos.x, localPos.y, 0f);
+            root.transform.localScale = PlinkoLayout.ArtScale;
             root.layer = layer;
 
             GameObject pivot = new GameObject("BarrelPivot");
@@ -279,13 +279,24 @@ namespace ArknightsPlinko.Plinko
                 dSr.sortingOrder = 18;
             }
             hSr.sortingOrder = 17;
+            if (hubSprite != null)
+            {
+                var lens = new GameObject("Lens");
+                lens.layer = layer;
+                lens.transform.SetParent(root.transform, false);
+                lens.transform.localScale = Vector3.one * 0.15f;
+                var sr = lens.AddComponent<SpriteRenderer>();
+                sr.sprite = circleSprite;
+                sr.color = accentColor;
+                sr.sortingOrder = 18;
+            }
 
             return pivot.transform;
         }
 
         private static PlinkoConveyorPegTrack BuildConveyorArcTrack(
             Transform parent, string trackName, string pegPrefix, int pegCount,
-            float xStart, float xEnd, float yBase, float archHeight,
+            float xStart, float xEnd, float levelY, float archHeight,
             float loopSpeed, float spinDegPerSec, float mirrorX, int layer,
             Sprite pegSprite, Sprite fallbackSquare, PhysicsMaterial2D mat,
             Action<Vector3> onPegHit)
@@ -296,7 +307,7 @@ namespace ArknightsPlinko.Plinko
 
             PlinkoConveyorPegTrack track = trackObj.AddComponent<PlinkoConveyorPegTrack>();
             track.ConfigureAndBuild(
-                pegPrefix, pegCount, xStart, xEnd, yBase, archHeight,
+                pegPrefix, pegCount, xStart, xEnd, levelY - archHeight, archHeight,
                 loopSpeed, spinDegPerSec, mirrorX, layer,
                 pegSprite, fallbackSquare, mat, onPegHit);
             return track;
@@ -335,7 +346,7 @@ namespace ArknightsPlinko.Plinko
 
                 SpriteRenderer sr = slotObj.AddComponent<SpriteRenderer>();
                 sr.sprite = sprite;
-                sr.color = new Color(accents[i].r, accents[i].g, accents[i].b, 0.04f);
+                sr.color = new Color(1f, 1f, 1f, 0.18f);
                 sr.sortingOrder = 2;
 
                 // Sleek 3px bottom glow accent line that illuminates on ball hit
@@ -346,7 +357,7 @@ namespace ArknightsPlinko.Plinko
                 glowBar.layer = layer;
                 SpriteRenderer glowSr = glowBar.AddComponent<SpriteRenderer>();
                 glowSr.sprite = sprite;
-                glowSr.color = new Color(accents[i].r, accents[i].g, accents[i].b, 0.60f);
+                glowSr.color = Color.clear;
                 glowSr.sortingOrder = 4;
 
                 BoxCollider2D col = slotObj.AddComponent<BoxCollider2D>();
@@ -356,7 +367,7 @@ namespace ArknightsPlinko.Plinko
                 trig.ConfigureUpper(types[i], onSlotHit, glowSr, accents[i]);
             }
 
-            // Ultra-thin crisp hairline dividers between SKILL (5/15) | SPLIT (3/15) | UNIT (7/15)
+            // Keep dividers aligned with the same widths as the triggers and labels.
             float skillW = GetUpperSlotWidth(0);
             float splitW = GetUpperSlotWidth(1);
             float divider0X = (-halfW + skillW) * mirrorX;
@@ -411,7 +422,7 @@ namespace ArknightsPlinko.Plinko
                 glowBar.layer = layer;
                 SpriteRenderer glowSr = glowBar.AddComponent<SpriteRenderer>();
                 glowSr.sprite = sprite;
-                glowSr.color = new Color(accent.r, accent.g, accent.b, 0.55f);
+                glowSr.color = new Color32(98, 103, 106, 170);
                 glowSr.sortingOrder = 4;
 
                 BoxCollider2D triggerCol = slotObj.AddComponent<BoxCollider2D>();
@@ -425,13 +436,15 @@ namespace ArknightsPlinko.Plinko
                 if (unitDef != null && unitDef.spineAnimationMap != null && unitDef.spineAnimationMap.skeletonDataAsset != null
                     && UnitStandeeRegistry.CreateStandee != null)
                 {
-                    float standeeHeight = 1.02f + i * 0.14f;
+                    float standeeHeight = i == 3 ? .94f : .95f + i * .068f;
                     bool faceLeft = mirrorX < 0f;
                     GameObject standee = UnitStandeeRegistry.CreateStandee(parent, unitDef, layer, standeeHeight, 5, faceLeft);
                     if (standee != null)
                     {
                         standee.name = "UnitStandee_T" + (i + 1);
-                        standee.transform.localPosition = new Vector3(localX, LowerCenterY - LowerHeight * 0.5f + 0.14f, 0f);
+                        standee.transform.localScale = Vector3.Scale(standee.transform.localScale, PlinkoLayout.ArtScale);
+                        float visualOffset = i == 0 ? -.16f : i == 3 ? .04f : 0f;
+                        standee.transform.localPosition = new Vector3(localX + visualOffset * mirrorX, LowerCenterY - LowerHeight * 0.5f + 0.35f, 0f);
                         createdStandee = true;
                     }
                 }
@@ -518,6 +531,7 @@ namespace ArknightsPlinko.Plinko
                 portrait.transform.localScale = new Vector3(s, s * 1.15f, 1f);
             }
 
+            portrait.transform.localScale = Vector3.Scale(portrait.transform.localScale, PlinkoLayout.ArtScale);
             return sr;
         }
 
@@ -548,7 +562,7 @@ namespace ArknightsPlinko.Plinko
 
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = sprite;
-            sr.color = new Color(0.13f, 0.16f, 0.20f, 1f);
+            sr.color = new Color32(23, 26, 29, 255);
             sr.sortingOrder = 6;
 
             BoxCollider2D col = go.AddComponent<BoxCollider2D>();

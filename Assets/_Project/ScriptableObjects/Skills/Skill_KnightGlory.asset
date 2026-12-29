@@ -12,11 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 74bc38e44122d83419d261e49554c940, type: 3}
   m_Name: Skill_KnightGlory
   m_EditorClassIdentifier: 
-  skillName: "\u9A91\u58EB\u8363\u5149"
+  kind: 2
+  sponsorDrone: {fileID: 11400000, guid: a263567429b043e595a51b506a73a8dc, type: 2}
+  sponsorAttackSpeed: 2
+  stealthRevealRange: 2
+  stealthRevealSeconds: 1
+  skillName: "\u7ADE\u6280\u573A\u8D5E\u52A9"
   ballsRequired: 10
-  stackPercentPerBall: 1.65
+  stackPercentPerBall: 0
   baseDurationSeconds: 5
-  baseAttackBonusPercent: 22
-  stackToAttackRatio: 0.46
-  stackToDurationRatio: 0.72
-  moveSpeedBonusPercent: 17
+  baseAttackBonusPercent: 0
+  stackToAttackRatio: 0
+  stackToDurationRatio: 0
+  moveSpeedBonusPercent: 0

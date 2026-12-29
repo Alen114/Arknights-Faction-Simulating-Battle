@@ -99,8 +99,8 @@ namespace ArknightsPlinko.UI
 
             if (_manualOverride) return;
 
-            float targetLocalX = ComputeClampedFrontlineX(units, _laneLength, halfW, TowerViewportMargin);
             float currentLocalX = _camera.transform.position.x - _laneOriginX;
+            float targetLocalX = ComputeClampedFrontlineX(units, _laneLength, halfW, TowerViewportMargin, currentLocalX);
             float nextLocalX = Mathf.SmoothDamp(currentLocalX, targetLocalX, ref _smoothVel, smoothTime, Mathf.Infinity, Mathf.Max(0.001f, unscaledDt));
             MoveCameraX(_laneOriginX + nextLocalX, halfW);
         }
@@ -117,7 +117,7 @@ namespace ArknightsPlinko.UI
             _camera.transform.position = pos;
         }
 
-        public static float ComputeClampedFrontlineX(IReadOnlyList<BattleUnitState> units, float laneLength, float halfViewWidth, float outerMargin = 0f)
+        public static float ComputeClampedFrontlineX(IReadOnlyList<BattleUnitState> units, float laneLength, float halfViewWidth, float outerMargin = 0f, float? currentX = null)
         {
             float safeLane = Mathf.Max(0.01f, laneLength);
             float safeHalfW = Mathf.Max(0f, halfViewWidth);
@@ -126,6 +126,8 @@ namespace ArknightsPlinko.UI
             float minRight = safeLane;
             bool hasLeft = false;
             bool hasRight = false;
+            float cameraX = currentX ?? safeLane * 0.5f;
+            float? closestSummon = null;
 
             if (units != null)
             {
@@ -133,6 +135,12 @@ namespace ArknightsPlinko.UI
                 {
                     BattleUnitState u = units[i];
                     if (u == null || !u.IsAlive) continue;
+                    if (u.IsSummon && !u.IsCleaner)
+                    {
+                        if (!closestSummon.HasValue || Mathf.Abs(u.X - cameraX) < Mathf.Abs(closestSummon.Value - cameraX))
+                            closestSummon = u.X;
+                        continue;
+                    }
                     if (u.Side == FactionSide.Left)
                     {
                         if (!hasLeft || u.X > maxLeft) maxLeft = u.X;
@@ -146,7 +154,17 @@ namespace ArknightsPlinko.UI
                 }
             }
 
-            float rawMid = (hasLeft || hasRight) ? (maxLeft + minRight) * 0.5f : safeLane * 0.5f;
+            float rawMid;
+            if (hasLeft && hasRight)
+            {
+                // Keep the nearer front in view until both sides fit, then track the midpoint as usual.
+                float mid = (maxLeft + minRight) * 0.5f;
+                float focus = Mathf.Abs(maxLeft - cameraX) <= Mathf.Abs(minRight - cameraX) ? maxLeft : minRight;
+                float room = safeHalfW * 0.72f;
+                rawMid = Mathf.Clamp(mid, focus - room, focus + room);
+            }
+            else if (hasLeft || hasRight) rawMid = hasLeft ? maxLeft : minRight;
+            else rawMid = closestSummon ?? safeLane * 0.5f;
             float minEdge = -safeMargin;
             float maxEdge = safeLane + safeMargin;
             if (safeHalfW * 2f >= (maxEdge - minEdge)) return safeLane * 0.5f;

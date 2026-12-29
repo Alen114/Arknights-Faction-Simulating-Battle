@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a51820b8165cd408f6a031491449e3, type: 3}
+  m_Name: Unit_enemy_1500_skulsr
+  m_EditorClassIdentifier: 
+  unitId: enemy_1500_skulsr
+  displayName: "\u788E\u9AA8"
+  tier: 4
+  archetype: 3
+  ability: 1
+  summon: {fileID: 0}
+  skullSettings: {fileID: 11400000, guid: 9835b82d89cd1824b91b29626c427cb3, type: 2}
+  bloodKnightSettings: {fileID: 0}
+  plinkoBallCost: 18
+  unlockAtSeconds: 180
+  maxHp: 2200
+  initialShield: 0
+  attackDamage: 220
+  attackInterval: 2.2
+  attackWindupRatio: 0.4
+  attackRange: 2.6
+  maxTargets: 3
+  moveSpeed: 1.65
+  knockbackForce: 0.85
+  knockbackResist: 0.88
+  projectileSpeed: 12.5
+  projectileKind: 3
+  projectileArcHeight: 0
+  projectileSplashRadius: 1.55
+  visualScale: 0.65
+  placeholderColor: {r: 0.95, g: 0.3, b: 0.2, a: 1}
+  iconSprite: {fileID: 21300000, guid: 067105ed9091cec44ad27c77aebe94e8, type: 3}
+  spineAnimationMap: {fileID: 11400000, guid: b79ffeaff0cce8841b0df789a5d4662b, type: 2}
+  traits: []

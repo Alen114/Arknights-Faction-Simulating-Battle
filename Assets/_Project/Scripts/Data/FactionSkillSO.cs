@@ -18,6 +18,12 @@ namespace ArknightsPlinko.Data
 
     public abstract class FactionSkillSO : ScriptableObject
     {
+        public FactionSkillKind kind;
+        public UnitDefinitionSO sponsorDrone;
+        [Min(1f), Tooltip("赞助击落后攻速倍率，2 表示 +100%")]
+        public float sponsorAttackSpeed = 2f;
+        [Min(0)] public float stealthRevealRange = 2f;
+        [Min(0)] public float stealthRevealSeconds = 1f;
         public string skillName = "战术指令";
         [Min(1)] public int ballsRequired = 10;
         [Min(0f)] public float stackPercentPerBall = 2f;

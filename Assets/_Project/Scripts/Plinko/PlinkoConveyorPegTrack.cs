@@ -65,6 +65,13 @@ namespace ArknightsPlinko.Plinko
         }
 
         private const float EdgeFadeSpan = 0.065f;
+        private const float ColliderRadius = 0.095f;
+        private const float VisualMultiplier = 1.20f;
+        private const float ExitFadeDistance = 0.15f;
+        private SpriteRenderer _exitSprite;
+        private Color _exitColor;
+        private int _exitSource = -1;
+        private const float RiseSpan = 0.30f;
 
         private ConveyorPeg[] _pegs;
         private float _xStart;
@@ -107,7 +114,6 @@ namespace ArknightsPlinko.Plinko
             BuildGuideRail(layer);
 
             float visualSize = 0.27f;
-            float worldColliderRadius = 0.095f;
             float spriteMaxDim = 1f;
             if (pegSprite != null)
             {
@@ -115,8 +121,8 @@ namespace ArknightsPlinko.Plinko
                 spriteMaxDim = Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.y));
             }
 
-            float baseScale = pegSprite != null ? (visualSize / spriteMaxDim) : 0.19f;
-            float localColRadius = worldColliderRadius / Mathf.Max(0.01f, baseScale);
+            float baseScale = VisualMultiplier * (pegSprite != null ? (visualSize / spriteMaxDim) : 0.19f);
+            float localColRadius = ColliderRadius / baseScale;
 
             for (int i = 0; i < count; i++)
             {
@@ -129,6 +135,7 @@ namespace ArknightsPlinko.Plinko
                 go.layer = layer;
 
                 SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+                PlinkoLayout.FitRotatingSprite(sr);
                 sr.sortingOrder = 8;
                 if (pegSprite != null)
                 {
@@ -139,6 +146,20 @@ namespace ArknightsPlinko.Plinko
                 {
                     sr.sprite = fallbackSquare;
                     sr.color = new Color(0.16f, 0.22f, 0.29f, 1f);
+                }
+
+                // The old loop ends less than one peg spacing from the rim. A single
+                // non-physical sprite finishes the visual travel while the body wraps.
+                if (i == 0)
+                {
+                    var exit = new GameObject("PegExit") { layer = layer };
+                    exit.transform.SetParent(transform, false);
+                    _exitSprite = exit.AddComponent<SpriteRenderer>();
+                    _exitSprite.sprite = sr.sprite;
+                    _exitSprite.sharedMaterial = sr.sharedMaterial;
+                    _exitSprite.sortingOrder = sr.sortingOrder;
+                    _exitColor = sr.color;
+                    _exitSprite.enabled = false;
                 }
 
                 Rigidbody2D rb = go.AddComponent<Rigidbody2D>();
@@ -181,6 +202,8 @@ namespace ArknightsPlinko.Plinko
         public void ResetTrack()
         {
             if (_pegs == null) return;
+            _exitSource = -1;
+            _exitSprite.enabled = false;
             for (int i = 0; i < _pegs.Length; i++)
             {
                 _pegs[i].Phase = (float)i / _pegs.Length;
@@ -192,9 +215,10 @@ namespace ArknightsPlinko.Plinko
         public Vector2 EvaluateLocalPosition(float phase)
         {
             float s = Mathf.Clamp01(phase);
-            float t = s * 2f - 1f;
             float x = Mathf.Lerp(_xStart, _xEnd, s);
-            float y = _yBase + _archHeight * (1f - t * t);
+            // Phase zero is the cannon end on both boards. Ease into the flat run with zero slope.
+            float rise = Mathf.Clamp01(s / RiseSpan);
+            float y = _yBase + _archHeight * rise * (2f - rise);
             return new Vector2(x, y);
         }
 
@@ -210,6 +234,7 @@ namespace ArknightsPlinko.Plinko
                 if (nextPhase >= 1f)
                 {
                     nextPhase -= 1f;
+                    _exitSource = i;
                     wrapped = true;
                 }
                 else if (nextPhase < 0f)
@@ -222,6 +247,27 @@ namespace ArknightsPlinko.Plinko
                 _pegs[i].AngleDeg += _spinDegPerSec * dt;
                 ApplyPegVisuals(ref _pegs[i], wrapped);
             }
+            if (_exitSource >= 0) UpdateExitSprite(_pegs[_exitSource]);
+        }
+
+        private void UpdateExitSprite(ConveyorPeg source)
+        {
+            float x = _xEnd + (_xEnd - _xStart) * source.Phase;
+            float remaining = PlinkoBoardGenerator.BoardWidth * 0.5f - Mathf.Abs(x);
+            _exitSprite.enabled = remaining > 0f;
+            if (!_exitSprite.enabled)
+            {
+                _exitSource = -1;
+                return;
+            }
+
+            var t = _exitSprite.transform;
+            t.localPosition = new Vector3(x, _yBase + _archHeight, 0f);
+            t.localRotation = Quaternion.Euler(0f, 0f, source.AngleDeg);
+            t.localScale = new Vector3(source.MirrorSign, 1f, 1f) * source.BaseVisualScale;
+            Color c = _exitColor;
+            c.a = Mathf.SmoothStep(0f, 1f, remaining / ExitFadeDistance);
+            _exitSprite.color = c;
         }
 
         private void ApplyPegVisuals(ref ConveyorPeg peg, bool instantTeleport)
@@ -231,18 +277,11 @@ namespace ArknightsPlinko.Plinko
             Vector2 localPos = EvaluateLocalPosition(peg.Phase);
             Vector3 worldPos = transform.TransformPoint(new Vector3(localPos.x, localPos.y, 0f));
 
-            float edgeAlpha = 1f;
-            if (peg.Phase < EdgeFadeSpan)
-            {
-                edgeAlpha = Mathf.Clamp01(peg.Phase / EdgeFadeSpan);
-            }
-            else if (peg.Phase > 1f - EdgeFadeSpan)
-            {
-                edgeAlpha = Mathf.Clamp01((1f - peg.Phase) / EdgeFadeSpan);
-            }
-
-            // Disable collider during entry/exit fade so wrapping pegs never pop into balls
-            bool solid = edgeAlpha >= 0.65f;
+            // The visual stays fully opaque through the old exit. Preserve the original
+            // contact window and collider shrink at both ends of the physics loop.
+            float edgeAlpha = Mathf.Clamp01(peg.Phase / EdgeFadeSpan);
+            float exitFraction = Mathf.Clamp01((1f - peg.Phase) / EdgeFadeSpan);
+            bool solid = Mathf.Min(edgeAlpha, exitFraction) >= 0.65f;
             if (peg.Collider != null && peg.Collider.enabled != solid)
             {
                 peg.Collider.enabled = solid;
@@ -267,6 +306,8 @@ namespace ArknightsPlinko.Plinko
             float hitMult = peg.Responder != null ? peg.Responder.HitScaleMultiplier : 1f;
             float edgeScale = Mathf.Lerp(0.45f, 1f, edgeAlpha);
             float finalScale = peg.BaseVisualScale * edgeScale * hitMult;
+            float radius = ColliderRadius * Mathf.Lerp(0.45f, 1f, exitFraction) / peg.BaseVisualScale;
+            if (peg.Collider.radius != radius) peg.Collider.radius = radius;
             peg.Transform.localScale = new Vector3(finalScale * peg.MirrorSign, finalScale, 1f);
             peg.Responder?.ApplyAlpha(edgeAlpha);
         }

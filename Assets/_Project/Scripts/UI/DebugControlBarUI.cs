@@ -6,7 +6,7 @@ using ArknightsPlinko.Data;
 
 namespace ArknightsPlinko.UI
 {
-    public sealed class DebugControlBarUI : MonoBehaviour
+    public sealed partial class DebugControlBarUI : MonoBehaviour
     {
         private static readonly Color SpeedNormalColor = new Color(0.14f, 0.17f, 0.22f, 1f);
         private static readonly Color SpeedActiveColor = new Color(0.18f, 0.56f, 0.78f, 1f);
@@ -25,6 +25,9 @@ namespace ArknightsPlinko.UI
         [SerializeField] private Button[] leftSpawnButtons = new Button[4];
         [SerializeField] private Button[] rightSpawnButtons = new Button[4];
 
+#if UNITY_EDITOR
+        public static System.Func<MatchSetupSO, MatchSetupSO> SaveEpisode;
+#endif
         private float _activeScale = 1f;
 
         public void ConfigureReferences(
@@ -47,11 +50,15 @@ namespace ArknightsPlinko.UI
             rightSpawnButtons = rightSpawns;
         }
 
+        private void Awake()
+        {
+            // The listener lives on the canvas, outside the hidden panel.
+            if (panelRoot != null && panelRoot != gameObject) panelRoot.SetActive(false);
+        }
+
         private void Start()
         {
-            int rightInitialIndex = availableFactions != null && availableFactions.Count > 1 ? 1 : 0;
-            BindFactionDropdown(leftFactionDropdown, FactionSide.Left, 0);
-            BindFactionDropdown(rightFactionDropdown, FactionSide.Right, rightInitialIndex);
+            if (controller != null) controller.MatchStarted += OnMatchStarted;
 
             BindSpeedButton(pauseButton, 0f);
             BindSpeedButton(speed1xButton, 1f);
@@ -83,7 +90,7 @@ namespace ArknightsPlinko.UI
             List<string> labels = new List<string>(availableFactions.Count);
             for (int i = 0; i < availableFactions.Count; i++)
             {
-                labels.Add(availableFactions[i] != null ? availableFactions[i].factionName : "None");
+                labels.Add(FactionLabel(availableFactions[i]));
             }
 
             dropdown.AddOptions(labels);
@@ -157,7 +164,7 @@ namespace ArknightsPlinko.UI
         {
             if (Input.GetKeyDown(KeyCode.H) && panelRoot != null)
             {
-                panelRoot.SetActive(!panelRoot.activeSelf);
+                TogglePanel();
             }
         }
     }

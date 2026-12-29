@@ -16,7 +16,9 @@ MonoBehaviour:
   displayName: "\u6E38\u51FB\u961F\u76FE\u536B"
   tier: 3
   archetype: 2
-  plinkoBallCost: 6
+  ability: 0
+  summon: {fileID: 0}
+  plinkoBallCost: 9
   unlockAtSeconds: 120
   maxHp: 1400
   initialShield: 260

@@ -75,14 +75,17 @@ namespace ArknightsPlinko.UI
 
         private void SetupLiveFeedIfConfigured()
         {
+            // Headless tests have no graphics device for the offscreen tactical camera.
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             if (liveFeedImage == null || tacticalCamera == null) return;
             if (_liveRenderTexture == null)
             {
-                _liveRenderTexture = new RenderTexture(640, 144, 16);
+                _liveRenderTexture = new RenderTexture(1280, 160, 16);
                 _liveRenderTexture.name = "TacticalMapLiveRT";
             }
             tacticalCamera.targetTexture = _liveRenderTexture;
             tacticalCamera.enabled = true;
+            tacticalCamera.backgroundColor = new Color32(84, 90, 96, 255);
             liveFeedImage.texture = _liveRenderTexture;
             liveFeedImage.color = Color.white;
             liveFeedImage.enabled = true;
@@ -129,14 +132,22 @@ namespace ArknightsPlinko.UI
             EnsureDotsContainer();
 
             bool usingLiveFeed = liveFeedImage != null && tacticalCamera != null && _liveRenderTexture != null;
+            float visibleSpan = sim.LaneLength;
             if (usingLiveFeed)
             {
                 float safeLen = Mathf.Max(1f, sim.LaneLength);
-                float aspect = 640f / 144f;
+                // Project into the displayed rectangle. The texture resolution only controls sampling.
+                Rect area = mapContainer.rect;
+                float aspect = area.width > 0f && area.height > 0f ? area.width / area.height : 5f;
                 tacticalCamera.orthographic = true;
-                tacticalCamera.orthographicSize = Mathf.Max(3.6f, (safeLen * 0.52f) / aspect);
-                Vector3 camPos = tacticalCamera.transform.position;
-                tacticalCamera.transform.position = new Vector3(laneOriginX + safeLen * 0.5f, camPos.y, -10f);
+                tacticalCamera.aspect = aspect;
+                const float towerPadding = 1.8f; // Include both halos and the full tower health bars.
+                tacticalCamera.orthographicSize = Mathf.Max(2.65f, (safeLen * .5f + towerPadding) / aspect);
+                visibleSpan = 2f * tacticalCamera.orthographicSize * aspect;
+                float centerY = battleCamera != null ? battleCamera.transform.position.y : tacticalCamera.transform.position.y;
+                if (battleCamera != null)
+                    centerY -= Mathf.Clamp(3.2f - tacticalCamera.orthographicSize, 0f, .3f);
+                tacticalCamera.transform.position = new Vector3(laneOriginX + safeLen * .5f, centerY, -10f);
             }
             else
             {
@@ -148,7 +159,7 @@ namespace ArknightsPlinko.UI
                 for (int i = 0; i < units.Count; i++)
                 {
                     BattleUnitState u = units[i];
-                    if (u == null || !u.IsAlive) continue;
+                    if (u == null || !u.IsAlive || u.IsSummon) continue;
 
                     Image dot = GetOrCreateDot(activeDots++);
                     dot.gameObject.SetActive(true);
@@ -169,7 +180,8 @@ namespace ArknightsPlinko.UI
             if (viewportFrame != null && battleCamera != null)
             {
                 float halfW = battleCamera.orthographicSize * battleCamera.aspect;
-                Vector2 span = ComputeViewportNormalizedRange(battleCamera.transform.position.x - laneOriginX, halfW, sim.LaneLength);
+                float viewOrigin = laneOriginX - (visibleSpan - sim.LaneLength) * .5f;
+                Vector2 span = ComputeViewportNormalizedRange(battleCamera.transform.position.x - viewOrigin, halfW, visibleSpan);
                 viewportFrame.anchorMin = new Vector2(span.x, 0f);
                 viewportFrame.anchorMax = new Vector2(span.y, 1f);
                 viewportFrame.offsetMin = Vector2.zero;

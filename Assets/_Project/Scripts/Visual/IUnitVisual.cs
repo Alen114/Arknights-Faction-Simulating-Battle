@@ -3,6 +3,12 @@ using ArknightsPlinko.Data;
 
 namespace ArknightsPlinko.Visual
 {
+    public interface ICombatVisual
+    {
+        void SyncCombat(Battle.BattleUnitState unit);
+        bool TryGetAnchor(string name, out Vector3 world);
+    }
+
     public interface IUnitVisual
     {
         GameObject RootObject { get; }
