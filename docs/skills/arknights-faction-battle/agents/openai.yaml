@@ -1,0 +1,4 @@
+interface:
+  display_name: "明日方舟阵营模拟战制作助手"
+  short_description: "设计小球阵营对局，核对原版素材，制作开场机制讲解、剪映标注与视频封面"
+  default_prompt: "使用 $arknights-faction-battle 核对本期实际阵容与机制，按录像给出简短的开场讲解文案和标注方案。"
