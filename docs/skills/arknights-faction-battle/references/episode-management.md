@@ -17,6 +17,12 @@
 - 新敌怪导入后用 Tools → Arknights Plinko → Episodes → 只补齐新敌怪映射和兵种。只补缺失模板，不重建场景。新阵容可先在独立临时 MatchSetup 完成并选中另存。若直接在新期换兵，将单位及可写依赖复制进本期 Left 或 Right，重绑后检查 GUID。直接拖入别期资产会重新形成共享。不要复制 .meta。
 - 入口为 `UI/DebugControlBarUI.Episodes.cs`、`UI/MatchController.cs` 与 `Core/MatchValidator.cs`。新增期次无需复制场景。旧版菜单 4 仍写模板并重建场景，日常换期无需运行。对局保存不含弹珠位置、场上状态、实时随机过程或录像。
 
+## 局内数值调整
+
+- Play 中按 **H → 数值调整** 暂停。检查当前期与左右阵营，修改后选择「应用到当前局」或「应用并同种子重开」。读预设只填草稿，点应用才生效。单独重开保留本局调参，重新载入期次恢复资产。编辑器另存使用 `PlayingSetup` 中已经应用的值。
+- 新增可调项同时查 `UI/MatchTuning.cs`、`UI/DebugControlBarUI.Tuning.cs`、`Battle/LiveTuning.cs` 与校验逻辑。注明对在场单位、新出兵、已发射弹丸和计时进度的影响。已发射弹丸保留发射时参数。新旧预设出现字段增删或改名时，验证迁移不会错位。
+- 测距近战的模型缩放与攻击距离联动，第三期两项一起改时以缩放为准。远程射程独立。动画展示尺寸和战斗尺寸分开。
+
 ## 调整新期数值
 
 以下均相对目标期目录，按实际引用定位，混搭后 Boss 可能在另一侧。先读取实体，再改需要的字段。
@@ -25,7 +31,8 @@
 
 - 新期显式设 `meleeHitsAllInReach = 1`，允许所有近战每击命中范围内所有可受击敌军，不选主目标。旧期缺省为关时仅记录差异，勿顺手回填。详见 [Unity 接入](unity-integration.md#逐击核对近战)。
 - `secondBossUnlockAtSeconds = 0` 表示不额外限制 Boss 数量，正值才启用分时限额。`minimumUpperFireInterval` 仅限制上层常规发射的最短间隔，不限制分裂回运。`towerRangeOverride`、`towerDamageOverride` 为零时沿用原规则。
-- 另存和换队后搜索 `episodeNumber` 与 `SingleLine`。例如 `BattleSimulation.SingleLine`、`UI/MatchController.cs` 的音效绑定存在期号判断。逐项核对站位、镜头、飘字、音效与 HUD。复制资产不会自动把这些运行时分支带到新期。
+- 对照 `attackRange`、`meleeReachPerScale`、`visualScale` 和检查脚本算出的 `attackReach`。另查 `contactMask` 的引用、有效性与各动作帧数，以及弹速、弧高和溅射。未绑定的历史期次可为空。另存后检查 `.bytes` 是否仍引用源期，修改轮廓前在新期生成独立文件并重绑。见[模型轮廓与弹道接入](unity-integration.md#模型轮廓与弹道接入)。
+- 另存和换队后搜索 `episodeNumber`、`SingleLine` 与 `HasEpisodeThreeFactions`。例如 `BattleSimulation.SingleLine`、`UI/MatchController.cs` 的音效绑定存在期号判断。逐项核对站位、镜头、飘字、音效与 HUD。复制资产不会自动把这些运行时分支带到新期。
 
 | 调整项 | 入口 | EP01 对照 |
 |---|---|---|

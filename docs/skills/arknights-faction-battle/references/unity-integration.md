@@ -12,9 +12,20 @@
 
 ## 地面生成与原生动作
 
-新期强制遵循[地面站位](vfx-workflow.md#地面站位)。普通出兵查 `BattleSimulation.cs`，额外生成查 `TerraCombat.cs` 中的 `BattleSimulation.AddAt` 及其余 `new BattleUnitState` 调用点。核对地面单位 `VisualYOffset` 为零、生成事件与 `BattleScenePresenter` 的地面基准一致。保持随机数消耗顺序，避免改变后续弹道。保留原生动作，只让 UI 避让。
+新期强制遵循[地面站位](vfx-workflow.md#地面站位)。普通出兵查 `BattleSimulation.cs`，额外生成查 `TerraCombat.cs` 中的 `BattleSimulation.AddAt` 及其余 `new BattleUnitState` 调用点。核对地面单位 `VisualYOffset` 为零、生成事件与 `BattleScenePresenter` 的地面基准一致。保持随机数消耗顺序，避免改变后续弹道。保留原生动作。固定横向显示偏移只用于绘制。血条和飘字允许重叠。
 
 当前 `BattleSimulation.SingleLine` 按期号判断，另存新期不能直接假定生效。验收时区分新期强制规则与历史期实际行为。只维护 Skill 时不改工程。
+
+## 模型轮廓与弹道接入
+
+以下以 EP03 的实现说明怎样接入新期。先核对目标期的代码路径，不能仅复制资产或开启近战群攻就假定所有判定已经启用。
+
+1. **采样范围。** 遍历本期双方可受击单位、召唤物、释放子代与特殊形态。按[Spine 工作流](spine-workflow.md#动作逐条验)核实映射、朝向、原点和事件。用战场模型的可见网格与贴图 Alpha 生成移动、待机、攻击轮廓，保留透明间隙。导出在编辑器中完成，战斗逻辑不读取实时渲染、相机或 Spine 对象。
+2. **采样与保存。** `Visual.Spine38/ContactBaker.cs` 当前的菜单「Tools → Arknights → EP03 → 重新采样模型碰撞和近战距离」固定读取第三期阵容，写回其单位和同名 `.bytes`。新期应先适配目标 MatchSetup 和召唤关系，确认写入路径属于新期再运行。EP03 按 30 帧/秒采样，使用 `Data/ModelContact.cs` 的网格和帧头。绑定 `UnitDefinitionSO.contactMask`，检查有效帧、极端姿势越界、左右镜像及 GUID。换模型、动作、事件或原点后重采，单纯调整等比缩放可复用原轮廓。
+3. **近战距离。** EP03 在 `OnAttack` 对应帧和前后各一帧量取可见前缘，采样已计入战场统一缩放。检查测量点确实对应攻击部位。多事件、特殊形态或缺事件要分段核实，不能用最后一个事件代表所有击次。当前通用入口 `UnitDefinitionSO.AttackReach` 取 `visualScale × meleeReachPerScale`，系数未设置则沿用 `attackRange`。核对 `BattleUnitState.Reach` 和特殊技能的独立覆盖，起手、命中、攻塔和调参页都要一致。
+4. **远程弧线。** 查 `SpawnUnitProjectile → ResolveProjectileArcHeight → ProjectileState.Advance`。对普通高抛弹，峰高取水平距离乘 `projectileArcFactor`，再限制在 `projectileArcMin` 与 `projectileArcMax` 之间。进度为 t 时，在起止点直线高度上加 `4 × 峰高 × t × (1 − t)`。同时设置 `projectileSpeed` 与 `projectileSplashRadius`。当前显式使用系数的能力是心涛和集养者，其他能力可能走固定弧高、弹种回退或追踪分支。新增远程必须核查实际走到的分支。
+5. **碰撞结算。** `TickProjectiles → FirstContact → ModelContact.Intersect → StopAt` 逐步扫过上一位置到当前位置之间的弧段，算入目标移动与朝向，按最早交点裁停。检查大步长和短程高弧时的分段精度。`InSplash → IntersectsDisk` 取碰撞时刻的模型轮廓与溅射圆相交者。先移除弹体再结算，避免塔清场、死亡召唤或残留弹体重复出伤。命中位置、角度、拖尾、爆炸与 `ProjectileDetonatedEvent` 一致。
+6. **新期生效条件。** 当前 `FirstContact`、移动前坐标和模型溅射受 `HasEpisodeThreeFactions` 控制。该条件检查阵营技能类型，不能当作通用开关。两边换成新阵营后，按新期需要单独接入轮廓与扫掠逻辑，避免一并开启第三期专属技能。缺轮廓的单位会跳过途中截击，溅射退回距离判定。逐项查 [远程必测](balance-and-testing.md#远程必测) 并保留历史期次行为。
 
 ## 逐击核对近战
 

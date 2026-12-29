@@ -22,7 +22,9 @@ def main():
     errors = []
     lookup = {}
     expected_dir = None
-    for meta in (project / "ScriptableObjects").rglob("*.asset.meta"):
+    for meta in (project / "ScriptableObjects").rglob("*.meta"):
+        if not meta.name.endswith((".asset.meta", ".bytes.meta")):
+            continue
         gid = re.search(r"(?m)^guid: (\w+)", meta.read_text(encoding="utf-8-sig"))
         if gid:
             if gid[1] in lookup:
@@ -31,7 +33,7 @@ def main():
 
     def asset(ref, label):
         path = ref if isinstance(ref, Path) else lookup.get((ref or {}).get("guid"))
-        if not path or not path.is_file():
+        if not path or path.suffix != ".asset" or not path.is_file():
             errors.append(f"无法解析 {label} {ref}")
             return {}
         if expected_dir and not path.is_relative_to(expected_dir):
@@ -49,6 +51,27 @@ def main():
         # Keep fields from derived skills and nested settings, without Unity metadata.
         return {k: v for k, v in src.items() if not k.startswith("m_")}
 
+    def contact_mask(ref, label):
+        if not ref or ref.get("fileID") == 0:
+            return None
+        guid = ref.get("guid")
+        path = lookup.get(guid)
+        info = {"guid": guid, "_path": str(path.relative_to(root)) if path else None, "valid": False}
+        # TextAssets may be shared by saved episodes. Check the ModelContact.cs
+        # layout without decoding the bitmaps or requiring a local Spine install.
+        if not path or path.suffix != ".bytes" or not path.is_file():
+            errors.append(f"{label} 缺少碰撞轮廓或对应的 .bytes.meta 文件 {guid}")
+            return info
+        with path.open("rb") as stream:
+            frames = stream.read(3)
+        if len(frames) == 3:
+            info.update(zip(("moveFrames", "idleFrames", "attackFrames"), frames))
+            size = 3 + sum(frames) * (80 * 64 // 8)
+            info["valid"] = frames[0] > 0 and frames[1] > 0 and path.stat().st_size == size
+        if not info["valid"]:
+            errors.append(f"{label} 碰撞轮廓帧头或文件长度异常 {info['_path']}")
+        return info
+
     def unit(ref, label, tier=None):
         u = asset(ref, label)
         if not u:
@@ -56,7 +79,14 @@ def main():
         out = fields(u, "unitId displayName tier archetype ability plinkoBallCost unlockAtSeconds "
                         "maxHp initialShield attackDamage attackInterval attackWindupRatio attackRange "
                         "maxTargets moveSpeed projectileKind projectileSpeed projectileArcHeight "
-                        "projectileSplashRadius visualScale")
+                        "projectileArcFactor projectileArcMin projectileArcMax projectileSplashRadius "
+                        "visualScale meleeReachPerScale")
+        factor = u.get("meleeReachPerScale") or 0
+        out["attackReach"] = out["attackRange"]
+        if factor > 0:
+            scale = out["visualScale"]
+            out["attackReach"] = round(factor * scale, 6) if scale is not None else None
+        out["contactMask"] = contact_mask(u.get("contactMask"), label)
         if tier is not None and u.get("tier") != tier:
             errors.append(f"{label} 槽位与 tier 不符")
         if (u.get("spineAnimationMap") or {}).get("guid"):
@@ -112,7 +142,8 @@ def main():
     for side in ("leftFaction", "rightFaction"):
         result[side] = faction(setup.get(side), side)
     result["issues"] = errors
-    result["scope"] = ("只读序列化资产。缺字段时需查类默认值。近战全员命中看 meleeHitsAllInReach，"
+    result["scope"] = ("只读序列化资产。缺字段时需查类默认值。attackReach 按单位定义换算，特殊攻击、弧高和碰撞开关另查战斗代码。"
+                       "contactMask.valid 只核对帧头和长度。近战全员命中看 meleeHitsAllInReach，"
                        "不能只看 maxTargets。另查期号分支、运行时覆盖、临时换队与录制版本。")
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return int(bool(errors))

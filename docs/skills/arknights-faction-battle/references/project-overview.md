@@ -20,6 +20,11 @@
 | 两侧 | 整合运动本队 `reunion_main` 对卡西米尔骑士团 `kazimierz_knights`。士兵、弩手、重装防御者、碎骨，对无名独立骑士、无胄盟弩手、持盾独立骑士、血骑士 |
 | 额外单位 | 凝血之刃 `enemy_1186_bldbld`、斗志昂扬无人机 `enemy_1106_byokai`。不要计入四档或 T1 数量 |
 
+## 第三期可复用的实现
+
+- `Visual.Spine38/ContactBaker.cs` 生成模型轮廓，`Data/ModelContact.cs` 读取动作帧。`Battle/BattleSimulation.cs` 处理飞行期间的扫掠和溅射。第三期的启用条件、其他期次的回退与实机核验见[接入说明](unity-integration.md#模型轮廓与弹道接入)。
+- `UI/MatchTuning.cs` 管理本局配置副本与预设，`Battle/LiveTuning.cs` 更新运行状态。区分资产、已应用的本局值和待应用输入。见[局内数值调整](episode-management.md#局内数值调整)。
+
 ## 判断改动范围
 
 玩家能看见的参数可能分三处。基础值看 `UnitDefinitionSO`，本期特殊数值查左右目录的 `SkullSettings`、`BloodKnightSettings` 和阵营技，运行时应用查 `UnitAbilities.cs`、`FactionMechanics.cs` 和 `FactionSkillController.cs`，重建值查 `SpineFactionAutoBuilder.cs`、`MvpSampleAssetsGenerator.cs` 实际写入点。例子是血骑士资产只写 230 攻击，二阶段 `Power` 为 280。实际显示还可能经 `MatchHudController.Layout.cs` 改名或覆盖配色。
